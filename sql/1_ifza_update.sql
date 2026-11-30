@@ -323,8 +323,16 @@ BEGIN
   PERFORM ifza_rp_company_back(p_id, q, 'STOCK', NULL, NULL, p_by);
 END $$;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON stock_movements, ifza_offers TO anon, authenticated;
-GRANT USAGE, SELECT ON SEQUENCE stock_movements_id_seq, ifza_offers_id_seq TO anon, authenticated;
+-- স্টকের খাতা ব্রাউজার থেকে শুধু পড়া যায়; লেখা হয় শুধু ডেটাবেসের ফাংশন দিয়ে (তাই কেউ হাতে বদলাতে পারে না)
+ALTER TABLE stock_movements ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ifza_sm_read ON stock_movements;
+CREATE POLICY ifza_sm_read ON stock_movements FOR SELECT USING (true);
+GRANT SELECT ON stock_movements TO anon, authenticated;
+ALTER TABLE ifza_offers ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ifza_offers_all ON ifza_offers;
+CREATE POLICY ifza_offers_all ON ifza_offers FOR ALL USING (true) WITH CHECK (true);
+GRANT SELECT, INSERT, UPDATE, DELETE ON ifza_offers TO anon, authenticated;
+GRANT USAGE, SELECT ON SEQUENCE ifza_offers_id_seq TO anon, authenticated;
 GRANT SELECT ON ifza_stock_audit TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION ifza_delete_transaction(uuid, text), ifza_adjust_stock(uuid, integer, text, text, text),
   ifza_replacement_to_stock(uuid, text), increment_stock(uuid, integer),
