@@ -388,7 +388,7 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
                     <input className="w-full p-6 bg-white border border-slate-200 rounded-[2.5rem] font-black text-xs uppercase" placeholder="মডেল সার্চ করুন..." value={searchProd} onChange={e => setSearchProd(e.target.value)} />
                     <div className="flex-1 overflow-y-auto custom-scroll grid grid-cols-1 md:grid-cols-2 gap-3 pr-2">
                        {products.filter(p => p.name.toLowerCase().includes(searchProd.toLowerCase())).map(p => (
-                         <div key={p.id} onClick={() => !bulkCart.some(i=>i.id===p.id) && setBulkCart([...bulkCart, {id:p.id, name:p.name, qty:1, tp:p.tp}])} className={`p-6 border-2 rounded-[2rem] transition-all cursor-pointer flex justify-between items-center ${bulkCart.some(i=>i.id===p.id)?'bg-blue-600 text-white':'bg-white hover:border-blue-200'}`}>
+                         <div key={p.id} onClick={() => !bulkCart.some(i=>i.id===p.id) && setBulkCart([...bulkCart, {id:p.id, name:p.name, qty:1, tp:(Number((p as any).db_price) || p.tp)}  /* কোম্পানির বিল DP দরে */])} className={`p-6 border-2 rounded-[2rem] transition-all cursor-pointer flex justify-between items-center ${bulkCart.some(i=>i.id===p.id)?'bg-blue-600 text-white':'bg-white hover:border-blue-200'}`}>
                            <p className="text-[10px] font-black uppercase italic truncate pr-4">{p.name}</p>
                            <span className="text-xl font-black">+</span>
                          </div>
