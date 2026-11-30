@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'ifza-pwa-v4.1.0';
+const CACHE_NAME = 'ifza-pwa-v4.7.0'; // নতুন সংস্করণে নাম বদলালে পুরনো ক্যাশ মুছে যায়
 const ASSETS = [
   './',
   './index.html',
@@ -15,7 +15,10 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => clients.claim())
+  );
 });
 
 // 🔔 Listen for background push events
@@ -55,8 +58,18 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
+// আগে নেটওয়ার্ক থেকে নতুন ফাইল, নেট না থাকলে তবেই ক্যাশ — তাই আপডেটের পর সবাই নতুন সংস্করণ পায়
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request).then((response) => response || fetch(event.request))
+    fetch(event.request)
+      .then((res) => {
+        if (res.ok && new URL(event.request.url).origin === self.location.origin) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request).then((r) => r || caches.match('./index.html')))
   );
 });

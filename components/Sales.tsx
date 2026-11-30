@@ -64,6 +64,35 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const dbCo = mapToDbCompany(company);
+  // 📅 মাসের অফার (ifza_offers) — এই মাস বা তার আগের সবচেয়ে নতুনটা
+  const [offer, setOffer] = useState<any>(null);
+  const isCable = /cable/i.test(dbCo);
+  useEffect(() => {
+    const ym = new Date().toISOString().slice(0, 7);
+    supabase.from('ifza_offers').select('*').eq('company', dbCo).lte('ym', ym).order('ym', { ascending: false }).limit(1)
+      .then(({ data }) => setOffer(data && data[0] ? data[0] : null));
+  }, [dbCo]);
+  // ক্যাবল: এই দোকানকে আগের মেমোতে কত % দেওয়া হয়েছিল (১৮%, ১৯%…)
+  const [shopCablePct, setShopCablePct] = useState<number | null>(null);
+  useEffect(() => {
+    setShopCablePct(null);
+    if (!selectedCust || !isCable) return;
+    supabase.from('transactions').select('items').eq('customer_id', selectedCust.id).eq('company', dbCo).eq('payment_type', 'DUE')
+      .order('created_at', { ascending: false }).limit(5).then(({ data }) => {
+        const it = (data || []).flatMap((t: any) => Array.isArray(t.items) ? t.items : []).find((i: any) => i.action === 'SALE' && Number(i.discount) > 0);
+        if (it) setShopCablePct(Number(it.discount));
+      });
+  }, [selectedCust, dbCo]);
+  // প্রতিটা পণ্যের শুরুর দর: ক্যাবল MRP থেকে, অন্যগুলো TP থেকে
+  const lineDefaults = (p: any) => {
+    const base = isCable ? (Number(p.mrp) || Number(p.tp) || 0) : (Number(p.tp) || 0);
+    let pct = Number(p.commission_percent) || 0;
+    if (isCable) pct = shopCablePct ?? (offer ? Number(offer.pct) || 0 : pct);
+    else if (offer && Number(offer.pct) > 0) pct = Number(offer.pct);
+    else if (Number(p.etp) > 0 && Number(p.tp) > 0) pct = Math.round(((Number(p.tp) - Number(p.etp)) / Number(p.tp)) * 10000) / 100;
+    const price = Math.round(base * (1 - pct / 100) * 100) / 100;
+    return { tp: base, sellingPrice: price, discountPercent: pct };
+  };
 
   useEffect(() => { loadData(); }, [company]);
   useEffect(() => { fetchRecentMemos(); }, [company, historyDate]);
@@ -133,8 +162,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                 newCart.push({
                   ...p,
                   qty: it.qty,
-                  sellingPrice: p.tp,
-                  discountPercent: (p as any).commission_percent || 0,
+                  ...lineDefaults(p),
                   action: it.action || 'SALE'
                 });
               }
@@ -236,12 +264,10 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
 
   const addToCart = (p: Product) => {
     const existing = cart.find(i => i.id === p.id && i.action === 'SALE');
-    const defaultComm = (p as any).commission_percent || 0;
-    
     if (existing) {
       setCart(cart.map(i => (i.id === p.id && i.action === 'SALE') ? { ...i, qty: i.qty + 1 } : i));
     } else {
-      setCart([...cart, { ...p, qty: 1, sellingPrice: p.tp, discountPercent: defaultComm, action: 'SALE' }]);
+      setCart([...cart, { ...p, qty: 1, ...lineDefaults(p), action: 'SALE' }]);
     }
   };
 
@@ -329,9 +355,13 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
         const tpRate = isReplace ? 0 : Number(i.tp);
         const itemTotal = isReplace ? 0 : (i.action === 'RETURN' ? -1 : 1) * price * i.qty;
 
+        // SQ লাইটের মতো কোম্পানি মাসের ছাড় পরে ফেরত দিলে সেটা ক্লেইম (লাভের হিসাবে যোগ হবে)
+        const claim = (!isReplace && offer?.reimbursed && i.action === 'SALE')
+          ? Math.max(0, Math.min(tpRate - price, tpRate * (Number(offer.pct) || 0) / 100)) : 0;
         return {
           id: i.id, name: i.name, qty: i.qty, price, mrp: i.mrp, tp: tpRate,
-          discount: i.discountPercent, action: i.action, total: itemTotal
+          discount: i.discountPercent, action: i.action, total: itemTotal,
+          ...(claim > 0 ? { claim: Math.round(claim * 100) / 100 } : {})
         };
       });
 
@@ -356,7 +386,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
           last_collection: lastPaymentFromDb,
           cash_received: cashReceived,
           final_balance: totals.finalTotalBalance,
-          daily_serial: nextSerial
+          daily_serial: nextSerial,
+          stock_v: 2
         }
       }]).select().single();
 
@@ -377,26 +408,19 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
         await supabase.from('transactions').insert([{
           customer_id: selectedCust.id, company: dbCo, amount: cashReceived, payment_type: 'COLLECTION',
           items: [{ note: `নগদ গ্রহণ (মেমো ${memoNo})` }],
-          submitted_by: user.name
+          submitted_by: user.name,
+          meta: { memo_tx_id: txData.id }
         }]);
       }
 
-      for (const item of cart) {
-        if (item.action === 'REPLACE') {
-          await supabase.from('replacements').insert([{
-            customer_id: selectedCust.id,
-            company: dbCo,
-            product_name: item.name,
-            product_id: item.id,
-            qty: item.qty,
-            status: 'PENDING'
-          }]);
-          await supabase.rpc('increment_stock', { row_id: item.id, amt: -item.qty });
-        } else if (item.action === 'SALE') {
-          await supabase.rpc('increment_stock', { row_id: item.id, amt: -item.qty });
-        } else if (item.action === 'RETURN') {
-          await supabase.rpc('increment_stock', { row_id: item.id, amt: item.qty });
-        }
+      // স্টক এখন ডেটাবেস নিজে মেমোর সাথেই কমায়/বাড়ায় (stock_v: 2) — এখানে আর আলাদা করে নয়
+      const replaceRows = cart.filter(item => item.action === 'REPLACE').map(item => ({
+        customer_id: selectedCust.id, company: dbCo, product_name: item.name, product_id: item.id,
+        qty: item.qty, status: 'PENDING', memo_tx_id: txData.id
+      }));
+      if (replaceRows.length) {
+        const { error: rpErr } = await supabase.from('replacements').insert(replaceRows);
+        if (rpErr) alert('মেমো সেভ হয়েছে, কিন্তু রিপ্লেসের তালিকায় যোগ হয়নি: ' + rpErr.message);
       }
 
       alert("মেমো সফলভাবে সেভ হয়েছে!");
@@ -420,16 +444,6 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
 
     setLoading(true);
     try {
-      // 1. Recover stock
-      if (Array.isArray(memo.items)) {
-        for (const item of memo.items) {
-          if (item.id && item.qty) {
-            const amtToRevert = item.action === 'RETURN' ? -Number(item.qty) : Number(item.qty);
-            await supabase.rpc('increment_stock', { row_id: item.id, amt: amtToRevert });
-          }
-        }
-      }
-
       // 2. 🔔 Delete associated notifications from customer inbox
       await supabase
         .from('notifications')
@@ -437,8 +451,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
         .eq('customer_id', memo.customer_id)
         .ilike('message', `%${memoNo}%`);
 
-      // 3. Delete the transaction
-      const { error } = await supabase.from('transactions').delete().eq('id', memo.id);
+      // 3. মেমো মুছুন — ডেটাবেস নিজেই স্টক, মেমোর নগদ জমা আর রিপ্লেস ফেরত নেয়
+      const { error } = await supabase.rpc('ifza_delete_transaction', { p_id: memo.id, p_by: user.name });
       if (error) throw error;
 
       alert("মেমো এবং নোটিফিকেশন সফলভাবে মুছে ফেলা হয়েছে!");
@@ -626,7 +640,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                       <input
                         type="number"
                         disabled
-                        title="টিপি (TP)"
+                        title={isCable ? "MRP (ক্যাবল)" : "টিপি (TP)"}
                         className="w-full p-1.5 rounded-lg text-center text-[9px] font-bold text-slate-500 outline-none bg-white/5"
                         value={item.tp}
                       />

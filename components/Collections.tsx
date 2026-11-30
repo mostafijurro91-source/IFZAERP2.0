@@ -274,7 +274,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
       setIsSaving(true);
       try {
          await supabase.from('notifications').delete().eq('customer_id', tx.customer_id).ilike('message', `%#${txIdShort}%`);
-         const { error } = await supabase.from('transactions').delete().eq('id', tx.id);
+         const { error } = await supabase.rpc('ifza_delete_transaction', { p_id: tx.id, p_by: user?.name || null });
          if (error) throw error;
          fetchData();
       } catch (err: any) { alert("ত্রুটি: " + err.message); } finally { setIsSaving(false); }

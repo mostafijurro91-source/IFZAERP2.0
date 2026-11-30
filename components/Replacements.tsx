@@ -257,9 +257,9 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
     if (!confirm(`আপনি কি নিশ্চিত এই ${rp.qty} পিস মাল ইনভেন্টরিতে যোগ করতে চান?`)) return;
     setIsSaving(true);
     try {
-      const { error: rpcError } = await supabase.rpc('increment_stock', { row_id: rp.product_id, amt: rp.qty });
+      // স্টকে যোগ আর রিপ্লেসের লাইন মোছা একসাথে, খাতায় লেখাসহ
+      const { error: rpcError } = await supabase.rpc('ifza_replacement_to_stock', { p_id: rp.id, p_by: user?.name || null });
       if (rpcError) throw rpcError;
-      await supabase.from('replacements').delete().eq('id', rp.id);
       alert("মাল ইনভেন্টরিতে যোগ করা হয়েছে!");
       fetchData();
     } catch (err: any) {

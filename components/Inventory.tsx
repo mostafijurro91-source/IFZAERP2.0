@@ -122,12 +122,18 @@ const Inventory: React.FC<InventoryProps> = ({ company, role }) => {
     } catch (err: any) { alert("ত্রুটি: " + err.message); } finally { setIsSaving(false); }
   };
 
+  // স্টক কখনো সরাসরি বসানো হয় না — শুধু পার্থক্য (+/−) যোগ হয়, কারণসহ, স্টকের খাতায় লেখা থাকে
+  const whoAmI = () => { try { return JSON.parse(localStorage.getItem('ifza_user') || '{}').name || null; } catch { return null; } };
+  const adjustStock = async (id: string, delta: number, reason?: string | null) => {
+    if (!delta) return true;
+    const why = reason ?? prompt(`স্টক ${delta > 0 ? '+' : ''}${delta} করছেন। কারণ লিখুন (যেমন: ভাঙা, গণনায় কম/বেশি):`);
+    if (!why || !why.trim()) { alert('কারণ না লিখলে স্টক বদলানো যাবে না।'); return false; }
+    const { error } = await supabase.rpc('ifza_adjust_stock', { p_product: id, p_delta: delta, p_reason: why.trim(), p_by: whoAmI() });
+    if (error) { alert(error.message); return false; }
+    return true;
+  };
   const handleQuickAdjust = async (id: string, amt: number) => {
-    try {
-      const { error } = await supabase.rpc('increment_stock', { row_id: id, amt: amt });
-      if (error) throw error;
-      fetchProducts();
-    } catch (err: any) { alert(err.message); }
+    if (await adjustStock(id, amt)) fetchProducts();
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -140,10 +146,13 @@ const Inventory: React.FC<InventoryProps> = ({ company, role }) => {
         db_price: parseAmount(editingProduct.db_price) || 0,
         etp: parseAmount(editingProduct.etp) || 0,
         tp: parseAmount(editingProduct.tp),
-        mrp: parseAmount(editingProduct.mrp),
-        stock: parseAmount(editingProduct.stock)
+        mrp: parseAmount(editingProduct.mrp)
       }).eq('id', editingProduct.id);
       if (error) throw error;
+      // এডিটের পাতা খোলার সময় যে স্টক ছিল তার সাথে পার্থক্যটুকুই যোগ হবে — এর মধ্যে হওয়া বিক্রি হারাবে না
+      const opened = products.find(p => p.id === editingProduct.id);
+      const delta = Math.round(parseAmount(editingProduct.stock) - parseAmount(opened?.stock));
+      if (delta !== 0 && !(await adjustStock(editingProduct.id, delta))) return;
       setShowEditModal(false);
       fetchProducts();
     } finally { setIsSaving(false); }

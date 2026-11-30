@@ -18,14 +18,17 @@ interface DashboardProps {
 const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
   const [stats, setStats] = useState({
     todaySales: 0, todayCollection: 0, regularDue: 0, bookingAdvance: 0, stockValue: 0, currentMonthSales: 0, avgMonthSales: 0, avgMonthCollection: 0,
-    currentMonthTP: 0, currentMonthMemo: 0, currentMonthOffer: 0, currentMonthGift: 0
+    currentMonthTP: 0, currentMonthMemo: 0, currentMonthOffer: 0, currentMonthGift: 0,
+    currentMonthProfit: 0, yearProfit: 0
   });
+  const [year, setYear] = useState<number>(new Date().getFullYear());
+  const isAdmin = String(role).toUpperCase().includes('ADMIN');
   const [loading, setLoading] = useState(true);
   const [recentActivity, setRecentActivity] = useState<any[]>([]);
   const [monthlyData, setMonthlyData] = useState<any[]>([]);
   const [inactiveDefaulters, setInactiveDefaulters] = useState<any[]>([]);
 
-  useEffect(() => { fetchDashboardData(); }, [company]);
+  useEffect(() => { fetchDashboardData(); }, [company, year]);
 
   // Realtime updates: refresh dashboard when transactions or related tables change
   useEffect(() => {
@@ -36,7 +39,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [company]);
+  }, [company, year]);
 
   const fetchDashboardData = async () => {
     setLoading(true);
@@ -48,7 +51,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
       thirtyDaysAgo.setDate(today.getDate() - 30);
 
       const [prodRes, custRes, bkRes] = await Promise.all([
-        supabase.from('products').select('db_price, tp, stock').eq('company', dbCompany),
+        supabase.from('products').select('id, db_price, tp, stock').eq('company', dbCompany),
         supabase.from('customers').select('id'),
         supabase.from('bookings').select('customer_id, advance_amount, status').eq('company', dbCompany).neq('status', 'COMPLETED')
       ]);
@@ -72,9 +75,24 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
       }
 
       const monthNames = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
-      const monthlyMap: Record<string, { month: string, sales: number, tpSales: number, collection: number, returns: number, commission: number, gift: number }> = {};
+      const monthlyMap: Record<string, { month: string, sales: number, tpSales: number, collection: number, returns: number, commission: number, gift: number, profit: number }> = {};
       const rollingMonths: string[] = [];
-      const currentYear = today.getFullYear();
+      const currentYear = year;   // বেছে নেওয়া বছর
+      // লাভ = মেমোর টাকা − কেনা দাম (মেমোর সাথে সেভ হওয়া DB; পুরনো মেমোতে পণ্যের এখনকার DB) + কোম্পানির ক্লেইম
+      const costOf: Record<string, number> = {};
+      (prodRes.data || []).forEach((p: any) => { costOf[p.id] = parseAmount(p.db_price); });
+      const memoProfit = (tx: any) => {
+        if (!Array.isArray(tx.items)) return 0;
+        let cost = 0, claim = 0;
+        tx.items.forEach((it: any) => {
+          if (!it?.id || it.action === 'REPLACE') return;
+          const q = parseAmount(it.qty), sign = it.action === 'RETURN' ? -1 : 1;
+          cost += sign * q * (it.cost !== undefined ? parseAmount(it.cost) : (costOf[it.id] || 0));
+          claim += sign * q * parseAmount(it.claim || 0);
+        });
+        return parseAmount(tx.amount) - cost + claim;
+      };
+      const lastPayAt: Record<string, Date> = {};
       
       // শুধুমাত্র বর্তমান বছরের ১২ মাস (জানুয়ারি - ডিসেম্বর)
       for (let i = 0; i < 12; i++) {
@@ -87,7 +105,8 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
           collection: 0,
           returns: 0,
           commission: 0,
-          gift: 0
+          gift: 0,
+          profit: 0
         };
       }
 
@@ -123,6 +142,9 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
 
         // if (isBooking) return;
 
+        const isOpening = tx.payment_type === 'DUE' && String(tx.items?.[0]?.note || '').includes('Opening Balance');
+        if (tx.payment_type === 'COLLECTION' && cid && !isBooking && (!lastPayAt[cid] || txDate > lastPayAt[cid])) lastPayAt[cid] = txDate;
+
         if (tx.payment_type === 'COLLECTION') {
           if (txDateStr === todayStr) t_coll += amt;
           if (cid) customerStatsMap[cid].due -= amt;
@@ -130,7 +152,9 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
         } else if (tx.payment_type === 'DUE') {
           if (txDateStr === todayStr) t_sales += amt;
           if (cid) customerStatsMap[cid].due += amt;
-          if (monthlyMap[txMonth]) {
+          // আগের বকেয়া (Opening Balance) বাকিতে যোগ হয়, কিন্তু সেই মাসের বিক্রি নয়
+          if (monthlyMap[txMonth] && !isOpening) {
+            monthlyMap[txMonth].profit += memoProfit(tx);
             const comm = parseAmount(tx.meta?.total_commission) || 0;
             const gift = parseAmount(tx.meta?.total_gift) || 0;
             monthlyMap[txMonth].sales += amt;
@@ -170,8 +194,10 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
         }
       });
 
-      const defaulters = Object.values(customerStatsMap)
-        .filter(c => c.due > 0 && c.lastTxDate < thirtyDaysAgo)
+      // দীর্ঘদিনের বকেয়া: শেষ টাকা জমার তারিখ ধরে (মাল নিয়ে টাকা না দিলেও তালিকায় আসবে)
+      const defaulters = Object.entries(customerStatsMap)
+        .filter(([cid, c]) => validCustomerIds.has(cid) && c.due > 0 && (lastPayAt[cid] || new Date(0)) < thirtyDaysAgo)
+        .map(([cid, c]) => ({ ...c, lastTxDate: lastPayAt[cid] || new Date(0) }))
         .sort((a, b) => b.due - a.due);
 
       const currentMonthKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
@@ -196,7 +222,9 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
         currentMonthTP: currentMonth?.tpSales || 0,
         currentMonthMemo: currentMonth?.sales || 0,
         currentMonthOffer: currentMonth?.commission || 0,
-        currentMonthGift: currentMonth?.gift || 0
+        currentMonthGift: currentMonth?.gift || 0,
+        currentMonthProfit: currentMonth?.profit || 0,
+        yearProfit: rollingMonths.reduce((s, k) => s + monthlyMap[k].profit, 0)
       });
       setRecentActivity(recent.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 10));
       setMonthlyData(rollingMonths.map(key => monthlyMap[key]));
@@ -228,6 +256,9 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
             </h2>
           </div>
           <div className="flex gap-3">
+            <select value={year} onChange={e => setYear(Number(e.target.value))} className="bg-black/20 backdrop-blur-md px-4 py-2 rounded-2xl text-sm font-black border border-white/10 text-white">
+              {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i).map(y => <option key={y} value={y} className="text-slate-900">{y}</option>)}
+            </select>
             <span className="bg-black/20 backdrop-blur-md px-5 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest border border-white/10 flex items-center gap-2 shadow-inner">
               <span className="w-2 h-2 bg-emerald-400 rounded-full animate-ping"></span> Live Sync Active
             </span>
@@ -266,7 +297,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
               <h3 className="text-lg font-black tracking-tight text-slate-800 flex items-center gap-2">
                 📊 মাসিক লেনদেন প্রবাহ
               </h3>
-              <p className="text-xs text-slate-400 font-medium mt-1">বিগত ১২ মাসের টিপি, সেলস এবং কালেকশন</p>
+              <p className="text-xs text-slate-400 font-medium mt-1">{year} সালের ১২ মাসের টিপি, সেলস, কালেকশন{isAdmin ? ' ও লাভ' : ''}</p>
             </div>
             <span className="bg-indigo-50 text-indigo-600 px-4 py-1 rounded-full text-[10px] font-black uppercase italic animate-pulse">Synced ✓</span>
           </div>
@@ -280,7 +311,8 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
                   <th className="px-6 py-5 text-center">কমিশন (Comm)</th>
                   <th className="px-6 py-5 text-center">গিফট</th>
                   <th className="px-6 py-5 text-center">রিটার্ন</th>
-                  <th className="px-6 py-5 text-right rounded-tr-2xl">আদায়</th>
+                  <th className={`px-6 py-5 text-right ${isAdmin ? '' : 'rounded-tr-2xl'}`}>আদায়</th>
+                  {isAdmin && <th className="px-6 py-5 text-right rounded-tr-2xl">লাভ</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-[13px] font-bold">
@@ -301,6 +333,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
                       <td className="px-6 py-4 text-right text-emerald-600 font-black text-[14px]">
                         {d.collection > 0 ? `+${parseAmount(d.collection).toLocaleString()} ৳` : '-'}
                       </td>
+                      {isAdmin && <td className={`px-6 py-4 text-right font-black ${d.profit < 0 ? 'text-rose-600' : 'text-indigo-700'}`}>{d.profit ? `${Math.round(d.profit).toLocaleString()} ৳` : '-'}</td>}
                     </tr>
                   );
                 })}
@@ -317,7 +350,11 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
             { label: 'চলতি মাসের টিপি', val: stats.currentMonthTP, icon: '📉', color: 'text-cyan-700', bg: 'bg-cyan-50' },
             { label: 'কমিশন / অফার', val: stats.currentMonthOffer, icon: '🏷️', color: 'text-emerald-500', bg: 'bg-emerald-50' },
             { label: 'মাসিক মোট গিফট', val: stats.currentMonthGift, icon: '🎁', color: 'text-pink-500', bg: 'bg-pink-50' },
-            { label: 'বর্তমান স্টক ভ্যালু', val: stats.stockValue, icon: '📦', color: 'text-slate-700', bg: 'bg-slate-100' }
+            { label: 'বর্তমান স্টক ভ্যালু', val: stats.stockValue, icon: '📦', color: 'text-slate-700', bg: 'bg-slate-100' },
+            ...(isAdmin ? [
+              { label: 'চলতি মাসের লাভ', val: stats.currentMonthProfit, icon: '💹', color: 'text-indigo-700', bg: 'bg-indigo-50' },
+              { label: `${year} সালের মোট লাভ`, val: stats.yearProfit, icon: '🏆', color: 'text-indigo-700', bg: 'bg-indigo-50' }
+            ] : [])
           ].map((item, i) => (
             <div key={i} className={`p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between group hover:shadow-md transition-all ${item.bg}`}>
               <div className="flex items-center gap-4">
@@ -345,7 +382,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
                 </div>
                 <div>
                   <h3 className="text-lg font-black text-rose-900 tracking-tight">দীর্ঘদিনের বকেয়া</h3>
-                  <p className="text-xs text-rose-500 font-bold tracking-wide mt-0.5">১ মাসের বেশি সময় ধরে লেনদেন হয়নি</p>
+                  <p className="text-xs text-rose-500 font-bold tracking-wide mt-0.5">১ মাসের বেশি সময় কোনো টাকা জমা দেয়নি</p>
                 </div>
               </div>
               <span className="bg-rose-600 text-white px-4 py-1.5 rounded-full text-xs font-black shadow-lg shadow-rose-600/20">
@@ -358,13 +395,13 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
                 <thead className="sticky top-0 bg-rose-50/90 backdrop-blur-md shadow-sm z-20">
                   <tr className="text-[10px] font-black text-rose-400 uppercase tracking-widest border-b border-rose-50">
                     <th className="px-6 py-4">দোকানের নাম</th>
-                    <th className="px-6 py-4">শেষ লেনদেন</th>
+                    <th className="px-6 py-4">শেষ জমা</th>
                     <th className="px-6 py-4 text-right">বকেয়া পরিমাণ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50 text-sm font-bold">
                   {inactiveDefaulters.map((c, i) => {
-                    const daysInactive = Math.floor((new Date().getTime() - c.lastTxDate.getTime()) / (1000 * 3600 * 24));
+                    const daysInactive = !c.lastTxDate.getTime() ? 0 : Math.floor((new Date().getTime() - c.lastTxDate.getTime()) / (1000 * 3600 * 24));
                     return (
                       <tr key={i} className="hover:bg-rose-50/20 transition-colors">
                         <td className="px-6 py-4">
@@ -374,9 +411,9 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
                           </p>
                         </td>
                         <td className="px-6 py-4">
-                          <p className="text-slate-600">{c.lastTxDate.toLocaleDateString('bn-BD')}</p>
+                          <p className="text-slate-600">{c.lastTxDate.getTime() ? c.lastTxDate.toLocaleDateString('bn-BD') : 'কখনো জমা দেয়নি'}</p>
                           <span className="text-[9px] bg-rose-100 text-rose-600 px-2 py-0.5 rounded-full uppercase tracking-wider mt-1 inline-block">
-                            {daysInactive} দিন আগে
+                            {c.lastTxDate.getTime() ? `${daysInactive} দিন আগে` : '—'}
                           </span>
                         </td>
                         <td className="px-6 py-4 text-right">

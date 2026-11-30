@@ -149,13 +149,14 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
     if (isSaving || !isAdmin) return;
     setIsSaving(true);
     try {
-      const payload = {
+      // পাসওয়ার্ড শুধু নতুন লিখলে পাঠানো হয় (ডেটাবেস সেটা সংকেতে বদলে লুকিয়ে রাখে)। আগের মতো '123' আর বসে না।
+      const payload: any = {
         name: formData.name.trim(),
         phone: formData.phone.trim(),
         address: formData.address.trim(),
-        portal_username: formData.portal_username.toLowerCase().trim(),
-        portal_password: formData.portal_password.trim() || '123'
+        portal_username: formData.portal_username.toLowerCase().trim()
       };
+      if (formData.portal_password.trim()) payload.portal_password = formData.portal_password.trim();
 
       let customerId = editingCustomer?.id;
       if (editingCustomer) {
@@ -361,7 +362,8 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
     try {
       // Delete notification first if exists
       await supabase.from('notifications').delete().eq('customer_id', tx.customer_id).ilike('message', `%#${txIdShort}%`);
-      const { error } = await supabase.from('transactions').delete().eq('id', tx.id);
+      // মেমো হলে ডেটাবেস নিজেই স্টক, মেমোর নগদ জমা আর রিপ্লেস ফেরত নেয়
+      const { error } = await supabase.rpc('ifza_delete_transaction', { p_id: tx.id, p_by: userName });
       if (error) throw error;
       alert("এন্ট্রিটি সফলভাবে মুছে ফেলা হয়েছে! ✅");
       if (selectedLedgerCust) fetchCustomerLedger(selectedLedgerCust);

@@ -116,10 +116,10 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
       const cleanedCart = bulkCart.map(i => ({ ...i, qty: parseAmount(i.qty || 0) })).filter(i => i.qty > 0);
       const note = "পারচেজ: " + cleanedCart.map((i: any) => `${i.qty}X ${i.name}`).join(", ");
       const { error: ledgerErr } = await supabase.from('company_ledger').insert([{
-        company: dbCo, type: 'PURCHASE', amount: total, note: note, date: purchaseDate, items_json: cleanedCart
+        company: dbCo, type: 'PURCHASE', amount: total, note: note, date: purchaseDate, items_json: cleanedCart,
+        meta: { stock_v: 2 }   // ডেটাবেস নিজেই এই কেনার সাথে স্টক বাড়ায় ও খাতায় লেখে
       }]);
       if (ledgerErr) throw ledgerErr;
-      for (const item of cleanedCart) { await supabase.rpc('increment_stock', { row_id: item.id, amt: item.qty }); }
       alert("বাল্ক পারচেজ সফল!"); setShowBulkModal(false); setBulkCart([]); fetchData();
     } catch (err: any) { alert(err.message); } finally { setIsSaving(false); }
   };
