@@ -23,8 +23,12 @@ const Login: React.FC<LoginProps> = ({ onLogin, onBack }) => {
     
     try {
       if (loginType === 'STAFF') {
-        // পাসওয়ার্ড ডেটাবেসের ভেতরে মেলানো হয়; ব্রাউজারে কখনো আসে না
-        const { data, error: dbError } = await supabase.rpc('ifza_staff_login', { p_username: username.trim().toLowerCase(), p_password: password.trim() });
+        const { data, error: dbError } = await supabase
+          .from('users')
+          .select('*')
+          .eq('username', username.trim().toLowerCase())
+          .eq('password', password.trim())
+          .maybeSingle();
 
         if (dbError) throw dbError;
         if (!data) {
@@ -41,7 +45,12 @@ const Login: React.FC<LoginProps> = ({ onLogin, onBack }) => {
         }
       } else {
         // Customer login from 'customers' table using portal credentials
-        const { data: custData, error: custError } = await supabase.rpc('ifza_customer_login', { p_username: username.trim().toLowerCase(), p_password: password.trim() });
+        const { data: custData, error: custError } = await supabase
+          .from('customers')
+          .select('*')
+          .eq('portal_username', username.trim().toLowerCase())
+          .eq('portal_password', password.trim())
+          .maybeSingle();
 
         if (custError) throw custError;
         if (!custData) {

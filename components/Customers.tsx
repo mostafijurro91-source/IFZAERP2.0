@@ -149,14 +149,13 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
     if (isSaving || !isAdmin) return;
     setIsSaving(true);
     try {
-      // পাসওয়ার্ড শুধু নতুন লিখলে পাঠানো হয় (ডেটাবেস সেটা সংকেতে বদলে লুকিয়ে রাখে)। আগের মতো '123' আর বসে না।
-      const payload: any = {
+      const payload = {
         name: formData.name.trim(),
         phone: formData.phone.trim(),
         address: formData.address.trim(),
-        portal_username: formData.portal_username.toLowerCase().trim()
+        portal_username: formData.portal_username.toLowerCase().trim(),
+        portal_password: formData.portal_password.trim() || '123'
       };
-      if (formData.portal_password.trim()) payload.portal_password = formData.portal_password.trim();
 
       let customerId = editingCustomer?.id;
       if (editingCustomer) {

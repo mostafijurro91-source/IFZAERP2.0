@@ -10,12 +10,10 @@
 --   ৪. মাল কেনা, স্টক সমন্বয়, রিপ্লেস ফেরত — সব খাতায় লেখা হয়
 --   ৫. মাসের অফার % রাখার টেবিল
 --   ৬. মেমোর প্রতিটা পণ্যের সাথে কেনা দর (DB) সেভ — আসল লাভের হিসাবের জন্য
---   ৭. পাসওয়ার্ডের সংকেত-কপি (পুরনো পাসওয়ার্ড এখনো থাকে — ভাগ ২-এ মোছা হবে)
---   ৮. রিপ্লেসের পুরো যাত্রার হিসাব (দোকান → হাতে → কোম্পানি → ফেরত), কিছুই মোছা হয় না
+--   ৭. রিপ্লেসের পুরো যাত্রার হিসাব (দোকান → হাতে → কোম্পানি → ফেরত), কিছুই মোছা হয় না
 -- ফেরত যেতে চাইলে: IFZA-undo.sql
 -- =====================================================================
 SET search_path = public, extensions;
-CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
 -- ---------- helpers ----------
 CREATE OR REPLACE FUNCTION ifza_uuid(t text) RETURNS uuid LANGUAGE plpgsql IMMUTABLE AS $$
@@ -213,72 +211,7 @@ CREATE TABLE IF NOT EXISTS ifza_offers (
   UNIQUE (company, ym)
 );
 
--- ---------- 5. passwords (ভাগ ১: পুরনো পাসওয়ার্ড মোছা হয় না; শুধু সংকেত করা কপি তৈরি হয়) ----------
-CREATE TABLE IF NOT EXISTS ifza_secrets (
-  kind text NOT NULL, ref_id text NOT NULL, hash text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (kind, ref_id)
-);
-ALTER TABLE ifza_secrets ENABLE ROW LEVEL SECURITY;            -- কোনো policy নেই → ব্রাউজার থেকে পড়া যায় না
-REVOKE ALL ON ifza_secrets FROM anon, authenticated;
-
-INSERT INTO ifza_secrets (kind, ref_id, hash)
-SELECT 'user', id::text, crypt(trim(password), gen_salt('bf')) FROM users WHERE COALESCE(trim(password), '') <> ''
-ON CONFLICT (kind, ref_id) DO UPDATE SET hash = EXCLUDED.hash, updated_at = now();
-INSERT INTO ifza_secrets (kind, ref_id, hash)
-SELECT 'customer', id::text, crypt(trim(portal_password), gen_salt('bf')) FROM customers WHERE COALESCE(trim(portal_password), '') <> ''
-ON CONFLICT (kind, ref_id) DO UPDATE SET hash = EXCLUDED.hash, updated_at = now();
-
--- নতুন বা বদলানো পাসওয়ার্ডের সংকেত-কপি রাখে। ভাগ ১-এ পুরনো ঘর খালি করে না (ভাগ ২-এ করবে)।
-CREATE TABLE IF NOT EXISTS ifza_settings (k text PRIMARY KEY, v text NOT NULL);
-INSERT INTO ifza_settings (k, v) VALUES ('blank_plain_passwords', '0') ON CONFLICT (k) DO NOTHING;
-ALTER TABLE ifza_settings ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON ifza_settings FROM anon, authenticated;
-
-CREATE OR REPLACE FUNCTION ifza_capture_user_pw() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, extensions AS $$
-BEGIN
-  IF COALESCE(trim(NEW.password), '') <> '' THEN
-    INSERT INTO ifza_secrets (kind, ref_id, hash) VALUES ('user', NEW.id::text, crypt(trim(NEW.password), gen_salt('bf')))
-    ON CONFLICT (kind, ref_id) DO UPDATE SET hash = EXCLUDED.hash, updated_at = now();
-    IF (SELECT v FROM ifza_settings WHERE k = 'blank_plain_passwords') = '1' THEN NEW.password := ''; END IF;
-  END IF;
-  RETURN NEW;
-END $$;
-DROP TRIGGER IF EXISTS trg_ifza_user_pw ON users;
-CREATE TRIGGER trg_ifza_user_pw BEFORE INSERT OR UPDATE ON users FOR EACH ROW EXECUTE FUNCTION ifza_capture_user_pw();
-
-CREATE OR REPLACE FUNCTION ifza_capture_customer_pw() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, extensions AS $$
-BEGIN
-  IF COALESCE(trim(NEW.portal_password), '') <> '' THEN
-    INSERT INTO ifza_secrets (kind, ref_id, hash) VALUES ('customer', NEW.id::text, crypt(trim(NEW.portal_password), gen_salt('bf')))
-    ON CONFLICT (kind, ref_id) DO UPDATE SET hash = EXCLUDED.hash, updated_at = now();
-    IF (SELECT v FROM ifza_settings WHERE k = 'blank_plain_passwords') = '1' THEN NEW.portal_password := ''; END IF;
-  END IF;
-  RETURN NEW;
-END $$;
-DROP TRIGGER IF EXISTS trg_ifza_customer_pw ON customers;
-CREATE TRIGGER trg_ifza_customer_pw BEFORE INSERT OR UPDATE ON customers FOR EACH ROW EXECUTE FUNCTION ifza_capture_customer_pw();
-
-CREATE OR REPLACE FUNCTION ifza_staff_login(p_username text, p_password text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, extensions AS $$
-DECLARE u record;
-BEGIN
-  SELECT x.* INTO u FROM users x JOIN ifza_secrets s ON s.kind = 'user' AND s.ref_id = x.id::text
-  WHERE lower(trim(x.username)) = lower(trim(p_username)) AND s.hash = crypt(trim(p_password), s.hash) LIMIT 1;
-  IF NOT FOUND THEN PERFORM pg_sleep(0.6); RETURN NULL; END IF;
-  RETURN to_jsonb(u) - 'password';
-END $$;
-
-CREATE OR REPLACE FUNCTION ifza_customer_login(p_username text, p_password text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, extensions AS $$
-DECLARE c record;
-BEGIN
-  SELECT x.* INTO c FROM customers x JOIN ifza_secrets s ON s.kind = 'customer' AND s.ref_id = x.id::text
-  WHERE lower(trim(x.portal_username)) = lower(trim(p_username)) AND COALESCE(trim(p_username), '') <> '' AND s.hash = crypt(trim(p_password), s.hash) LIMIT 1;
-  IF NOT FOUND THEN PERFORM pg_sleep(0.6); RETURN NULL; END IF;
-  RETURN to_jsonb(c) - 'portal_password';
-END $$;
+-- (পাসওয়ার্ড আগের মতোই থাকে — এই আপডেট পাসওয়ার্ডে হাত দেয় না)
 
 -- ---------- 6. রিপ্লেস: পুরো যাত্রার হিসাব, কিছুই মোছা হয় না ----------
 -- PENDING (দোকান বলেছে) → RECEIVED (হাতে পেলাম) → SENT_TO_COMPANY (কোম্পানিতে পাঠালাম)
@@ -396,7 +329,6 @@ GRANT SELECT ON ifza_stock_audit TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION ifza_delete_transaction(uuid, text), ifza_adjust_stock(uuid, integer, text, text, text),
   ifza_replacement_to_stock(uuid, text), increment_stock(uuid, integer),
   ifza_rp_new_claim(uuid, text, uuid, text, integer, boolean, text), ifza_rp_receive(uuid, integer, text),
-  ifza_rp_send(uuid, integer, text, text), ifza_rp_company_back(uuid, integer, text, numeric, text, text), ifza_rp_cancel(uuid, text, text),
-  ifza_staff_login(text, text), ifza_customer_login(text, text) TO anon, authenticated;
+  ifza_rp_send(uuid, integer, text, text), ifza_rp_company_back(uuid, integer, text, numeric, text, text), ifza_rp_cancel(uuid, text, text) TO anon, authenticated;
 
 SELECT 'IFZA আপডেট (ভাগ ১) সম্পন্ন ✅' AS result;
