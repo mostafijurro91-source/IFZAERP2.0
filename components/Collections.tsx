@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Company, User, Customer, CompanyRecord, formatCurrency } from '../types';
 import { supabase, mapToDbCompany, db, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
+import ExpensePanel from './ExpensePanel';
 import { parseAmount, toLocale } from '../lib/utils';
 import { sendSMS } from '../lib/sms';
 
@@ -485,6 +486,9 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                </div>
             </div>
          </div>
+
+         {/* 🚚🎁 খরচ: ভ্যান ভাড়া, গিফট, অন্যান্য */}
+         <ExpensePanel user={user} company={company} />
 
          {/* 🔔 MANUAL NOTIFICATION TRIGGER MODAL */}
          {showNotificationModal && pendingNotification && (
