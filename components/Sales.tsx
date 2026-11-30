@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Company, UserRole, User, Product, formatCurrency } from '../types';
-import { supabase, db, mapToDbCompany } from '../lib/supabase';
+import { supabase, db, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import { sendSMS } from '../lib/sms';
@@ -48,7 +48,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
 
   // New state for History tracking
   const [recentMemos, setRecentMemos] = useState<any[]>([]);
-  const [historyDate, setHistoryDate] = useState(new Date().toISOString().split('T')[0]);
+  const [historyDate, setHistoryDate] = useState(bdToday());
 
   // New states for Commission & Deadline
   const [deadlineDate, setDeadlineDate] = useState<string>(""); 
@@ -186,8 +186,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
   const fetchRecentMemos = async () => {
     try {
       // Fetch full day range inclusive of local timezone
-      const start = `${historyDate}T00:00:00.000Z`;
-      const end = `${historyDate}T23:59:59.999Z`;
+      const start = bdDayStart(historyDate);
+      const end = bdDayEnd(historyDate);
       
       const { data, error } = await supabase
         .from('transactions')

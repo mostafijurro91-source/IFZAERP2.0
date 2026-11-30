@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Company, UserRole, Product, formatCurrency } from '../types';
-import { supabase, mapToDbCompany } from '../lib/supabase';
+import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 
 interface LedgerProps {
@@ -24,16 +24,16 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
   const [bulkCart, setBulkCart] = useState<any[]>([]);
   const [unmatchedItems, setUnmatchedItems] = useState<any[]>([]);
   const [searchProd, setSearchProd] = useState("");
-  const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
+  const [purchaseDate, setPurchaseDate] = useState(bdToday());
 
-  const [paymentForm, setPaymentForm] = useState({ amount: '', type: 'PAYMENT', note: '', date: new Date().toISOString().split('T')[0] });
+  const [paymentForm, setPaymentForm] = useState({ amount: '', type: 'PAYMENT', note: '', date: bdToday() });
   
   // Bank Form
   const [bankForm, setBankForm] = useState({ 
     amount: '', 
     bank_name: '', 
     ref_no: '', 
-    date: new Date().toISOString().split('T')[0],
+    date: bdToday(),
     note: ''
   });
 
@@ -102,7 +102,7 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
       if (error) throw error;
       alert("কোম্পানি ব্যাংক ডিপোজিট সফলভাবে রেকর্ড করা হয়েছে!");
       setShowBankModal(false);
-      setBankForm({ amount: '', bank_name: '', ref_no: '', date: new Date().toISOString().split('T')[0], note: '' });
+      setBankForm({ amount: '', bank_name: '', ref_no: '', date: bdToday(), note: '' });
       fetchData();
     } catch (err: any) { alert(err.message); } finally { setIsSaving(false); }
   };
@@ -134,7 +134,7 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
         date: paymentForm.date
       }]);
       setShowPaymentModal(false);
-      setPaymentForm({ amount: '', type: 'PAYMENT', note: '', date: new Date().toISOString().split('T')[0] });
+      setPaymentForm({ amount: '', type: 'PAYMENT', note: '', date: bdToday() });
       fetchData();
     } finally { setIsSaving(false); }
   };

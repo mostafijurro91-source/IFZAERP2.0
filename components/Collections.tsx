@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Company, User, Customer, CompanyRecord, formatCurrency } from '../types';
-import { supabase, mapToDbCompany, db } from '../lib/supabase';
+import { supabase, mapToDbCompany, db, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount, toLocale } from '../lib/utils';
 import { sendSMS } from '../lib/sms';
 
@@ -95,12 +95,12 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
    const fetchData = async () => {
       setLoading(true);
       try {
-         const today: string = new Date().toISOString().split('T')[0];
+         const today: string = bdToday();
          const dbUserCompany: string = mapToDbCompany(user.company);
          const [custRes, reqRes, txRes] = await Promise.all([
             db.getCustomers(),
             supabase.from('collection_requests').select('*, customers(name, address, phone)').eq('status', 'PENDING').order('created_at', { ascending: false }),
-            supabase.from('transactions').select('*, customers(name)').gte('created_at', today + 'T00:00:00.000Z').order('created_at', { ascending: false })
+            supabase.from('transactions').select('*, customers(name)').gte('created_at', bdDayStart(today)).order('created_at', { ascending: false })
          ]);
 
          setCustomers(custRes || []);
@@ -200,21 +200,14 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
             amount: parseAmount(req.amount),
             payment_type: 'COLLECTION', 
             submitted_by: cleanSubmittedBy,
-            items: [{ note: isBooking ? `📅 বুকিং অগ্রিম জমা (${cleanSubmittedBy})` : `💰 নগদ আদায় অনুমোদন (${cleanSubmittedBy})` }]
+            items: [{ note: isBooking ? `📅 বুকিং অগ্রিম জমা (${cleanSubmittedBy})` : `💰 নগদ আদায় অনুমোদন (${cleanSubmittedBy})` }],
+            meta: memoId ? { dh_memo_id: memoId } : {},   // ডেলিভারি হাবের কোন মেমোর টাকা, সেটা লেনদেনের সাথেই লেখা থাকে
          }]).select().single();
          if (txErr) throw txErr;
 
          // ১. ডেলিভারি হাব মেমো লিংক আপডেট
          
-         if (memoId) {
-            await supabase.from('delivery_tasks').upsert([{
-               order_id: memoId,
-               customer_id: req.customer_id,
-               status: 'COMPLETED',
-               collected_amount: parseAmount(req.amount),
-               company: req.company
-            }], { onConflict: 'order_id' });
-         }
+         // (আগে এখানে delivery_tasks-এ লেখার চেষ্টা হতো, কিন্তু ডেটাবেস সেটা সবসময় ফিরিয়ে দিত; এখন উপরের meta.dh_memo_id দিয়েই চলে)
 
          const txIdShort: string = String(txData.id).slice(-6).toUpperCase();
                   await supabase.from('notifications').insert([{

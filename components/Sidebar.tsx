@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { User, Company, CompanyRecord } from '../types';
-import { supabase, mapToDbCompany } from '../lib/supabase';
+import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 
 interface SidebarProps {
@@ -62,8 +62,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const fetchCounts = async () => {
     try {
       const dbCo = mapToDbCompany(selectedCompany);
-      const today = new Date().toISOString().split('T')[0];
-      const startOfDay = `${today}T00:00:00.000Z`;
+      const startOfDay = bdDayStart(bdToday());
 
       // 1. Fetch Pending Collections
       let collQuery = supabase.from('collection_requests').select('*', { count: 'exact', head: true }).eq('status', 'PENDING');

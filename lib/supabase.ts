@@ -54,3 +54,12 @@ export const db = {
     return data || [];
   }
 };
+
+// 🇧🇩 বাংলাদেশের সময় ধরে দিনের হিসাব (UTC+6)। আগে দিন ধরা হতো বিশ্ব-সময় (UTC) ধরে,
+// ফলে রাত ১২টা থেকে সকাল ৬টার এন্ট্রি আগের দিনে চলে যেত।
+export const bdToday = (): string => {
+  const d = new Date(Date.now() + 6 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
+};
+export const bdDayStart = (date: string): string => `${date}T00:00:00+06:00`;
+export const bdDayEnd = (date: string): string => `${date}T23:59:59.999+06:00`;

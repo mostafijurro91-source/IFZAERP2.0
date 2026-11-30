@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Company, formatCurrency, UserRole, Product, Customer } from '../types';
-import { supabase, mapToDbCompany } from '../lib/supabase';
+import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import * as html2canvasModule from 'html2canvas';
@@ -22,7 +22,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
   const [isDownloading, setIsDownloading] = useState(false);
   const [reportData, setReportData] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(bdToday());
   const [selectedMemo, setSelectedMemo] = useState<any>(null);
   const [showMemoModal, setShowMemoModal] = useState(false);
 
@@ -135,8 +135,8 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
         }));
       }
       else if (type === 'DELIVERY_LOG_A4') {
-        const start = `${selectedDate}T00:00:00.000Z`;
-        const end = `${selectedDate}T23:59:59.999Z`;
+        const start = bdDayStart(selectedDate);
+        const end = bdDayEnd(selectedDate);
         const { data } = await supabase
           .from('transactions')
           .select('*, customers(name, address)')
@@ -147,8 +147,8 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
         setReportData(data || []);
       }
       else if (type === 'COLLECTION_REPORT') {
-        const start = `${selectedDate}T00:00:00.000Z`;
-        const end = `${selectedDate}T23:59:59.999Z`;
+        const start = bdDayStart(selectedDate);
+        const end = bdDayEnd(selectedDate);
         const { data } = await supabase
           .from('transactions')
           .select('*, customers(name)')

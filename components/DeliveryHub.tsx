@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { supabase, mapToDbCompany } from '../lib/supabase';
+import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { Company, User, CompanyRecord } from '../types';
 
 interface DeliveryHubProps {
@@ -14,7 +14,7 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
   const [depositAmount, setDepositAmount] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
   
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(bdToday());
   const [selectedCompany, setSelectedCompany] = useState<string>('ALL');
 
   useEffect(() => {
@@ -25,8 +25,8 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
     try {
       setLoading(true);
       
-      const startOfDay = `${selectedDate}T00:00:00.000Z`;
-      const endOfDay = `${selectedDate}T23:59:59.999Z`;
+      const startOfDay = bdDayStart(selectedDate);
+      const endOfDay = bdDayEnd(selectedDate);
 
       let query = supabase
         .from('transactions')
@@ -48,8 +48,10 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
 
       // আজকের ডেলিভারি টাস্ক এবং কালকেশন রিকোয়েস্ট ফিল্টার করে আনা
       const memoIds = data?.map(m => m.id) || [];
-      const [{ data: deliveryLog }, { data: collectionRequests }] = await Promise.all([
+      const [{ data: deliveryLog }, { data: collectionRequests }, { data: approvedColl }] = await Promise.all([
         supabase.from('delivery_tasks').select('*').in('order_id', memoIds),
+        // অনুমোদিত আদায়: কালেকশন লেনদেনের meta.dh_memo_id দিয়ে মেমোর সাথে যুক্ত
+        memoIds.length ? supabase.from('transactions').select('amount, meta').eq('payment_type', 'COLLECTION').in('meta->>dh_memo_id', memoIds.map(String)) : Promise.resolve({ data: [] as any[] }),
         supabase.from('collection_requests').select('*').eq('status', 'PENDING').in('customer_id', data?.map(m => m.customer_id) || [])
       ]);
 
@@ -68,14 +70,16 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
         const collectorName = pendingReq ? (pendingReq.submitted_by.includes(']') ? pendingReq.submitted_by.split(']').pop()?.trim() : pendingReq.submitted_by) : '';
         
         // If dLog says COMPLETED, then it's finished. Otherwise check if it's pending approval.
+        const approvedAmt = (approvedColl || []).filter((t: any) => String(t.meta?.dh_memo_id || '').toLowerCase() === memoIdStr)
+          .reduce((s: number, t: any) => s + Number(t.amount || 0), 0);
         let status = 'PENDING';
-        if (dLog?.status === 'COMPLETED') status = 'COMPLETED';
+        if (dLog?.status === 'COMPLETED' || approvedAmt > 0) status = 'COMPLETED';
         else if (hasPending) status = 'PENDING_APPROVAL';
         
         return {
           ...memo,
           status,
-          collected: dLog?.collected_amount || 0,
+          collected: approvedAmt || dLog?.collected_amount || 0,
           pendingAmount: pendingReq?.amount || 0,
           collectorName: collectorName
         };
