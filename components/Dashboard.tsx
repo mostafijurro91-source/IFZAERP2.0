@@ -273,12 +273,11 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
       </div>
 
       {/* 📊 Primary Stats (Hero Cards) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {[
           { label: 'আজকের বিক্রি', val: stats.todaySales, icon: '🛒', color: 'text-cyan-600', bg: 'bg-cyan-50', iconBg: 'bg-cyan-100' },
           { label: 'আজকের আদায়', val: stats.todayCollection, icon: '💸', color: 'text-emerald-600', bg: 'bg-emerald-50', iconBg: 'bg-emerald-100' },
-          { label: 'মোট বকেয়া', val: stats.regularDue, icon: '⏳', color: 'text-rose-600', bg: 'bg-rose-50', iconBg: 'bg-rose-100' },
-          { label: 'বুকিং / অ্যাডভান্স', val: stats.bookingAdvance, icon: '📅', color: 'text-indigo-600', bg: 'bg-indigo-50', iconBg: 'bg-indigo-100' }
+          { label: 'মোট বকেয়া', val: stats.regularDue, icon: '⏳', color: 'text-rose-600', bg: 'bg-rose-50', iconBg: 'bg-rose-100' }
         ].map((card, i) => (
           <div key={i} className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1 group relative overflow-hidden">
             <div className={`absolute top-0 right-0 w-32 h-32 ${card.bg} rounded-bl-[4rem] -z-0 opacity-40 group-hover:scale-125 transition-transform duration-500`}></div>

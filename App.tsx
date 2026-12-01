@@ -5,7 +5,6 @@ import Dashboard from './components/Dashboard';
 import Sales from './components/Sales';
 import Inventory from './components/Inventory';
 import Customers from './components/Customers';
-import FastBooking from './components/FastBooking';
 import Replacements from './components/Replacements';
 import Reports from './components/Reports';
 import Team from './components/Team';
@@ -279,10 +278,11 @@ const App: React.FC = () => {
             {activeTab === 'portal_order' && <CustomerPortal type="ORDER" user={user} />}
             {activeTab === 'portal_order_history' && <CustomerPortal type="ORDER_HISTORY" user={user} />}
             {activeTab === 'portal_catalog' && <CustomerPortal type="CATALOG" user={user} />}
-            {activeTab === 'portal_booking' && <CustomerPortal type="BOOKING" user={user} />}
             {activeTab === 'sales' && <Sales company={selectedCompany} role={user.role} user={user} />}
             {activeTab === 'collections' && <Collections company={selectedCompany} user={user} companies={companies} />}
-            {activeTab === 'fast_bookings' && <FastBooking company={selectedCompany} role={user.role} user={user} />}
+            {activeTab === 'booking_khata' && (user.role === 'ADMIN' || user.role === 'STAFF') && (
+              <iframe src="/booking.html" title="বুকিং খাতা" className="w-full rounded-2xl border border-slate-200 bg-white" style={{ height: 'calc(100vh - 150px)', minHeight: 600 }} />
+            )}
             {activeTab === 'replacements' && <Replacements company={selectedCompany} role={user.role} user={user} />}
             {activeTab === 'delivery_hub' && <DeliveryHub company={selectedCompany} user={user} companies={companies} />}
             {activeTab === 'inventory' && <Inventory company={selectedCompany} role={user.role} />}

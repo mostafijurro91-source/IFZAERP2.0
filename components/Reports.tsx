@@ -629,7 +629,6 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
 
   if (activeReport === 'MAIN') {
     const reportOptions = [
-      { id: 'BOOKING_LOG', title: 'BOOKING MASTER', icon: '📅', desc: 'বাকি মাল ও আইটেম লিস্ট', color: 'from-cyan-500 to-cyan-400' },
       { id: 'COLLECTION_REPORT', title: 'COLLECTION LOG', icon: '💰', desc: 'আজকের নগদ কালেকশন', color: 'from-emerald-500 to-teal-400' },
       { id: 'STOCK_REPORT', title: 'STOCK LIST', icon: '📦', desc: 'ইনভেন্টরি লেজার', color: 'from-indigo-500 to-cyan-500' },
       { id: 'DELIVERY_LOG_A4', title: 'DELIVERY SHEET', icon: '🚚', desc: 'প্রতিদিনের ডেলিভারি শিট', color: 'from-orange-500 to-amber-400' },

@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<title>বুকিং খাতা — IFZA</title>
+<style>
+:root{--bg:#fff;--ink:#101418;--mut:#5b6570;--line:#e3e7ec;--soft:#f4f6f9;--blue:#1c3d7a;--yel:#ffd84a;--red:#b42318;--ok:#1d6b3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hind Siliguri","Nirmala UI",sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:0 24px}
+header{background:var(--blue);color:#fff;padding:16px 0;position:sticky;top:0;z-index:5}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:700}
+.sub{opacity:.8;font-size:14px}
+h2{font-size:26px;margin:0 0 4px;line-height:1.2}
+h3{font-size:19px;margin:24px 0 8px}
+button{font:inherit;font-size:16px;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600}
+button:hover{background:var(--soft)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.pri{background:var(--blue);color:#fff;border-color:transparent}.pri:hover{background:#264c92}
+header .pri{background:var(--yel);color:#101418}header .pri:hover{background:#ffe27a}
+header button:not(.pri){background:transparent;color:#fff;border-color:#ffffff55}
+header button.on{background:#ffffff22}
+.danger{color:var(--red);border-color:currentColor}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:22px 0 10px}
+.stat{background:var(--soft);border-radius:12px;padding:14px 16px}
+.stat b{display:block;font-size:28px;line-height:1.15;white-space:nowrap}
+.stat span{color:var(--mut);font-size:14px}
+.stat.due b{background:var(--yel);display:inline-block;padding:0 6px;border-radius:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 18px}
+.chip{background:var(--soft);border-radius:999px;padding:4px 12px;font-size:14px;white-space:nowrap}
+input,select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:1px solid #cfd5dc;border-radius:8px;background:#fff;color:var(--ink);width:100%}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+table{width:100%;border-collapse:collapse}
+th{text-align:start;font-size:14px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink);padding:8px}
+td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:middle}
+td.n,th.n{text-align:end;white-space:nowrap}
+tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--soft)}
+.dueAmt{background:var(--yel);padding:0 5px;border-radius:4px;font-weight:600}
+.tag{font-size:13px;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid currentColor}
+.tag.late{color:var(--red)}.tag.ok{color:var(--ok)}.tag.wait{color:var(--blue)}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.empty{text-align:center;padding:56px 16px;color:var(--mut)}
+.back{margin:18px 0 8px}
+.itemrow{display:grid;grid-template-columns:1fr 1.2fr 1.3fr .7fr 1fr 44px;gap:8px;align-items:end;margin-bottom:10px}
+.big{font-size:24px;font-weight:700;white-space:nowrap}
+.note{font-size:14px;color:var(--mut)}
+.modal{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:9}
+.modal>div{background:var(--bg);border-radius:14px;padding:22px;max-width:520px;width:100%}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;display:none;z-index:10}
+body.ro .w{display:none!important}
+.itemrow .span3{grid-column:span 3}
+@media(max-width:700px){.wrap{padding:0 12px}h1{font-size:24px}.itemrow{grid-template-columns:1fr 1fr}.itemrow .span3{grid-column:1/-1}table{font-size:14px}td,th{padding:8px 5px}.tblwrap{overflow-x:auto}}
+main{animation:in .2s ease}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div><h1>বুকিং খাতা</h1><div class="sub" id="dealerLine">বুকিং সিজন</div><div class="sub" id="userLine"></div></div>
+  <div class="row">
+    <button class="pri w" data-act="new">+ নতুন বুকিং</button>
+    <button data-act="home">খাতা</button>
+    <button class="w" data-act="settings">দাম ও সেটিংস</button>
+    <button data-act="van">ভ্যান ভাড়া</button>
+    <button data-act="backup">ব্যাকআপ / আমদানি</button>
+  </div>
+</div></header>
+<div class="wrap"><main id="app"><div class="empty">লোড হচ্ছে…</div></main></div>
+<div id="toast"></div>
+<div id="modalRoot"></div>
+<script>
+// ওয়েবসাইট সংস্করণ: হিসাব থাকে আলাদা booking_khata টেবিলে — কাস্টমার, বকেয়া, লেজার, স্টকের সাথে কোনো সংযোগ নেই
+const SB='https://vtlsluworsdcluuruneo.supabase.co',KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ0bHNsdXdvcnNkY2x1dXJ1bmVvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgyODg0MTIsImV4cCI6MjA4Mzg2NDQxMn0._GSQ5DSFaUkTVIMzdqWgGzMwBfoFyaTOxhSQdjFgHjM';
+const H={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
+let VER=0,PRODUCTS=null;
+const USER=(()=>{try{return JSON.parse(localStorage.getItem('ifza_user')||'null')}catch{return null}})();
+const RO=!USER||USER.role!=='ADMIN';
+function printHtml(html){return new Promise(res=>{const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);const d=f.contentWindow.document;d.open();d.write(html);d.close();const go=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(x){}setTimeout(()=>f.remove(),120000);res({ok:true})};const fr=d.fonts&&d.fonts.ready?d.fonts.ready:Promise.resolve();Promise.race([fr,new Promise(r=>setTimeout(r,2500))]).then(()=>setTimeout(go,400))})}
+const api={
+  async load(){const r=await fetch(SB+'/rest/v1/booking_khata?id=eq.main&select=data,version',{headers:H,cache:'no-store'});if(!r.ok)throw new Error('net');const j=await r.json();VER=j[0].version;return j[0].data},
+  async save(data){if(RO)throw new Error('ro');const r=await fetch(SB+'/rest/v1/rpc/booking_khata_save',{method:'POST',headers:H,body:JSON.stringify({p_data:data,p_version:VER,p_by:(USER&&USER.name)||''})});if(!r.ok){const t=await r.text();throw new Error(t.includes('VERSION_CONFLICT')?'conflict':'net')}VER=await r.json();return true},
+  print:o=>printHtml(o.html),
+  pdf:o=>{alert('প্রিন্টের জানালায় প্রিন্টারের জায়গায় “Save as PDF” বেছে নিন।');return printHtml(o.html)},
+  async saveText({name,text}){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);return{ok:true}},
+  openBackup(){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return res(null);const rd=new FileReader();rd.onload=()=>{try{res(JSON.parse(rd.result))}catch{alert('ফাইলটা পড়া যায়নি');res(null)}};rd.readAsText(f)};i.click()})},
+  async products(){if(PRODUCTS)return PRODUCTS;try{const r=await fetch(SB+'/rest/v1/products?select=name,company&order=company,name',{headers:H});PRODUCTS=r.ok?await r.json():[]}catch{PRODUCTS=[]}return PRODUCTS}
+};
+if(RO)document.body.classList.add('ro');
+</script>
+<script>
+{
+const SIZES=['56','48','36'];
+const TYPES={premium:'প্রিমিয়াম',platinum:'প্লাটিনাম'};
+const REGS={yes:'রেগুলেটর সহ',no:'রেগুলেটর ছাড়া'};
+const DEF={dealer:{name:'',address:'',phone:''},prices:{},sched:[{date:'2026-11-30',pct:50},{date:'2026-12-31',pct:100}],nextMemo:1,copies:2,vanLog:[]};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const S={bookings:[],cfg:clone(DEF),view:'home',sel:null,q:'',filter:'all',draft:null};
+const app=document.getElementById('app');
+const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tk=n=>'৳'+Math.round(Number(n)||0).toLocaleString('bn-BD');
+const bn=n=>(Number(n)||0).toLocaleString('bn-BD');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fd=s=>{if(!s)return'';const d=new Date(s+'T00:00:00');return isNaN(d)?e(s):d.toLocaleDateString('bn-BD',{day:'numeric',month:'long',year:'numeric'})};
+const vkey=(s,t,r)=>s+'-'+t+'-'+r;
+const vname=it=>bn(it.size)+' ইঞ্চি ফ্যান · '+TYPES[it.type]+' · '+REGS[it.reg];
+const ikey=i=>i.kind==='other'?'o:'+i.name:vkey(i.size,i.type,i.reg);
+const kname=k=>{if(String(k).startsWith('o:'))return String(k).slice(2);const[s,t,r]=String(k).split('-');return vname({size:s,type:t,reg:r})};
+const iname=i=>i.kind==='other'?i.name:vname(i);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3200)}
+async function persist(){
+  if(RO){toast('আপনি শুধু দেখতে পারবেন, বদলাতে পারবেন না');return false}
+  try{await api.save({app:'fan-booking',ver:1,bookings:S.bookings,cfg:S.cfg});return true}
+  catch(err){
+    if(err.message==='conflict'){toast('এর মধ্যে অন্য জায়গা থেকে খাতা বদলেছে। নতুন হিসাব খুলছি, কাজটা আবার করুন।');await reload(true)}
+    else toast('সেভ হয়নি! ইন্টারনেট দেখে আবার চেষ্টা করুন');
+    return false}
+}
+async function reload(force){if(!force&&(S.view==='form'||document.getElementById('modalRoot').innerHTML))return;try{applyData(await api.load());closeModal();if(S.view==='form'){S.view=S.sel?'detail':'home';S.draft=null}render()}catch{}}
+function modal(html){document.getElementById('modalRoot').innerHTML=`<div class="modal"><div>${html}</div></div>`}
+function closeModal(){document.getElementById('modalRoot').innerHTML=''}
+
+function calc(b){
+  const items=b.items||[];
+  const total=items.reduce((a,i)=>a+(+i.qty||0)*(+i.rate||0),0)-(+b.discount||0);
+  const paid=(b.payments||[]).reduce((a,p)=>a+(+p.amount||0),0);
+  const due=total-paid,qty=items.reduce((a,i)=>a+(+i.qty||0),0);
+  const given=(b.deliveries||[]).reduce((a,d)=>a+(d.items||[]).reduce((x,y)=>x+(+y.qty||0),0),0);
+  const t=today();let late=0,next=null;
+  for(const s of S.cfg.sched){const need=total*s.pct/100;if(paid<need-0.5){if(s.date<t)late=Math.max(late,need-paid);else if(!next)next={date:s.date,amt:need-paid}}}
+  return{total,paid,due,qty,given,left:qty-given,late,next,status:due<=0.5?'full':late>0?'late':'wait'};
+}
+// per-model fan status; upto = only count deliveries before this index
+function fanStatus(b,upto){
+  const m={};
+  const add=(k)=>{if(!m[k])m[k]={key:k,booked:0,given:0,now:0};return m[k]};
+  (b.items||[]).forEach(i=>add(ikey(i)).booked+=(+i.qty||0));
+  (b.deliveries||[]).forEach((d,ix)=>{if(upto!=null&&ix>upto)return;(d.items||[]).forEach(x=>{const v=add(x.key);if(upto!=null&&ix===upto)v.now+=(+x.qty||0);else v.given+=(+x.qty||0)})});
+  return Object.values(m).map(v=>({...v,left:v.booked-v.given-v.now}));
+}
+function statusTag(c){return c.status==='full'?'<span class="tag ok">পুরো পরিশোধ</span>':c.status==='late'?'<span class="tag late">মেয়াদ পার</span>':'<span class="tag wait">বাকি আছে</span>'}
+
+function render(){
+  document.getElementById('dealerLine').textContent=S.cfg.dealer.name||'বুকিং সিজন — দোকানভিত্তিক হিসাব';
+  document.querySelectorAll('header [data-act]').forEach(b=>b.classList.toggle('on',b.dataset.act===S.view));
+  ({home,detail,form,settings,backup,van})[S.view]();
+}
+
+function home(){
+  const rows=S.bookings.map(b=>({b,c:calc(b)}));
+  const T=rows.reduce((a,{c})=>({t:a.t+c.total,p:a.p+c.paid,d:a.d+Math.max(c.due,0),q:a.q+c.qty,g:a.g+c.given,l:a.l+(c.status==='late'?1:0)}),{t:0,p:0,d:0,q:0,g:0,l:0});
+  const cnt={},lft={};S.bookings.forEach(b=>fanStatus(b).forEach(v=>{cnt[v.key]=(cnt[v.key]||0)+v.booked;lft[v.key]=(lft[v.key]||0)+v.left}));
+  const fanOrder=SIZES.flatMap(s=>Object.keys(TYPES).flatMap(t=>['yes','no'].map(r=>vkey(s,t,r))));const chips=[...fanOrder,...Object.keys(cnt).filter(k=>!fanOrder.includes(k)).sort()].filter(k=>cnt[k]>0).map(k=>{return`<span class="chip">${e(kname(k))}: <b>${bn(cnt[k])}টি</b>${lft[k]>0&&lft[k]<cnt[k]?` (দিতে বাকি ${bn(lft[k])})`:lft[k]<=0?' (সব দেওয়া)':''}</span>`}).join('');
+  const q=S.q.trim().toLowerCase();
+  const list=rows.filter(({b,c})=>(!q||[b.shop,b.owner,b.phone,b.memo].join(' ').toLowerCase().includes(q))&&(S.filter==='all'||c.status===S.filter)).sort((a,b)=>(a.b.shop||'').localeCompare(b.b.shop||'','bn'));
+  app.innerHTML=`
+  <div class="stats">
+    <div class="stat"><span>মোট বুকিং (${bn(rows.length)} দোকান)</span><b>${tk(T.t)}</b></div>
+    <div class="stat"><span>জমা পাওয়া গেছে</span><b>${tk(T.p)}</b></div>
+    <div class="stat due"><span>বাকি আছে</span><br><b>${tk(T.d)}</b></div>
+    <div class="stat"><span>মোট ভ্যান ভাড়া (এই সিজন)</span><b>${tk(S.cfg.vanLog.reduce((a,v)=>a+(+v.amount||0),0))}</b></div>
+    <div class="stat"><span>বুকিং মাল · দিতে বাকি</span><b>${bn(T.q)}টি · ${bn(T.q-T.g)}টি</b></div>
+  </div>
+  ${T.l?`<p class="note" style="color:var(--red)">কিস্তির মেয়াদ পার হয়েছে ${bn(T.l)}টি দোকানের।</p>`:''}
+  ${chips?`<div class="note">কোম্পানিকে অর্ডারের জন্য মালভিত্তিক মোট:</div><div class="chips">${chips}</div>`:''}
+  <div class="row" style="margin-bottom:10px">
+    <input id="q" placeholder="দোকান, মালিক, ফোন বা মেমো নং দিয়ে খুঁজুন" value="${e(S.q)}" style="flex:1 1 300px">
+    <select id="flt" style="flex:0 1 200px">${[['all','সব দোকান'],['wait','বাকি আছে'],['late','মেয়াদ পার'],['full','পুরো পরিশোধ']].map(([v,l])=>`<option value="${v}"${S.filter===v?' selected':''}>${l}</option>`).join('')}</select>
+  </div>
+  ${list.length?`<table><thead><tr><th>দোকান</th><th>মেমো</th><th class="n">বুকিং মাল</th><th class="n">দিতে বাকি</th><th class="n">মোট</th><th class="n">জমা</th><th class="n">বাকি টাকা</th><th>অবস্থা</th></tr></thead><tbody>
+  ${list.map(({b,c})=>`<tr class="click" data-open="${e(b.id)}" tabindex="0"><td><b>${e(b.shop)}</b><div class="note">${e(b.owner)} ${e(b.phone)}</div></td><td>${e(b.memo)}</td><td class="n">${bn(c.qty)}</td><td class="n">${c.left>0?bn(c.left)+'টি':'সব দেওয়া'}</td><td class="n">${tk(c.total)}</td><td class="n">${tk(c.paid)}</td><td class="n">${c.due>0.5?`<span class="dueAmt">${tk(c.due)}</span>`:'—'}</td><td>${statusTag(c)}</td></tr>`).join('')}
+  </tbody></table>`:`<div class="empty">${S.bookings.length?'এই খোঁজে কোনো দোকান পাওয়া যায়নি।':'এখনো কোনো বুকিং নেই। উপরে “নতুন বুকিং” চাপুন।'}</div>`}
+  <p class="note" style="margin:24px 0">কিস্তির নিয়ম: ${S.cfg.sched.map(s=>`${fd(s.date)} এর মধ্যে মোটের ${bn(s.pct)}%`).join(', ')}। “দাম ও সেটিংস” থেকে বদলানো যায়।</p>`;
+  const qi=document.getElementById('q');qi.oninput=()=>{S.q=qi.value;const p=qi.selectionStart;render();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)};
+  document.getElementById('flt').onchange=ev=>{S.filter=ev.target.value;render()};
+}
+
+function detail(){
+  const b=S.bookings.find(x=>x.id===S.sel);if(!b){S.view='home';return home()}
+  const c=calc(b),fs=fanStatus(b);
+  app.innerHTML=`
+  <button class="back" data-act="home">← খাতায় ফিরুন</button>
+  <div class="row" style="justify-content:space-between">
+    <div><h2>${e(b.shop)}</h2><div class="note">মেমো নং ${e(b.memo)} · বুকিং ${fd(b.date)}<br>${e(b.owner)} · ${e(b.phone)} · ${e(b.address)}</div></div>
+    <div class="row">
+      <select id="copies" style="width:auto">${[[2,'২ কপি (ক্রেতা + অফিস)'],[1,'১ কপি']].map(([v,l])=>`<option value="${v}"${S.cfg.copies==v?' selected':''}>${l}</option>`).join('')}</select>
+      <button class="pri" data-act="print">মেমো প্রিন্ট (A3)</button><button data-act="pdf">PDF সেভ</button><button class="w" data-act="edit">এডিট</button>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><span>মোট</span><b>${tk(c.total)}</b></div>
+    <div class="stat"><span>জমা</span><b>${tk(c.paid)}</b></div>
+    <div class="stat due"><span>বাকি</span><br><b>${tk(Math.max(c.due,0))}</b></div>
+    <div class="stat"><span>মাল দিতে বাকি</span><b>${c.left>0?bn(c.left)+'টি':'সব দেওয়া'}</b></div>
+    <div class="stat"><span>অবস্থা</span><b style="font-size:20px">${statusTag(c)}</b></div>
+  </div>
+  ${c.late>0?`<div class="card" style="border-color:var(--red)"><b style="color:var(--red)">মেয়াদ পার হয়ে গেছে:</b> আরও ${tk(c.late)} এতদিনে জমা হওয়ার কথা ছিল।</div>`:''}
+  ${c.next?`<div class="card"><b>পরের কিস্তি:</b> ${fd(c.next.date)} এর মধ্যে আরও <span class="dueAmt">${tk(c.next.amt)}</span></div>`:''}
+  <h3>মালের তালিকা</h3>
+  <div class="tblwrap"><table><thead><tr><th>মাল</th><th class="n">সংখ্যা</th><th class="n">দর</th><th class="n">টাকা</th></tr></thead><tbody>
+  ${(b.items||[]).map(i=>`<tr><td>${e(iname(i))}</td><td class="n">${bn(i.qty)}</td><td class="n">${tk(i.rate)}</td><td class="n">${tk(i.qty*i.rate)}</td></tr>`).join('')}
+  ${+b.discount?`<tr><td colspan="3">ছাড়</td><td class="n">− ${tk(b.discount)}</td></tr>`:''}
+  <tr><td colspan="3"><b>মোট</b></td><td class="n"><b>${tk(c.total)}</b></td></tr></tbody></table></div>
+  <h3>টাকা জমার হিসাব</h3>
+  ${(b.payments||[]).length?`<table><thead><tr><th>তারিখ</th><th>বিবরণ</th><th class="n">টাকা</th><th></th></tr></thead><tbody>
+  ${b.payments.map((p,ix)=>`<tr><td>${fd(p.date)}</td><td>${e(p.note)}</td><td class="n">${tk(p.amount)}</td><td class="n"><button class="w" data-delpay="${ix}" title="এই জমা মুছুন" style="min-height:36px;padding:2px 10px">✕</button></td></tr>`).join('')}
+  </tbody></table>`:'<p class="note">এখনো কোনো টাকা জমা হয়নি।</p>'}
+  <div class="card w"><b>নতুন জমা যোগ করুন</b>
+    <div class="grid" style="margin-top:10px">
+      <div><label for="pAmt">টাকা</label><input id="pAmt" type="number" min="0" placeholder="${Math.max(Math.round(c.next?c.next.amt:c.due),0)}"></div>
+      <div><label for="pDate">তারিখ</label><input id="pDate" type="date" value="${today()}"></div>
+      <div><label for="pNote">বিবরণ (ঐচ্ছিক)</label><input id="pNote" placeholder="যেমন: ২য় কিস্তি, বিকাশ"></div>
+    </div>
+    <button class="pri" data-act="addpay" style="margin-top:12px">জমা যোগ করুন</button>
+  </div>
+  <h3 id="delivery">মাল ডেলিভারি — বুকিং ${bn(c.qty)}টি, দেওয়া হয়েছে ${bn(c.given)}টি, <span class="dueAmt">দিতে বাকি ${bn(c.left)}টি</span></h3>
+  <div class="tblwrap"><table><thead><tr><th>মাল</th><th class="n">বুকিং</th><th class="n">দেওয়া হয়েছে</th><th class="n">বাকি</th><th class="n w">এখন দিচ্ছি</th></tr></thead><tbody>
+  ${fs.map(v=>`<tr><td>${e(kname(v.key))}</td><td class="n">${bn(v.booked)}</td><td class="n">${bn(v.given)}</td><td class="n">${v.left>0?`<b>${bn(v.left)}</b>`:'—'}</td><td class="n w">${v.left>0?`<input type="number" min="0" max="${v.left}" data-dq="${e(v.key)}" placeholder="০" style="width:110px">`:'সব দেওয়া'}</td></tr>`).join('')}
+  </tbody></table></div>
+  ${c.left>0?`<div class="grid w" style="margin-top:10px">
+      <div><label for="dDate">ডেলিভারির তারিখ</label><input id="dDate" type="date" value="${today()}"></div>
+      <div><label for="dVan">ভ্যান ভাড়া (টাকা, ঐচ্ছিক)</label><input id="dVan" type="number" min="0" placeholder="০"></div>
+      <div><label for="dNote">বিবরণ (ঐচ্ছিক)</label><input id="dNote" placeholder="যেমন: ভ্যানে পাঠানো হলো"></div>
+    </div>
+    <button class="pri w" data-act="adddel" style="margin-top:12px">ডেলিভারি যোগ করুন ও চালান প্রিন্ট</button>`:''}
+  ${(b.deliveries||[]).length?`<div class="note" style="margin-top:16px">আগের ডেলিভারি:</div><table><thead><tr><th>তারিখ</th><th>মাল</th><th class="n">পিস</th><th></th></tr></thead><tbody>
+  ${b.deliveries.map((d,ix)=>`<tr><td>${fd(d.date)}${d.note?`<div class="note">${e(d.note)}</div>`:''}${+d.van?`<div class="note">ভ্যান ভাড়া ${tk(d.van)}</div>`:''}</td><td>${(d.items||[]).map(x=>e(kname(x.key))+': '+bn(x.qty)+'টি').join('<br>')}</td><td class="n">${bn((d.items||[]).reduce((a,x)=>a+(+x.qty||0),0))}</td><td class="n"><div class="row" style="justify-content:flex-end"><button data-pdel="${ix}" style="min-height:36px;padding:2px 12px">চালান প্রিন্ট</button><button class="w" data-ddel="${ix}" title="এই ডেলিভারি মুছুন" style="min-height:36px;padding:2px 10px">✕</button></div></td></tr>`).join('')}
+  </tbody></table>`:''}
+  <div class="card w" style="background:var(--soft);border:0;margin:28px 0 40px">
+    <b>সব মাল ডেলিভারি দিয়েছেন?</b>
+    <p class="note" style="margin:4px 0 10px">“পেইড ও ডেলিভারি” চাপলে এই দোকানের বুকিংয়ের সব তথ্য বুকিং খাতা থেকে মুছে যাবে। মোছার আগে চূড়ান্ত মেমো প্রিন্ট করতে পারবেন।</p>
+    <button class="danger" data-act="deliver">পেইড ও ডেলিভারি সম্পন্ন</button>
+  </div>`;
+  document.getElementById('copies').onchange=ev=>{S.cfg.copies=+ev.target.value;if(!RO)persist()};
+}
+
+function blankItem(){return{size:'56',type:'premium',reg:'yes',qty:1,rate:S.cfg.prices[vkey('56','premium','yes')]||0}}
+function blankOther(){return{kind:'other',name:'',qty:1,rate:0}}
+const draftTotal=d=>d.items.reduce((a,i)=>a+(+i.qty||0)*(+i.rate||0),0)-(+d.discount||0);
+function form(){
+  const d=S.draft;
+  app.innerHTML=`
+  <button class="back" data-act="cancel">← বাতিল</button>
+  <h2>${d.id?'বুকিং এডিট':'নতুন বুকিং'}</h2>
+  <div class="grid" style="margin-top:14px">
+    <div><label for="f_shop">দোকানের নাম *</label><input id="f_shop" data-f="shop" value="${e(d.shop)}"></div>
+    <div><label for="f_owner">মালিকের নাম</label><input id="f_owner" data-f="owner" value="${e(d.owner)}"></div>
+    <div><label for="f_phone">মোবাইল</label><input id="f_phone" data-f="phone" value="${e(d.phone)}"></div>
+    <div><label for="f_addr">ঠিকানা</label><input id="f_addr" data-f="address" value="${e(d.address)}"></div>
+    <div><label for="f_date">বুকিংয়ের তারিখ</label><input id="f_date" type="date" data-f="date" value="${e(d.date)}"></div>
+  </div>
+  <h3>মাল</h3>
+  <datalist id="plist">${(PRODUCTS||[]).map(p=>`<option value="${e(p.company+' · '+p.name)}">`).join('')}</datalist>
+  ${d.items.map((i,ix)=>i.kind==='other'?`<div class="itemrow">
+    <div class="span3"><label>মালের নাম (ক্যাবল, লাইট ইত্যাদি)</label><input list="plist" data-i="${ix}" data-k="name" value="${e(i.name)}" placeholder="লিখুন বা তালিকা থেকে বাছুন"></div>
+    <div><label>সংখ্যা</label><input type="number" min="1" data-i="${ix}" data-k="qty" value="${e(i.qty)}"></div>
+    <div><label>দর (প্রতিটি)</label><input type="number" min="0" data-i="${ix}" data-k="rate" value="${e(i.rate)}"></div>
+    <button data-delitem="${ix}" title="সারি মুছুন" ${d.items.length<2?'disabled':''}>✕</button>
+  </div>`:`<div class="itemrow">
+    <div><label>সাইজ</label><select data-i="${ix}" data-k="size">${SIZES.map(s=>`<option value="${s}"${i.size===s?' selected':''}>${bn(s)} ইঞ্চি</option>`).join('')}</select></div>
+    <div><label>ধরন</label><select data-i="${ix}" data-k="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${i.type===k?' selected':''}>${v}</option>`).join('')}</select></div>
+    <div><label>রেগুলেটর</label><select data-i="${ix}" data-k="reg">${Object.entries(REGS).map(([k,v])=>`<option value="${k}"${i.reg===k?' selected':''}>${v}</option>`).join('')}</select></div>
+    <div><label>সংখ্যা</label><input type="number" min="1" data-i="${ix}" data-k="qty" value="${e(i.qty)}"></div>
+    <div><label>দর (প্রতিটি)</label><input type="number" min="0" data-i="${ix}" data-k="rate" value="${e(i.rate)}"></div>
+    <button data-delitem="${ix}" title="সারি মুছুন" ${d.items.length<2?'disabled':''}>✕</button>
+  </div>`).join('')}
+  <div class="row"><button data-act="additem">+ ফ্যান যোগ করুন</button><button data-act="addother">+ অন্য মাল (ক্যাবল, লাইট…) যোগ করুন</button></div>
+  <div class="grid" style="margin-top:16px">
+    <div><label for="f_disc">ছাড় (টাকা, ঐচ্ছিক)</label><input id="f_disc" type="number" min="0" data-f="discount" value="${e(d.discount||'')}"></div>
+    ${d.id?'':`<div><label for="f_adv">অগ্রিম জমা (টাকা)</label><input id="f_adv" type="number" min="0" data-f="advance" value="${e(d.advance||'')}"></div>`}
+    <div><label>মোট</label><div class="big" id="ftotal">${tk(draftTotal(d))}</div></div>
+  </div>
+  <div class="row" style="margin:20px 0 40px"><button class="pri" data-act="save">সংরক্ষণ করুন</button><button data-act="cancel">বাতিল</button></div>`;
+  if(!d.id)document.getElementById('f_shop').focus();
+}
+
+function settings(){
+  const c=S.cfg;
+  app.innerHTML=`
+  <h2 style="margin-top:22px">দাম ও সেটিংস</h2>
+  <h3>ডিলারের তথ্য (মেমোতে ছাপা হবে)</h3>
+  <div class="grid">
+    <div><label for="s_dn">প্রতিষ্ঠানের নাম</label><input id="s_dn" value="${e(c.dealer.name)}"></div>
+    <div><label for="s_da">ঠিকানা</label><input id="s_da" value="${e(c.dealer.address)}"></div>
+    <div><label for="s_dp">মোবাইল</label><input id="s_dp" value="${e(c.dealer.phone)}"></div>
+  </div>
+  <h3>ফ্যানের দাম (প্রতিটি)</h3>
+  <p class="note">এখানে দাম দিলে নতুন বুকিংয়ে দর নিজে থেকে বসে যাবে। আগের বুকিংয়ের দর বদলাবে না।</p>
+  <table><thead><tr><th>সাইজ</th><th>ধরন</th><th>রেগুলেটর সহ</th><th>রেগুলেটর ছাড়া</th></tr></thead><tbody>
+  ${SIZES.flatMap(s=>Object.keys(TYPES).map(t=>`<tr><td>${bn(s)} ইঞ্চি</td><td>${TYPES[t]}</td>${['yes','no'].map(r=>`<td><input type="number" min="0" data-price="${vkey(s,t,r)}" value="${e(c.prices[vkey(s,t,r)]||'')}"></td>`).join('')}</tr>`)).join('')}
+  </tbody></table>
+  <h3>কিস্তির নিয়ম</h3>
+  <p class="note">প্রতিটি তারিখের মধ্যে মোট টাকার কত % জমা হওয়া লাগবে (সব মিলিয়ে)।</p>
+  ${c.sched.map((s,ix)=>`<div class="grid" style="margin-bottom:8px"><div><label>তারিখ ${bn(ix+1)}</label><input type="date" data-sd="${ix}" value="${e(s.date)}"></div><div><label>মোট %</label><input type="number" min="0" max="100" data-sp="${ix}" value="${e(s.pct)}"></div></div>`).join('')}
+  <h3>পরের মেমো নম্বর</h3>
+  <div class="grid"><div><label for="s_nm">নম্বর</label><input id="s_nm" type="number" min="1" value="${e(c.nextMemo)}"></div></div>
+  <div class="row" style="margin:20px 0 40px"><button class="pri" data-act="savecfg">সংরক্ষণ করুন</button></div>`;
+}
+
+function van(){
+  const L=[...S.cfg.vanLog].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const sum=f=>L.filter(f).reduce((a,v)=>a+(+v.amount||0),0),t=today(),m=t.slice(0,7);
+  app.innerHTML=`<h2 style="margin-top:22px">ভ্যান ভাড়ার খাতা</h2>
+  <p class="note">ডেলিভারি যোগ করার সময় লেখা ভ্যান ভাড়া এখানে জমা হয়। বুকিং মুছে গেলেও এই হিসাব থাকে। এক ভ্যানে কয়েক দোকানের মাল গেলে নিচে আলাদা করে লিখতে পারেন।</p>
+  <div class="stats"><div class="stat"><span>আজ</span><b>${tk(sum(v=>v.date===t))}</b></div><div class="stat"><span>এই মাস</span><b>${tk(sum(v=>String(v.date).startsWith(m)))}</b></div><div class="stat due"><span>পুরো সিজন</span><br><b>${tk(sum(()=>true))}</b></div><div class="stat"><span>কতবার ভ্যান</span><b>${bn(L.length)}</b></div></div>
+  <div class="card w"><b>ভ্যান ভাড়া যোগ করুন</b><div class="grid" style="margin-top:10px">
+    <div><label for="vDate">তারিখ</label><input id="vDate" type="date" value="${t}"></div>
+    <div><label for="vAmt">টাকা</label><input id="vAmt" type="number" min="1"></div>
+    <div><label for="vNote">কোথায় / কোন দোকানগুলো</label><input id="vNote"></div></div>
+    <button class="pri" data-act="addvan" style="margin-top:12px">যোগ করুন</button></div>
+  ${L.length?`<table><thead><tr><th>তারিখ</th><th>দোকান / নোট</th><th class="n">পিস</th><th class="n">ভাড়া</th><th></th></tr></thead><tbody>
+  ${L.map(v=>`<tr><td>${fd(v.date)}</td><td>${e(v.shop||v.note||'')}${v.memo?`<div class="note">${e(v.memo)}</div>`:''}</td><td class="n">${v.pcs?bn(v.pcs):''}</td><td class="n"><b>${tk(v.amount)}</b></td><td class="n">${v.manual?`<button class="w" data-delvan="${e(v.id)}" style="min-height:34px;padding:2px 10px">✕</button>`:''}</td></tr>`).join('')}
+  </tbody></table>`:'<p class="note">এখনো কোনো ভ্যান ভাড়া নেই।</p>'}<div style="height:40px"></div>`;
+}
+
+function backup(){
+  app.innerHTML=`
+  <h2 style="margin-top:22px">ব্যাকআপ ও আমদানি</h2>
+  <p>এই খাতা অনলাইনে থাকে, প্রতিবার সেভের আগের অবস্থাও আলাদা করে রাখা হয়। তবু মাঝে মাঝে নিজের কাছে একটা ব্যাকআপ ফাইল রাখুন।</p>
+  <div class="card"><b>১. ব্যাকআপ ফাইল নামান</b><p class="note">সব হিসাব একটা ফাইলে নামবে।</p><button class="pri" data-act="exportjson">ব্যাকআপ ফাইল নামান</button></div>
+  <div class="card w"><b>২. কম্পিউটারের বুকিং সফটওয়্যার থেকে হিসাব আনুন</b><p class="note">কম্পিউটারের সফটওয়্যারে “ব্যাকআপ” → “ব্যাকআপ ফাইল সেভ করুন” দিয়ে যে ফাইল পেয়েছেন, সেটা এখানে খুলুন। এখানকার এখনকার হিসাব সরে গিয়ে ওই ফাইলের হিসাব বসবে।</p><button data-act="importjson">ব্যাকআপ ফাইল খুলুন</button></div>
+  <div class="card"><b>৩. Excel-এ দেখুন</b><p class="note">সব বুকিং CSV ফাইলে নামবে, Excel দিয়ে খোলা যাবে।</p><button data-act="csv">CSV ফাইল নামান</button></div>`;
+}
+
+function readDraft(){
+  const d=S.draft;
+  app.querySelectorAll('[data-f]').forEach(i=>d[i.dataset.f]=i.value);
+  app.querySelectorAll('[data-i]').forEach(i=>{const it=d.items[+i.dataset.i];const k=i.dataset.k;it[k]=(k==='qty'||k==='rate')?(+i.value||0):i.value});
+}
+
+async function saveBooking(){
+  readDraft();const d=S.draft;
+  if(!d.shop.trim())return toast('দোকানের নাম দিন');
+  d.items.forEach(i=>{if(i.kind==='other')i.name=String(i.name||'').trim()});
+  if(d.items.some(i=>i.kind==='other'&&i.qty>0&&!i.name))return toast('অন্য মালের নাম লিখুন');
+  if(!d.items.some(i=>i.qty>0))return toast('অন্তত একটি মাল দিন');
+  const body={shop:d.shop.trim(),owner:d.owner||'',phone:d.phone||'',address:d.address||'',date:d.date||today(),items:d.items.filter(i=>i.qty>0).map(i=>i.kind==='other'?{kind:'other',name:i.name,qty:+i.qty,rate:+i.rate||0}:{size:i.size,type:i.type,reg:i.reg,qty:+i.qty,rate:+i.rate||0}),discount:+d.discount||0};
+  if(d.id){
+    const old=S.bookings.find(x=>x.id===d.id);
+    const over=fanStatus({...old,...body}).find(v=>v.left<0);
+    if(over)return toast(kname(over.key)+' আগেই '+bn(over.given)+'টি দেওয়া হয়েছে, এর কম বুকিং রাখা যাবে না');
+    Object.assign(old,body);S.sel=d.id}
+  else{
+    const n=S.cfg.nextMemo||1;
+    const b={id:uid(),memo:'B-'+String(n).padStart(4,'0'),payments:[],createdAt:new Date().toISOString(),...body};
+    if(+d.advance>0)b.payments.push({date:b.date,amount:+d.advance,note:'অগ্রিম'});
+    S.bookings.push(b);S.cfg.nextMemo=n+1;S.sel=b.id;
+  }
+  if(await persist()){S.view='detail';S.draft=null;toast('সংরক্ষণ হয়েছে');render()}
+}
+
+const FONTCSS=`@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;700&display=swap');`;
+function memoHead(b,badge,copyLabel,extra){
+  const D=S.cfg.dealer;
+  return`${copyLabel?`<div class="copy">${copyLabel}</div>`:''}
+  <h1>${e(D.name||'ডিলারের নাম')}</h1><div class="c">${e(D.address)}${D.phone?' · মোবাইল: '+e(D.phone):''}</div>
+  <div class="c"><span class="badge">${badge}</span></div>
+  <div class="meta"><div>দোকান: <b>${e(b.shop)}</b><br>মালিক: ${e(b.owner)}<br>মোবাইল: ${e(b.phone)}<br>ঠিকানা: ${e(b.address)}</div><div style="text-align:right">মেমো নং: <b>${e(b.memo)}</b><br>বুকিং: ${fd(b.date)}<br>${extra||''}প্রিন্ট: ${fd(today())}</div></div>`;
+}
+function moneyTable(c){return`<table><tr><th>টাকার হিসাব</th><th class="n">টাকা</th></tr><tr><td>মোট বুকিং মূল্য</td><td class="n">${tk(c.total)}</td></tr><tr><td>মোট জমা</td><td class="n">${tk(c.paid)}</td></tr><tr><td><b>বাকি টাকা</b></td><td class="n"><b>${tk(Math.max(c.due,0))}</b></td></tr></table>`}
+const SIG=`<div class="sig"><div>ক্রেতার স্বাক্ষর</div><div>বিক্রেতার স্বাক্ষর</div></div>`;
+function memoBlock(b,final,copyLabel){
+  const c=calc(b),fs=fanStatus(b);
+  return`<section class="memo">${memoHead(b,final?'ডেলিভারি ও পরিশোধ মেমো':'বুকিং মেমো',copyLabel)}
+  <table><tr><th>ক্রম</th><th>মালের বিবরণ</th><th class="n">সংখ্যা</th><th class="n">দর</th><th class="n">টাকা</th></tr>
+  ${(b.items||[]).map((i,ix)=>`<tr><td>${bn(ix+1)}</td><td>${e(iname(i))}</td><td class="n">${bn(i.qty)}</td><td class="n">${tk(i.rate)}</td><td class="n">${tk(i.qty*i.rate)}</td></tr>`).join('')}
+  ${+b.discount?`<tr><td colspan="4">ছাড়</td><td class="n">− ${tk(b.discount)}</td></tr>`:''}
+  <tr><td colspan="4"><b>সর্বমোট</b></td><td class="n"><b>${tk(c.total)}</b></td></tr></table>
+  <table><tr><th>জমার তারিখ</th><th>বিবরণ</th><th class="n">টাকা</th></tr>
+  ${(b.payments||[]).map(p=>`<tr><td>${fd(p.date)}</td><td>${e(p.note)}</td><td class="n">${tk(p.amount)}</td></tr>`).join('')||'<tr><td colspan="3">—</td></tr>'}
+  <tr><td colspan="2"><b>মোট জমা</b></td><td class="n"><b>${tk(c.paid)}</b></td></tr><tr><td colspan="2"><b>বাকি</b></td><td class="n"><b>${tk(Math.max(c.due,0))}</b></td></tr></table>
+  ${c.given>0?`<table><tr><th>মাল</th><th class="n">বুকিং</th><th class="n">দেওয়া হয়েছে</th><th class="n">দিতে বাকি</th></tr>${fs.map(v=>`<tr><td>${e(kname(v.key))}</td><td class="n">${bn(v.booked)}</td><td class="n">${bn(v.given)}</td><td class="n">${bn(Math.max(v.left,0))}</td></tr>`).join('')}</table>`:''}
+  ${final?'':`<p>পরিশোধের নিয়ম: ${S.cfg.sched.map(s=>`${fd(s.date)} এর মধ্যে মোটের ${bn(s.pct)}% (${tk(c.total*s.pct/100)})`).join('; ')}।</p>`}
+  ${SIG}</section>`;
+}
+function challanBlock(b,dIx,copyLabel){
+  const c=calc(b),d=b.deliveries[dIx],fs=fanStatus(b,dIx).filter(v=>v.booked>0||v.now>0);
+  const sum=k=>fs.reduce((a,v)=>a+v[k],0);
+  const B=sum('booked'),G=sum('given'),N=sum('now'),L=sum('left');
+  return`<section class="memo">${memoHead(b,'ডেলিভারি চালান',copyLabel,`ডেলিভারি: ${fd(d.date)}<br>`)}
+  <table><tr><th>মালের বিবরণ</th><th class="n">মোট অর্ডার</th><th class="n">আগে দেওয়া</th><th class="n">এবার দেওয়া হলো</th><th class="n">পরে পাবেন</th></tr>
+  ${fs.map(v=>`<tr><td>${e(kname(v.key))}</td><td class="n">${bn(v.booked)}</td><td class="n">${bn(v.given)}</td><td class="n"><b>${bn(v.now)}</b></td><td class="n">${bn(Math.max(v.left,0))}</td></tr>`).join('')}
+  <tr><td><b>মোট</b></td><td class="n"><b>${bn(B)}</b></td><td class="n"><b>${bn(G)}</b></td><td class="n"><b>${bn(N)}</b></td><td class="n"><b>${bn(Math.max(L,0))}</b></td></tr></table>
+  <p class="say">আপনার মোট অর্ডার <b>${bn(B)} পিস</b>। ${G?`আগে দেওয়া হয়েছে ${bn(G)} পিস, `:''}এবার দেওয়া হলো <b>${bn(N)} পিস</b>। ${L>0?`বাকি <b>${bn(L)} পিস</b> পরবর্তীতে পাবেন।`:'সব মাল বুঝিয়ে দেওয়া হলো।'}</p>
+  ${d.note?`<p>বিবরণ: ${e(d.note)}</p>`:''}
+  ${moneyTable(c)}
+  ${SIG}</section>`;
+}
+function memoDoc(b,final,dIx){
+  const two=S.cfg.copies==2;
+  const fs=two?'15px':'21px';
+  const blk=l=>dIx!=null?challanBlock(b,dIx,l):memoBlock(b,final,l);
+  return{landscape:two,html:`<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>মেমো ${e(b.memo)}</title><style>${FONTCSS}
+  @page{size:A3 ${two?'landscape':'portrait'};margin:12mm}
+  body{margin:0;font-family:"Hind Siliguri","Nirmala UI",sans-serif;color:#000;font-size:${fs}}
+  .page{display:flex;gap:16mm}.memo{flex:1;position:relative}${two?'.memo+.memo{border-left:1px dashed #888;padding-left:16mm}':''}
+  .copy{position:absolute;top:0;right:0;border:1px solid #000;padding:1px 8px;font-size:.8em}
+  h1{margin:0;font-size:1.8em;text-align:center}.c{text-align:center}
+  table{width:100%;border-collapse:collapse;margin:.6em 0}td,th{border:1px solid #444;padding:.35em .5em}th{background:#eee;text-align:left}.n{text-align:right;white-space:nowrap}
+  .meta{display:flex;justify-content:space-between;gap:20px;margin:1em 0}.sig{display:flex;justify-content:space-between;margin-top:4em}.sig div{border-top:1px solid #000;padding-top:4px;width:40%;text-align:center}
+  .badge{display:inline-block;border:2px solid #000;padding:2px 12px;font-weight:700;margin-top:6px}
+  .say{font-size:1.15em;border:1.5px solid #000;padding:.5em .7em;margin:.8em 0}
+  </style></head><body><div class="page">${two?blk('ক্রেতার কপি')+blk('অফিস কপি'):blk('')}</div></body></html>`};
+}
+async function printMemo(b,final,asPdf,dIx){
+  const m=memoDoc(b,final,dIx);
+  const name='memo-'+b.memo+(dIx!=null?'-delivery-'+(dIx+1):final?'-final':'')+'.pdf';
+  try{
+    if(asPdf){const r=await api.pdf({...m,name});if(r.ok)toast('PDF সেভ হয়েছে')}
+    else{const r=await api.print(m);}
+  }catch{toast('প্রিন্ট করা যায়নি')}
+}
+function challanChoice(b,dIx,justAdded){
+  const n=(b.deliveries[dIx].items||[]).reduce((a,x)=>a+(+x.qty||0),0),c=calc(b);
+  return`<h2>${justAdded?'ডেলিভারি যোগ হয়েছে':'ডেলিভারি চালান'}</h2>
+  <p>${e(b.shop)} — এবার ${bn(n)} পিস দেওয়া হলো। ${c.left>0?`এখনো ${bn(c.left)} পিস দিতে বাকি।`:'সব মাল দেওয়া শেষ।'}</p>
+  <div class="row" style="margin-top:14px"><button class="pri" data-act="chprint">চালান প্রিন্ট (A3)</button><button data-act="chpdf">PDF সেভ</button><button data-act="closem">${justAdded?'পরে প্রিন্ট করব':'বন্ধ করুন'}</button></div>`;
+}
+function csvText(){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['মেমো','দোকান','মালিক','মোবাইল','ঠিকানা','বুকিং তারিখ','সাইজ','মাল / ধরন','রেগুলেটর','সংখ্যা','দেওয়া হয়েছে','দিতে বাকি','দর','দোকানের মোট','জমা','বাকি'].map(q).join(',')];
+  S.bookings.forEach(b=>{const c=calc(b);const fs=fanStatus(b);const used={};(b.items||[]).forEach(i=>{const k=ikey(i);const v=fs.find(x=>x.key===k);const g=used[k]?0:v.given;const l=used[k]?0:v.left;used[k]=1;lines.push([b.memo,b.shop,b.owner,b.phone,b.address,b.date,i.kind==='other'?'':i.size,i.kind==='other'?i.name:TYPES[i.type],i.kind==='other'?'':REGS[i.reg],i.qty,g,l,i.rate,c.total,c.paid,c.due].map(q).join(','))})});
+  return'﻿'+lines.join('\r\n');
+}
+function applyData(d){
+  S.bookings=Array.isArray(d&&d.bookings)?d.bookings:[];
+  const c=(d&&d.cfg)||{};
+  S.cfg={...clone(DEF),...c,dealer:{...DEF.dealer,...(c.dealer||{})},prices:{...(c.prices||{})},sched:Array.isArray(c.sched)&&c.sched.length?c.sched:clone(DEF.sched),vanLog:Array.isArray(c.vanLog)?c.vanLog:[]};
+}
+
+document.addEventListener('click',async ev=>{
+  const t=ev.target.closest('[data-act],[data-open],[data-delitem],[data-delpay],[data-pdel],[data-ddel],[data-delvan]');if(!t)return;
+  if(t.dataset.open){S.sel=t.dataset.open;S.view='detail';render();scrollTo(0,0);return}
+  if(t.dataset.delitem){readDraft();S.draft.items.splice(+t.dataset.delitem,1);render();return}
+  const b=S.bookings.find(x=>x.id===S.sel);
+  if(t.dataset.delpay){b.payments.splice(+t.dataset.delpay,1);await persist();toast('জমা মুছে ফেলা হয়েছে');render();return}
+  if(t.dataset.pdel){S.dIx=+t.dataset.pdel;modal(challanChoice(b,S.dIx,false));return}
+  if(t.dataset.delvan){S.cfg.vanLog=S.cfg.vanLog.filter(v=>v.id!==t.dataset.delvan);if(await persist()){toast('মুছে ফেলা হয়েছে');render()}return}
+  if(t.dataset.ddel){S.dIx=+t.dataset.ddel;modal(`<h2>এই ডেলিভারি মুছবেন?</h2><p>${fd(b.deliveries[S.dIx].date)} তারিখের ডেলিভারি মুছে গেলে সেই ফ্যানগুলো আবার “দিতে বাকি” হিসেবে দেখাবে।</p><div class="row"><button class="danger" data-act="dodeldel">হ্যাঁ, মুছুন</button><button data-act="closem">বাতিল</button></div>`);return}
+  const a=t.dataset.act;
+  if(['home','settings','backup','van'].includes(a)){S.view=a;S.draft=null;render();scrollTo(0,0)}
+  else if(a==='new'){S.draft={shop:'',owner:'',phone:'',address:'',date:today(),items:[blankItem()],discount:'',advance:''};S.view='form';render();scrollTo(0,0)}
+  else if(a==='edit'){await api.products();S.draft=clone({id:b.id,shop:b.shop,owner:b.owner,phone:b.phone,address:b.address,date:b.date,items:b.items,discount:b.discount});S.view='form';render()}
+  else if(a==='cancel'){S.draft=null;S.view=S.sel&&S.bookings.some(x=>x.id===S.sel)?'detail':'home';render()}
+  else if(a==='additem'){readDraft();S.draft.items.push(blankItem());render()}
+  else if(a==='addother'){readDraft();S.draft.items.push(blankOther());await api.products();render()}
+  else if(a==='save'){t.disabled=true;await saveBooking();t.disabled=false}
+  else if(a==='addpay'){
+    const amt=+document.getElementById('pAmt').value;if(!(amt>0))return toast('টাকার পরিমাণ দিন');
+    (b.payments=b.payments||[]).push({amount:amt,date:document.getElementById('pDate').value||today(),note:document.getElementById('pNote').value.trim()});
+    if(await persist()){toast(tk(amt)+' জমা হয়েছে');render()}
+  }
+  else if(a==='adddel'){
+    const items=[];let bad=false;
+    app.querySelectorAll('[data-dq]').forEach(i=>{const q=parseInt(i.value)||0;if(q<0||q>+i.max)bad=true;if(q>0)items.push({key:i.dataset.dq,qty:q})});
+    if(bad)return toast('বাকির চেয়ে বেশি ফ্যান দেওয়া যাবে না');
+    if(!items.length)return toast('“এখন দিচ্ছি” ঘরে কয়টা ফ্যান দিচ্ছেন লিখুন');
+    const van=Math.max(0,+document.getElementById('dVan').value||0),dDate=document.getElementById('dDate').value||today(),vid=uid();
+    (b.deliveries=b.deliveries||[]).push({date:dDate,note:document.getElementById('dNote').value.trim(),items,van,vid});
+    // ভ্যান ভাড়া আলাদা খাতায় থাকে — বুকিং মুছে গেলেও মোট ভ্যান ভাড়ার হিসাব থেকে যায়
+    if(van>0)S.cfg.vanLog.push({id:vid,date:dDate,shop:b.shop,memo:b.memo,amount:van,pcs:items.reduce((a,x)=>a+x.qty,0)});
+    if(await persist()){S.dIx=b.deliveries.length-1;render();modal(challanChoice(b,S.dIx,true))}
+  }
+  else if(a==='chprint'){closeModal();printMemo(b,false,false,S.dIx)}
+  else if(a==='chpdf'){closeModal();printMemo(b,false,true,S.dIx)}
+  else if(a==='dodeldel'){const dv=b.deliveries[S.dIx];if(dv&&dv.vid)S.cfg.vanLog=S.cfg.vanLog.filter(v=>v.id!==dv.vid);b.deliveries.splice(S.dIx,1);if(await persist()){closeModal();toast('ডেলিভারি মুছে ফেলা হয়েছে');render()}}
+  else if(a==='print')printMemo(b,false,false);
+  else if(a==='pdf')printMemo(b,false,true);
+  else if(a==='deliver'){
+    const c=calc(b);
+    modal(`<h2>${e(b.shop)} — ডেলিভারি</h2>
+      ${c.due>0.5?`<p>এখনো <span class="dueAmt">${tk(c.due)}</span> বাকি আছে। পুরো টাকা বুঝে নিয়েছেন কিনা নিশ্চিত হোন।</p>`:'<p>পুরো টাকা পরিশোধ হয়েছে।</p>'}
+      ${c.left>0?`<p>খাতায় এখনো <span class="dueAmt">${bn(c.left)}টি ফ্যান দিতে বাকি</span> দেখাচ্ছে। সব ফ্যান বুঝিয়ে দিয়েছেন কিনা দেখে নিন।</p>`:'<p>সব ফ্যান দেওয়া হয়েছে।</p>'}
+      <p class="note">নিশ্চিত করলে এই দোকানের বুকিংয়ের সব তথ্য মুছে যাবে।</p>
+      <div class="row" style="margin-top:14px"><button data-act="finalmemo">চূড়ান্ত মেমো প্রিন্ট</button><button class="danger" data-act="confirmdel">টাকা বুঝে নিয়েছি — মুছে ফেলুন</button><button data-act="closem">বাতিল</button></div>`);
+  }
+  else if(a==='finalmemo'){const c=calc(b);printMemo(c.due>0.5?{...b,payments:[...(b.payments||[]),{date:today(),amount:c.due,note:'ডেলিভারির সময় পরিশোধ'}]}:b,true,false)}
+  else if(a==='closem')closeModal();
+  else if(a==='confirmdel'){S.bookings=S.bookings.filter(x=>x.id!==b.id);if(await persist()){closeModal();S.view='home';S.sel=null;toast(b.shop+' — ডেলিভারি সম্পন্ন, হিসাব মুছে গেছে');render()}}
+  else if(a==='savecfg'){
+    const c=S.cfg;
+    c.dealer={name:document.getElementById('s_dn').value.trim(),address:document.getElementById('s_da').value.trim(),phone:document.getElementById('s_dp').value.trim()};
+    app.querySelectorAll('[data-price]').forEach(i=>{if(i.value)c.prices[i.dataset.price]=+i.value;else delete c.prices[i.dataset.price]});
+    app.querySelectorAll('[data-sd]').forEach(i=>c.sched[+i.dataset.sd].date=i.value);
+    app.querySelectorAll('[data-sp]').forEach(i=>c.sched[+i.dataset.sp].pct=Math.min(100,Math.max(0,+i.value||0)));
+    c.nextMemo=Math.max(1,parseInt(document.getElementById('s_nm').value)||1);
+    if(await persist()){toast('সেটিংস সংরক্ষণ হয়েছে');S.view='home';render()}
+  }
+  else if(a==='exportjson'){const r=await api.saveText({name:'fan-booking-backup-'+today()+'.json',text:JSON.stringify({app:'fan-booking',ver:1,bookings:S.bookings,cfg:S.cfg},null,1),ext:'json',label:'Backup'});if(r.ok)toast('ব্যাকআপ সেভ হয়েছে')}
+  else if(a==='addvan'){const amt=+document.getElementById('vAmt').value||0;if(!(amt>0))return toast('ভাড়ার টাকা লিখুন');
+    S.cfg.vanLog.push({id:uid(),date:document.getElementById('vDate').value||today(),note:document.getElementById('vNote').value.trim(),amount:amt,manual:true});
+    if(await persist()){toast('ভ্যান ভাড়া যোগ হয়েছে');render()}}
+  else if(a==='csv'){const r=await api.saveText({name:'fan-booking-'+today()+'.csv',text:csvText(),ext:'csv',label:'CSV'});if(r.ok)toast('CSV সেভ হয়েছে')}
+    else if(a==='importjson'){
+    const d=await api.openBackup();if(!d)return;
+    if(d.app!=='fan-booking'||!Array.isArray(d.bookings))return toast('এটা বুকিং সফটওয়্যারের ব্যাকআপ ফাইল নয়');
+    S.pending=d;
+    modal(`<h2>এই হিসাব খাতায় বসাবেন?</h2><p>ফাইলে ${bn(d.bookings.length)}টি দোকানের হিসাব আছে। এখন খাতায় আছে ${bn(S.bookings.length)}টি দোকান — সেগুলো সরে গিয়ে এগুলো বসবে।</p><div class="row"><button class="pri" data-act="doimport">হ্যাঁ, ফেরত আনুন</button><button data-act="closem">বাতিল</button></div>`);
+  }
+  else if(a==='doimport'){applyData(S.pending);S.pending=null;if(await persist()){closeModal();S.view='home';toast('ব্যাকআপ থেকে হিসাব ফেরত এসেছে');render()}}
+});
+document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.dataset&&ev.target.dataset.open)ev.target.click();if(ev.key==='Escape')closeModal()});
+document.addEventListener('change',ev=>{
+  const i=ev.target;if(S.view!=='form'||!i.dataset.k||!['size','type','reg'].includes(i.dataset.k))return;
+  readDraft();const it=S.draft.items[+i.dataset.i];const p=S.cfg.prices[vkey(it.size,it.type,it.reg)];if(p)it.rate=p;render();
+});
+document.addEventListener('input',ev=>{if(S.view!=='form'||!(ev.target.dataset.k||ev.target.dataset.f))return;readDraft();const f=document.getElementById('ftotal');if(f)f.textContent=tk(draftTotal(S.draft))});
+
+if(!USER||USER.role==='CUSTOMER'){document.querySelector('header .row').style.display='none';app.innerHTML='<div class="empty">বুকিং খাতা দেখতে আগে <a href="/">ifzaerp.com</a>-এ স্টাফ বা অ্যাডমিন হিসেবে লগইন করুন।</div>'}
+else{
+  document.getElementById('userLine').textContent=(USER.name||'')+(RO?' · শুধু দেখার অনুমতি':' · অ্যাডমিন');
+  (async()=>{try{applyData(await api.load())}catch{toast('হিসাব খোলা যায়নি, ইন্টারনেট দেখুন')}render()})();
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reload(false)});
+  setInterval(()=>{if(document.visibilityState==='visible')reload(false)},60000);
+}
+}
+</script>
+</body>
+</html>
