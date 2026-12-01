@@ -248,7 +248,8 @@ function detail(){
     <b>সব মাল ডেলিভারি দিয়েছেন?</b>
     <p class="note" style="margin:4px 0 10px">“পেইড ও ডেলিভারি” চাপলে এই দোকানের বুকিংয়ের সব তথ্য বুকিং খাতা থেকে মুছে যাবে। মোছার আগে চূড়ান্ত মেমো প্রিন্ট করতে পারবেন।</p>
     <button class="danger" data-act="deliver">পেইড ও ডেলিভারি সম্পন্ন</button>
-  </div>`;
+  </div>
+  <div class="card w" style="border-style:dashed;margin:0 0 40px"><b>ভুল করে বুকিং হয়েছে?</b><p class="note" style="margin:4px 0 10px">নাম বা মাল ভুল হলে উপরের “এডিট” চেপে ঠিক করুন। পুরো বুকিংটাই ভুল হলে মুছে ফেলুন।</p><button class="danger" data-act="wrongdel">এই বুকিং মুছে ফেলুন</button></div>`;
   document.getElementById('copies').onchange=ev=>{S.cfg.copies=+ev.target.value;if(!RO)persist()};
 }
 
@@ -514,6 +515,8 @@ document.addEventListener('click',async ev=>{
       <div class="row" style="margin-top:14px"><button data-act="finalmemo">চূড়ান্ত মেমো প্রিন্ট</button><button class="danger" data-act="confirmdel">টাকা বুঝে নিয়েছি — মুছে ফেলুন</button><button data-act="closem">বাতিল</button></div>`);
   }
   else if(a==='finalmemo'){const c=calc(b);printMemo(c.due>0.5?{...b,payments:[...(b.payments||[]),{date:today(),amount:c.due,note:'ডেলিভারির সময় পরিশোধ'}]}:b,true,false)}
+  else if(a==='wrongdel'){const c=calc(b);modal(`<h2>${e(b.shop)} (${e(b.memo)}) মুছবেন?</h2>${c.paid>0?`<p>এই বুকিংয়ে <span class="dueAmt">${tk(c.paid)}</span> জমা লেখা আছে। মুছলে এই জমার হিসাবও খাতা থেকে চলে যাবে।</p>`:''}<p class="note">শুধু ভুল এন্ট্রির জন্য। ঠিক বুকিং শেষ হলে “পেইড ও ডেলিভারি সম্পন্ন” ব্যবহার করুন।</p><div class="row" style="margin-top:14px"><button class="danger" data-act="dowrongdel">হ্যাঁ, মুছে ফেলুন</button><button data-act="closem">বাতিল</button></div>`)}
+  else if(a==='dowrongdel'){S.bookings=S.bookings.filter(x=>x.id!==b.id);if(await persist()){closeModal();S.view='home';S.sel=null;toast(b.shop+' — বুকিং মুছে ফেলা হয়েছে');render()}}
   else if(a==='closem')closeModal();
   else if(a==='confirmdel'){S.bookings=S.bookings.filter(x=>x.id!==b.id);if(await persist()){closeModal();S.view='home';S.sel=null;toast(b.shop+' — ডেলিভারি সম্পন্ন, হিসাব মুছে গেছে');render()}}
   else if(a==='savecfg'){
