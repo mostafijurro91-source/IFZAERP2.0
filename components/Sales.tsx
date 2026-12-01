@@ -501,30 +501,43 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
   };
 
   // সরাসরি A3 প্রিন্ট: ছবি না বানিয়ে ব্রাউজারের নিজের লেখা দিয়ে ছাপে, তাই বাংলা অক্ষর কাটে না, সব স্পষ্ট
+  // কাগজ A3 ধরা থাকে; ছাপার জানালায় ভুলে A4/A5 থাকলেও লেখা কাগজের মাপে নিজে ছোট হয়ে বসে (বড় হয়ে কাটে না)
   const printA3 = async () => {
     const el = invoiceRef.current;
     if (!el) return;
     const css = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]')).map((n) => (n as HTMLElement).outerHTML).join('\n');
-    const iframe = document.createElement('iframe');
-    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
-    document.body.appendChild(iframe);
-    const win = iframe.contentWindow;
-    const doc = iframe.contentDocument || win?.document;
-    if (!win || !doc) { document.body.removeChild(iframe); return; }
-    doc.open();
-    doc.write(
+    const html =
       `<!doctype html><html><head><meta charset="utf-8"><title>IFZA Memo</title>${css}` +
-      `<style>@page{size:A3 portrait;margin:0}html,body{margin:0;padding:0;background:#fff}` +
+      `<style>@page{size:297mm 420mm;margin:0}html,body{margin:0;padding:0;background:#fff}` +
       `body{-webkit-print-color-adjust:exact;print-color-adjust:exact}` +
-      `#memo-a3{width:148mm;zoom:2.0068}</style></head>` +
-      `<body><div id="memo-a3">${el.outerHTML}</div></body></html>`
-    );
+      `#memo-a3{width:148mm;zoom:2.0068}` +
+      `@media print and (max-width:260mm){#memo-a3{zoom:1.4189}}` +
+      `@media print and (max-width:180mm){#memo-a3{zoom:1}}</style></head>` +
+      `<body><div id="memo-a3">${el.outerHTML}</div></body></html>`;
+
+    // আলাদা ছোট জানালায় খুলে ছাপি (কাগজের মাপ ঠিকমতো ধরে); জানালা আটকালে লুকানো ফ্রেমে
+    let win: Window | null = window.open('', '_blank', 'width=900,height=700');
+    let frame: HTMLIFrameElement | null = null;
+    if (!win) {
+      frame = document.createElement('iframe');
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+      document.body.appendChild(frame);
+      win = frame.contentWindow;
+    }
+    const doc = win && (frame ? frame.contentDocument : win.document);
+    if (!win || !doc) { if (frame) document.body.removeChild(frame); return; }
+    doc.open();
+    doc.write(html);
     doc.close();
     try { await (doc as any).fonts?.ready; } catch (e) { /* ignore */ }
     setTimeout(() => {
-      win.focus();
-      win.print();
-      setTimeout(() => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); }, 60000);
+      win!.focus();
+      win!.print();
+      if (frame) {
+        setTimeout(() => { if (frame && frame.parentNode) frame.parentNode.removeChild(frame); }, 60000);
+      } else {
+        win!.onafterprint = () => win!.close();
+      }
     }, 700);
   };
 
