@@ -843,7 +843,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
             };
 
             return (
-              <div ref={invoiceRef} className="bg-white w-[148mm] min-h-fit flex flex-col text-[#1f2937] relative overflow-hidden" style={{ fontFamily: "'Hind Siliguri', 'Plus Jakarta Sans', sans-serif" }}>
+              <div ref={invoiceRef} className="bg-white w-[148mm] min-h-fit flex flex-col text-black relative overflow-hidden px-6 py-4" style={{ fontFamily: "'Hind Siliguri', 'Plus Jakarta Sans', sans-serif" }}>
                 {(() => {
                   const sign = (it: any) => (it.action === 'REPLACE' ? 0 : it.action === 'RETURN' ? -1 : 1);
                   const unit = (it: any) => Number(it.price || it.sellingPrice || 0);
@@ -851,116 +851,94 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                   const extraOff = Math.round(lineSum - parseAmount(archiveNetTotal));
                   const money = (n: any) => `৳${Math.round(parseAmount(n)).toLocaleString()}`;
                   const memoDate = isArchive ? new Date(viewingArchiveMemo.created_at).toLocaleDateString('bn-BD') : new Date().toLocaleDateString('bn-BD');
-                  const small = targetItems.length > 30;
+                  // অনেক পণ্য হলে দুই কলামে ভাগ — এক পাতায় বেশি পণ্য আটে
+                  const twoCol = targetItems.length > 22;
+                  const half = Math.ceil(targetItems.length / 2);
+                  const parts = twoCol ? [targetItems.slice(0, half), targetItems.slice(half)] : [targetItems];
+                  const fs = twoCol ? 'text-[8px]' : targetItems.length > 14 ? 'text-[9px]' : 'text-[10px]';
+                  const renderTable = (rows: any[], offset: number) => (
+                    <table className={`w-full border-collapse ${fs} leading-tight`}>
+                      <thead>
+                        <tr className="border-y border-black text-[8px] font-semibold">
+                          <th className="py-[2px] pr-1 text-left w-5">#</th>
+                          <th className="py-[2px] text-left">পণ্য</th>
+                          <th className="py-[2px] px-1 text-right">দর</th>
+                          <th className="py-[2px] px-1 text-center">পিস</th>
+                          <th className="py-[2px] text-right">টাকা</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((it: any, i: number) => (
+                          <tr key={i} className="border-b border-dotted border-gray-400 align-top">
+                            <td className="py-[2px] pr-1 text-gray-600">{offset + i + 1}</td>
+                            <td className="py-[2px]">
+                              {it.name}
+                              {!twoCol && it.mrp ? <span className="text-[7px] text-gray-600"> (MRP {it.mrp})</span> : null}
+                              {it.action === 'RETURN' && <b> [ফেরত]</b>}
+                              {it.action === 'REPLACE' && <b> [রিপ্লেস]</b>}
+                            </td>
+                            <td className="py-[2px] px-1 text-right tabular-nums">{it.action === 'REPLACE' ? 0 : unit(it).toLocaleString()}</td>
+                            <td className="py-[2px] px-1 text-center tabular-nums">{it.qty}</td>
+                            <td className="py-[2px] text-right tabular-nums">{it.action === 'RETURN' ? '-' : ''}{Math.abs(parseAmount(unit(it) * it.qty * (it.action === 'REPLACE' ? 0 : 1))).toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  );
                   return (
                     <>
-                      {/* শিরোনাম */}
-                      <div className="px-8 pt-5 pb-4 border-b-[3px] border-[#0f2a4a]">
-                        <p className="text-center text-[10px] font-semibold text-slate-500 mb-3">বিসমিল্লাহির রাহমানির রাহিম</p>
-                        <div className="flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-11 h-11 rounded-lg bg-[#0f2a4a] text-white flex items-center justify-center text-[20px] font-bold leading-none">I</div>
-                            <div>
-                              <h1 className="text-[22px] font-bold tracking-wide leading-none text-[#0f2a4a]">IFZA ELECTRONICS</h1>
-                              <p className="text-[9px] font-semibold text-slate-500 mt-1 uppercase tracking-[0.18em]">{company} Division</p>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-[15px] font-bold text-[#0f2a4a] uppercase tracking-[0.2em] leading-none">ক্যাশ মেমো</p>
-                            <p className="text-[9px] text-slate-500 mt-1.5">যোগাযোগ: {getStaffContacts(company)}</p>
-                          </div>
+                      {/* শিরোনাম — এক লাইনে */}
+                      <p className="text-center text-[8px] leading-none mb-1">বিসমিল্লাহির রাহমানির রাহিম</p>
+                      <div className="flex items-end justify-between border-b border-black pb-1">
+                        <div className="leading-none">
+                          <span className="text-[16px] font-bold tracking-wide">IFZA ELECTRONICS</span>
+                          <span className="text-[8px] ml-2 uppercase">{company}</span>
                         </div>
+                        <span className="text-[7.5px] text-right">{getStaffContacts(company)}</span>
                       </div>
 
-                      {/* ক্রেতা ও মেমোর তথ্য */}
-                      <div className="px-8 pt-4 grid grid-cols-[1fr_auto] gap-4">
-                        <div className="rounded-lg border border-slate-200 p-3">
-                          <p className="text-[8px] font-semibold uppercase tracking-widest text-slate-400">ক্রেতা</p>
-                          <p className="text-[16px] font-bold leading-tight text-[#0f2a4a] mt-0.5">{targetCust?.name}</p>
-                          <p className="text-[10px] text-slate-600 mt-1">ঠিকানা: {targetCust?.address || '—'}</p>
-                          <p className="text-[10px] text-slate-600">মোবাইল: {targetCust?.phone || '—'}</p>
-                          <div className="flex gap-5 mt-2 pt-2 border-t border-dashed border-slate-200">
-                            <div>
-                              <p className="text-[8px] text-slate-400">সর্বশেষ জমা</p>
-                              <p className="text-[12px] font-bold">৳{Math.round(archiveLastColl).toLocaleString()}</p>
-                            </div>
-                            {archiveCashReceived > 0 && (
-                              <div>
-                                <p className="text-[8px] text-emerald-600">আজকের জমা</p>
-                                <p className="text-[12px] font-bold text-emerald-700">৳{Math.round(archiveCashReceived).toLocaleString()}</p>
-                              </div>
-                            )}
-                          </div>
+                      {/* ক্রেতা ও মেমো — দুই লাইনে */}
+                      <div className="text-[9px] leading-snug py-1 border-b border-black">
+                        <div className="flex justify-between gap-3">
+                          <span className="truncate"><b className="text-[11px]">{targetCust?.name}</b>{targetCust?.address ? ` · ${targetCust.address}` : ''}{targetCust?.phone ? ` · ${targetCust.phone}` : ''}</span>
+                          <span className="whitespace-nowrap">মেমো: <b>{previewMemoNo()}</b></span>
                         </div>
-                        <div className="w-[52mm] rounded-lg bg-slate-50 border border-slate-200 p-3 text-[10px] space-y-1">
-                          <p className="flex justify-between gap-2"><span className="text-slate-500">মেমো নং</span><span className="font-bold text-[#0f2a4a]">{previewMemoNo()}</span></p>
-                          <p className="flex justify-between gap-2"><span className="text-slate-500">তারিখ</span><span className="font-semibold">{memoDate}</span></p>
-                          {archiveDeadline && (
-                            <p className="flex justify-between gap-2"><span className="text-slate-500">পেমেন্টের শেষ তারিখ</span><span className="font-semibold text-rose-700">{new Date(archiveDeadline).toLocaleDateString('bn-BD')}</span></p>
-                          )}
+                        <div className="flex justify-between gap-3 text-[8.5px]">
+                          <span>সর্বশেষ জমা: ৳{Math.round(archiveLastColl).toLocaleString()}{archiveDeadline ? ` · পেমেন্টের শেষ তারিখ: ${new Date(archiveDeadline).toLocaleDateString('bn-BD')}` : ''}</span>
+                          <span className="whitespace-nowrap">তারিখ: {memoDate}</span>
                         </div>
                       </div>
 
                       {/* পণ্যের তালিকা */}
-                      <div className="px-8 pt-4 flex-1">
-                        <table className="w-full border-collapse">
-                          <thead>
-                            <tr className="bg-[#0f2a4a] text-white text-[9px] font-semibold">
-                              <th className="py-2 px-2 text-left w-7 rounded-l-md">ক্রম</th>
-                              <th className="py-2 px-2 text-left">পণ্যের বিবরণ</th>
-                              <th className="py-2 px-2 text-right w-16">দর</th>
-                              <th className="py-2 px-2 text-center w-10">পরিমাণ</th>
-                              <th className="py-2 px-2 text-right w-20 rounded-r-md">টাকা</th>
-                            </tr>
-                          </thead>
-                          <tbody className={small ? 'text-[8.5px]' : 'text-[10px]'}>
-                            {targetItems.map((it: any, idx: number) => (
-                              <tr key={idx} className={`border-b border-slate-200 ${idx % 2 ? 'bg-slate-50' : ''} ${it.action === 'RETURN' ? 'text-rose-700' : it.action === 'REPLACE' ? 'text-sky-700' : ''}`}>
-                                <td className={`${small ? 'py-1' : 'py-1.5'} px-2 text-slate-500`}>{idx + 1}</td>
-                                <td className={`${small ? 'py-1' : 'py-1.5'} px-2`}>
-                                  <span className="font-semibold">{it.name}</span>
-                                  <span className="ml-2 text-[8px] text-slate-400">MRP ৳{it.mrp}</span>
-                                  {it.action === 'RETURN' && <span className="ml-2 text-[7.5px] font-bold border border-rose-300 bg-rose-50 px-1 rounded">ফেরত</span>}
-                                  {it.action === 'REPLACE' && <span className="ml-2 text-[7.5px] font-bold border border-sky-300 bg-sky-50 px-1 rounded">রিপ্লেস</span>}
-                                </td>
-                                <td className="px-2 text-right tabular-nums">৳{it.action === 'REPLACE' ? '0' : unit(it).toLocaleString()}</td>
-                                <td className="px-2 text-center tabular-nums">{it.qty}</td>
-                                <td className="px-2 text-right font-semibold tabular-nums">{it.action === 'RETURN' ? '−' : ''}৳{Math.abs(parseAmount(unit(it) * it.qty * (it.action === 'REPLACE' ? 0 : 1))).toLocaleString()}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                      <div className={`pt-1 ${twoCol ? 'grid grid-cols-2 gap-3' : ''}`}>
+                        {parts.map((rows: any[], k: number) => <div key={k}>{renderTable(rows, k * half)}</div>)}
                       </div>
 
                       {/* হিসাব */}
-                      <div className="px-8 pt-4 flex justify-between items-start gap-4">
-                        <div className="flex-1 text-[9px] text-slate-500 pt-1">
-                          {archiveGift > 0 && <p className="font-semibold text-rose-700 mb-1">** এই পণ্যের সাথে গিফট ধার্য করা হয়েছে।</p>}
-                          <p>মাল বুঝে নিয়ে স্বাক্ষর করুন। বিক্রিত মাল ফেরতের ক্ষেত্রে মেমো সঙ্গে আনুন।</p>
+                      <div className="flex justify-between items-start gap-3 mt-1.5 pt-1 border-t border-black">
+                        <div className="text-[8px] pt-0.5">
+                          {archiveGift > 0 && <p className="font-semibold">** এই পণ্যের সাথে গিফট ধার্য করা হয়েছে।</p>}
                         </div>
-                        <div className="w-[62mm] text-[10px] tabular-nums">
-                          <p className="flex justify-between py-1"><span className="text-slate-500">পণ্যের মোট</span><span className="font-semibold">{money(lineSum)}</span></p>
-                          {extraOff > 0 && <p className="flex justify-between py-1"><span className="text-slate-500">অতিরিক্ত ছাড়</span><span className="font-semibold">−৳{extraOff.toLocaleString()}</span></p>}
-                          <p className="flex justify-between py-1.5 px-2 bg-[#0f2a4a] text-white rounded-md text-[12px] font-bold"><span>আজকের বিল</span><span>{money(archiveNetTotal)}</span></p>
-                          <p className="flex justify-between py-1 mt-1"><span className="text-slate-500">পূর্বের বাকি</span><span className="font-semibold">{archivePrevDue !== null ? money(archivePrevDue) : 'N/A'}</span></p>
-                          {archiveCashReceived > 0 && <p className="flex justify-between py-1"><span className="text-slate-500">আজকের জমা</span><span className="font-semibold text-emerald-700">−৳{Math.round(archiveCashReceived).toLocaleString()}</span></p>}
-                          <p className="flex justify-between py-1.5 px-2 border-2 border-[#0f2a4a] rounded-md text-[13px] font-bold mt-1"><span>মোট বাকি</span><span className="text-rose-700">{archiveFinalTotal !== null ? money(archiveFinalTotal) : 'N/A'}</span></p>
+                        <div className="w-[58mm] text-[9px] tabular-nums leading-snug">
+                          <p className="flex justify-between"><span>পণ্যের মোট</span><span>{money(lineSum)}</span></p>
+                          {extraOff > 0 && <p className="flex justify-between"><span>অতিরিক্ত ছাড়</span><span>-৳{extraOff.toLocaleString()}</span></p>}
+                          <p className="flex justify-between font-bold text-[10.5px] border-t border-black mt-0.5 pt-0.5"><span>আজকের বিল</span><span>{money(archiveNetTotal)}</span></p>
+                          <p className="flex justify-between"><span>পূর্বের বাকি</span><span>{archivePrevDue !== null ? money(archivePrevDue) : 'N/A'}</span></p>
+                          {archiveCashReceived > 0 && <p className="flex justify-between"><span>আজকের জমা</span><span>-৳{Math.round(archiveCashReceived).toLocaleString()}</span></p>}
+                          <p className="flex justify-between font-bold text-[11px] border-y border-black mt-0.5 py-0.5"><span>মোট বাকি</span><span>{archiveFinalTotal !== null ? money(archiveFinalTotal) : 'N/A'}</span></p>
                         </div>
                       </div>
 
                       {/* স্বাক্ষর */}
-                      <div className="px-8 mt-14 mb-4 flex justify-between items-end">
-                        <div className="w-40 border-t border-slate-400 pt-1.5 text-center text-[9px] font-semibold text-slate-600">ক্রেতার স্বাক্ষর</div>
+                      <div className="mt-8 flex justify-between items-end text-[8.5px]">
+                        <div className="w-32 border-t border-black pt-0.5 text-center">ক্রেতার স্বাক্ষর</div>
                         <div className="text-center">
-                          <p className="text-[11px] font-bold text-[#0f2a4a] leading-none">এস এম মোস্তাফিজুর রহমান</p>
-                          <p className="text-[8.5px] text-slate-500 mt-1 mb-1">ইফজা ইলেকট্রনিক্স</p>
-                          <div className="w-48 border-t border-slate-400 pt-1.5 text-[9px] font-semibold text-slate-600">কর্তৃপক্ষের স্বাক্ষর</div>
+                          <p className="text-[9.5px] font-bold leading-none">এস এম মোস্তাফিজুর রহমান</p>
+                          <p className="text-[7.5px] mb-0.5">ইফজা ইলেকট্রনিক্স</p>
+                          <div className="w-36 border-t border-black pt-0.5">কর্তৃপক্ষের স্বাক্ষর</div>
                         </div>
                       </div>
-
-                      <div className="mt-auto bg-[#0f2a4a] text-center py-1.5">
-                        <p className="text-[7px] font-semibold tracking-[0.25em] text-white/80">ধন্যবাদ · POWERED BY IFZAERP.COM</p>
-                      </div>
+                      <p className="text-center text-[6.5px] mt-2 tracking-[0.2em] text-gray-600">POWERED BY IFZAERP.COM</p>
                     </>
                   );
                 })()}
