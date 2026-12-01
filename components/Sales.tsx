@@ -469,9 +469,10 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
     if (!invoiceRef.current || isDownloading) return;
     setIsDownloading(true);
     try {
-      const canvas = await html2canvas(invoiceRef.current, { scale: 3, useCORS: true, backgroundColor: '#ffffff' });
+      // A3 পাতায় ছাপার জন্য: A5 ডিজাইনকে A3-তে (২ গুণ) বড় করা হয়, তাই ছবির মান বাড়ানো (scale 4)
+      const canvas = await html2canvas(invoiceRef.current, { scale: 4, useCORS: true, backgroundColor: '#ffffff' });
       const imgData = canvas.toDataURL('image/jpeg', 0.95);
-      const pdf = new jsPDF('p', 'mm', 'a5');
+      const pdf = new jsPDF('p', 'mm', 'a3');
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = pdf.internal.pageSize.getHeight();
       const imgHeight = (canvas.height * pdfWidth) / canvas.width;
@@ -860,7 +861,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                     <table className={`w-full border-collapse ${fs} leading-tight`}>
                       <thead>
                         <tr className="bg-slate-100 border-y-2 border-slate-800 text-[8px] font-bold text-slate-800">
-                          <th className="py-[3px] pl-1 pr-1 text-left w-5">#</th>
+                          <th className="py-[4px] pl-1 pr-1 text-left w-5">#</th>
                           <th className="py-[3px] text-left">পণ্য</th>
                           <th className="py-[3px] px-1 text-right">দর</th>
                           <th className="py-[3px] px-1 text-center">পিস</th>
@@ -892,8 +893,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
 
                       {/* শিরোনাম */}
                       <p className="text-center text-[8px] leading-none mb-1 text-slate-600">বিসমিল্লাহির রাহমানির রাহিম</p>
-                      <div className="flex items-end justify-between pb-1.5 border-b-2 border-slate-800">
-                        <div className="leading-none flex items-center gap-2">
+                      <div className="flex items-end justify-between pb-2 border-b-2 border-slate-800">
+                        <div className="leading-tight flex items-center gap-2">
                           <span className="text-[19px] font-extrabold tracking-wide text-[#0f5b66]">IFZA ELECTRONICS</span>
                           <span className="text-[8px] font-bold uppercase tracking-wider border border-slate-800 rounded-full px-2 py-[1px] text-slate-800">{company}</span>
                         </div>
@@ -902,7 +903,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                       <div className="border-b border-slate-800 mt-[2px]" />
 
                       {/* ক্রেতা ও মেমো */}
-                      <div className="mt-1.5 flex justify-between gap-3 bg-slate-50 border-l-4 border-[#0f5b66] px-2 py-1 text-[9px] leading-snug">
+                      <div className="mt-1.5 flex justify-between gap-3 bg-slate-50 border-l-4 border-[#0f5b66] px-2 py-1.5 text-[9px] leading-snug">
                         <div className="min-w-0">
                           <div className="truncate"><b className="text-[12px] text-slate-900">{targetCust?.name}</b></div>
                           {(targetCust?.address || targetCust?.phone) && (
@@ -927,14 +928,14 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                           {archiveGift > 0 && <p className="font-semibold">** এই পণ্যের সাথে গিফট ধার্য করা হয়েছে।</p>}
                         </div>
                         <div className="w-[58mm] text-[9px] tabular-nums leading-snug border border-slate-800 rounded overflow-hidden">
-                          <div className="px-2 py-1 space-y-px">
+                          <div className="px-2 py-1.5 space-y-0.5">
                             <p className="flex justify-between"><span>পণ্যের মোট</span><span>{money(lineSum)}</span></p>
                             {extraOff > 0 && <p className="flex justify-between"><span>অতিরিক্ত ছাড়</span><span>-৳{extraOff.toLocaleString()}</span></p>}
-                            <p className="flex justify-between font-bold text-[10.5px] border-t border-slate-400 mt-0.5 pt-0.5"><span>আজকের বিল</span><span>{money(archiveNetTotal)}</span></p>
+                            <p className="flex justify-between font-bold text-[10.5px] border-t border-slate-400 mt-1 pt-1"><span>আজকের বিল</span><span>{money(archiveNetTotal)}</span></p>
                             <p className="flex justify-between"><span>পূর্বের বাকি</span><span>{archivePrevDue !== null ? money(archivePrevDue) : 'N/A'}</span></p>
                             {archiveCashReceived > 0 && <p className="flex justify-between"><span>আজকের জমা</span><span>-৳{Math.round(archiveCashReceived).toLocaleString()}</span></p>}
                           </div>
-                          <p className="flex justify-between font-bold text-[11px] bg-slate-800 text-white px-2 py-[3px]"><span>মোট বাকি</span><span>{archiveFinalTotal !== null ? money(archiveFinalTotal) : 'N/A'}</span></p>
+                          <p className="flex justify-between font-bold text-[11px] bg-slate-800 text-white px-2 py-1"><span>মোট বাকি</span><span>{archiveFinalTotal !== null ? money(archiveFinalTotal) : 'N/A'}</span></p>
                         </div>
                       </div>
 
