@@ -500,6 +500,34 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
     }
   };
 
+  // সরাসরি A3 প্রিন্ট: ছবি না বানিয়ে ব্রাউজারের নিজের লেখা দিয়ে ছাপে, তাই বাংলা অক্ষর কাটে না, সব স্পষ্ট
+  const printA3 = async () => {
+    const el = invoiceRef.current;
+    if (!el) return;
+    const css = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]')).map((n) => (n as HTMLElement).outerHTML).join('\n');
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(iframe);
+    const win = iframe.contentWindow;
+    const doc = iframe.contentDocument || win?.document;
+    if (!win || !doc) { document.body.removeChild(iframe); return; }
+    doc.open();
+    doc.write(
+      `<!doctype html><html><head><meta charset="utf-8"><title>IFZA Memo</title>${css}` +
+      `<style>@page{size:A3 portrait;margin:0}html,body{margin:0;padding:0;background:#fff}` +
+      `body{-webkit-print-color-adjust:exact;print-color-adjust:exact}` +
+      `#memo-a3{width:148mm;zoom:2.0068}</style></head>` +
+      `<body><div id="memo-a3">${el.outerHTML}</div></body></html>`
+    );
+    doc.close();
+    try { await (doc as any).fonts?.ready; } catch (e) { /* ignore */ }
+    setTimeout(() => {
+      win.focus();
+      win.print();
+      setTimeout(() => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); }, 60000);
+    }, 700);
+  };
+
   const filteredCustomers = useMemo(() => {
     return customers.filter((c: any) => {
       const q = (custSearch || "").toLowerCase().trim();
@@ -810,6 +838,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
           <div className="w-full max-w-[148mm] flex justify-between items-center mb-8 sticky top-0 z-[5001] bg-slate-900/90 p-6 rounded-[2.5rem] border border-white/10">
             <button onClick={() => { setShowInvoicePreview(false); setViewingArchiveMemo(null); }} className="text-white font-black uppercase text-[10px] px-6 transition-colors hover:text-cyan-400">← ফিরে যান</button>
             <div className="flex gap-3">
+              <button onClick={printA3} className="bg-cyan-600 text-white px-8 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl active:scale-95">প্রিন্ট A3 🖨</button>
               <button disabled={isDownloading} onClick={downloadPDF} className="bg-white text-slate-900 px-8 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl active:scale-95">PDF ডাউনলোড ⎙</button>
               {!viewingArchiveMemo && (
                 <button disabled={isSaving} onClick={handleFinalSave} className="bg-emerald-600 text-white px-10 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl transition-all hover:bg-emerald-700">কনফার্ম সেভ ✓</button>
@@ -905,9 +934,9 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                       {/* ক্রেতা ও মেমো */}
                       <div className="mt-1.5 flex justify-between gap-3 bg-slate-50 border-l-4 border-[#0f5b66] px-2 py-1.5 text-[9px] leading-snug">
                         <div className="min-w-0">
-                          <div className="truncate"><b className="text-[12px] text-slate-900">{targetCust?.name}</b></div>
+                          <div className="py-[1px] leading-snug"><b className="text-[12px] text-slate-900">{targetCust?.name}</b></div>
                           {(targetCust?.address || targetCust?.phone) && (
-                            <div className="text-[8.5px] text-slate-700 truncate">{[targetCust?.address, targetCust?.phone].filter(Boolean).join(' · ')}</div>
+                            <div className="py-[1px] text-[8.5px] leading-snug text-slate-700">{[targetCust?.address, targetCust?.phone].filter(Boolean).join(' · ')}</div>
                           )}
                           <div className="text-[8px] text-slate-600">সর্বশেষ জমা: ৳{Math.round(archiveLastColl).toLocaleString()}{archiveDeadline ? ` · পেমেন্টের শেষ তারিখ: ${new Date(archiveDeadline).toLocaleDateString('bn-BD')}` : ''}</div>
                         </div>
