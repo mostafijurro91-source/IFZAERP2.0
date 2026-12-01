@@ -73,7 +73,7 @@ body {
 }
 
 .animate-reveal {
-  animation: reveal 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: reveal 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .animate-bounce-in {

@@ -77,7 +77,7 @@ main{animation:in .2s ease}@keyframes in{from{opacity:0;transform:translateY(6px
 // ওয়েবসাইট সংস্করণ: হিসাব থাকে আলাদা booking_khata টেবিলে — কাস্টমার, বকেয়া, লেজার, স্টকের সাথে কোনো সংযোগ নেই
 const SB='https://vtlsluworsdcluuruneo.supabase.co',KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ0bHNsdXdvcnNkY2x1dXJ1bmVvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgyODg0MTIsImV4cCI6MjA4Mzg2NDQxMn0._GSQ5DSFaUkTVIMzdqWgGzMwBfoFyaTOxhSQdjFgHjM';
 const H={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
-let VER=0,PRODUCTS=null;
+let VER=0,PRODUCTS=null,CUSTOMERS=null;
 const USER=(()=>{try{return JSON.parse(localStorage.getItem('ifza_user')||'null')}catch{return null}})();
 const RO=!USER||USER.role!=='ADMIN';
 function printHtml(html){return new Promise(res=>{const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);const d=f.contentWindow.document;d.open();d.write(html);d.close();const go=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(x){}setTimeout(()=>f.remove(),120000);res({ok:true})};const fr=d.fonts&&d.fonts.ready?d.fonts.ready:Promise.resolve();Promise.race([fr,new Promise(r=>setTimeout(r,2500))]).then(()=>setTimeout(go,400))})}
@@ -88,6 +88,7 @@ const api={
   pdf:o=>{alert('প্রিন্টের জানালায় প্রিন্টারের জায়গায় “Save as PDF” বেছে নিন।');return printHtml(o.html)},
   async saveText({name,text}){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);return{ok:true}},
   openBackup(){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return res(null);const rd=new FileReader();rd.onload=()=>{try{res(JSON.parse(rd.result))}catch{alert('ফাইলটা পড়া যায়নি');res(null)}};rd.readAsText(f)};i.click()})},
+  async customers(){if(CUSTOMERS)return CUSTOMERS;try{const r=await fetch(SB+'/rest/v1/customers?select=id,name,phone,address&order=name',{headers:H});CUSTOMERS=r.ok?await r.json():[]}catch{CUSTOMERS=[]}return CUSTOMERS},
   async products(){if(PRODUCTS)return PRODUCTS;try{const r=await fetch(SB+'/rest/v1/products?select=name,company&order=company,name',{headers:H});PRODUCTS=r.ok?await r.json():[]}catch{PRODUCTS=[]}return PRODUCTS}
 };
 if(RO)document.body.classList.add('ro');
@@ -168,7 +169,7 @@ function home(){
   const cnt={},lft={};S.bookings.forEach(b=>fanStatus(b).forEach(v=>{cnt[v.key]=(cnt[v.key]||0)+v.booked;lft[v.key]=(lft[v.key]||0)+v.left}));
   const fanOrder=SIZES.flatMap(s=>Object.keys(TYPES).flatMap(t=>['yes','no'].map(r=>vkey(s,t,r))));const chips=[...fanOrder,...Object.keys(cnt).filter(k=>!fanOrder.includes(k)).sort()].filter(k=>cnt[k]>0).map(k=>{return`<span class="chip">${e(kname(k))}: <b>${bn(cnt[k])}টি</b>${lft[k]>0&&lft[k]<cnt[k]?` (দিতে বাকি ${bn(lft[k])})`:lft[k]<=0?' (সব দেওয়া)':''}</span>`}).join('');
   const q=S.q.trim().toLowerCase();
-  const list=rows.filter(({b,c})=>(!q||[b.shop,b.owner,b.phone,b.memo].join(' ').toLowerCase().includes(q))&&(S.filter==='all'||c.status===S.filter)).sort((a,b)=>(a.b.shop||'').localeCompare(b.b.shop||'','bn'));
+  const list=rows.filter(({b,c})=>(!q||[b.shop,b.owner,b.phone,b.memo,b.address].join(' ').toLowerCase().includes(q))&&(S.filter==='all'||c.status===S.filter)).sort((a,b)=>(a.b.shop||'').localeCompare(b.b.shop||'','bn'));
   app.innerHTML=`
   <div class="stats">
     <div class="stat"><span>মোট বুকিং (${bn(rows.length)} দোকান)</span><b>${tk(T.t)}</b></div>
@@ -180,11 +181,11 @@ function home(){
   ${T.l?`<p class="note" style="color:var(--red)">কিস্তির মেয়াদ পার হয়েছে ${bn(T.l)}টি দোকানের।</p>`:''}
   ${chips?`<div class="note">কোম্পানিকে অর্ডারের জন্য মালভিত্তিক মোট:</div><div class="chips">${chips}</div>`:''}
   <div class="row" style="margin-bottom:10px">
-    <input id="q" placeholder="দোকান, মালিক, ফোন বা মেমো নং দিয়ে খুঁজুন" value="${e(S.q)}" style="flex:1 1 300px">
+    <input id="q" placeholder="দোকান, এলাকা, ফোন বা মেমো নং দিয়ে খুঁজুন" value="${e(S.q)}" style="flex:1 1 300px">
     <select id="flt" style="flex:0 1 200px">${[['all','সব দোকান'],['wait','বাকি আছে'],['late','মেয়াদ পার'],['full','পুরো পরিশোধ']].map(([v,l])=>`<option value="${v}"${S.filter===v?' selected':''}>${l}</option>`).join('')}</select>
   </div>
   ${list.length?`<table><thead><tr><th>দোকান</th><th>মেমো</th><th class="n">বুকিং মাল</th><th class="n">দিতে বাকি</th><th class="n">মোট</th><th class="n">জমা</th><th class="n">বাকি টাকা</th><th>অবস্থা</th></tr></thead><tbody>
-  ${list.map(({b,c})=>`<tr class="click" data-open="${e(b.id)}" tabindex="0"><td><b>${e(b.shop)}</b><div class="note">${e(b.owner)} ${e(b.phone)}</div></td><td>${e(b.memo)}</td><td class="n">${bn(c.qty)}</td><td class="n">${c.left>0?bn(c.left)+'টি':'সব দেওয়া'}</td><td class="n">${tk(c.total)}</td><td class="n">${tk(c.paid)}</td><td class="n">${c.due>0.5?`<span class="dueAmt">${tk(c.due)}</span>`:'—'}</td><td>${statusTag(c)}</td></tr>`).join('')}
+  ${list.map(({b,c})=>`<tr class="click" data-open="${e(b.id)}" tabindex="0"><td><b>${e(b.shop)}</b><div class="note">${e([b.address,b.phone].filter(Boolean).join(' · '))}</div></td><td>${e(b.memo)}</td><td class="n">${bn(c.qty)}</td><td class="n">${c.left>0?bn(c.left)+'টি':'সব দেওয়া'}</td><td class="n">${tk(c.total)}</td><td class="n">${tk(c.paid)}</td><td class="n">${c.due>0.5?`<span class="dueAmt">${tk(c.due)}</span>`:'—'}</td><td>${statusTag(c)}</td></tr>`).join('')}
   </tbody></table>`:`<div class="empty">${S.bookings.length?'এই খোঁজে কোনো দোকান পাওয়া যায়নি।':'এখনো কোনো বুকিং নেই। উপরে “নতুন বুকিং” চাপুন।'}</div>`}
   <p class="note" style="margin:24px 0">কিস্তির নিয়ম: ${S.cfg.sched.map(s=>`${fd(s.date)} এর মধ্যে মোটের ${bn(s.pct)}%`).join(', ')}। অতিরিক্ত ছাড়: ${S.cfg.qtyDisc.filter(q=>+q.min>0).map(q=>`${bn(q.min)}+ পিসে প্রতি পিসে ${tk(q.per)}`).join(', ')}। “দাম ও সেটিংস” থেকে বদলানো যায়।</p>`;
   const qi=document.getElementById('q');qi.oninput=()=>{S.q=qi.value;const p=qi.selectionStart;render();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)};
@@ -197,7 +198,7 @@ function detail(){
   app.innerHTML=`
   <button class="back" data-act="home">← খাতায় ফিরুন</button>
   <div class="row" style="justify-content:space-between">
-    <div><h2>${e(b.shop)}</h2><div class="note">মেমো নং ${e(b.memo)} · বুকিং ${fd(b.date)}<br>${e(b.owner)} · ${e(b.phone)} · ${e(b.address)}</div></div>
+    <div><h2>${e(b.shop)}</h2><div class="note">মেমো নং ${e(b.memo)} · বুকিং ${fd(b.date)}<br>${e([b.owner,b.phone,b.address].filter(Boolean).join(' · '))}</div></div>
     <div class="row">
       <select id="copies" style="width:auto">${[[2,'২ কপি (ক্রেতা + অফিস)'],[1,'১ কপি']].map(([v,l])=>`<option value="${v}"${S.cfg.copies==v?' selected':''}>${l}</option>`).join('')}</select>
       <button class="pri" data-act="print">মেমো প্রিন্ট (A3)</button><button data-act="pdf">PDF সেভ</button><button class="w" data-act="edit">এডিট</button>
@@ -260,8 +261,10 @@ function form(){
   <button class="back" data-act="cancel">← বাতিল</button>
   <h2>${d.id?'বুকিং এডিট':'নতুন বুকিং'}</h2>
   <div class="grid" style="margin-top:14px">
-    <div><label for="f_shop">দোকানের নাম *</label><input id="f_shop" data-f="shop" value="${e(d.shop)}"></div>
-    <div><label for="f_owner">মালিকের নাম</label><input id="f_owner" data-f="owner" value="${e(d.owner)}"></div>
+    <div><label for="f_area">এলাকা</label><select id="f_area"><option value="">সব এলাকা</option>${[...new Set((CUSTOMERS||[]).map(c=>String(c.address||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'bn')).map(a=>`<option${S.pickArea===a?' selected':''}>${e(a)}</option>`).join('')}</select></div>
+    <div><label for="f_find">নাম বা মোবাইল দিয়ে খুঁজুন</label><input id="f_find" value="${e(S.pickQ||'')}" placeholder="যেমন: রহিম বা ০১৭…"></div>
+    <div><label for="f_pick">সেভ করা দোকান বাছুন</label><select id="f_pick"></select></div>
+    <div><label for="f_shop">ক্রেতার নাম (দোকান) *</label><input id="f_shop" data-f="shop" value="${e(d.shop)}" placeholder="উপর থেকে বাছুন বা নতুন নাম লিখুন"></div>
     <div><label for="f_phone">মোবাইল</label><input id="f_phone" data-f="phone" value="${e(d.phone)}"></div>
     <div><label for="f_addr">ঠিকানা</label><input id="f_addr" data-f="address" value="${e(d.address)}"></div>
     <div><label for="f_date">বুকিংয়ের তারিখ</label><input id="f_date" type="date" data-f="date" value="${e(d.date)}"></div>
@@ -289,7 +292,19 @@ function form(){
     <div><label>মোট</label><div class="big" id="ftotal">${tk(draftTotal(d))}</div></div>
   </div>
   <div class="row" style="margin:20px 0 40px"><button class="pri" data-act="save">সংরক্ষণ করুন</button><button data-act="cancel">বাতিল</button></div>`;
-  if(!d.id)document.getElementById('f_shop').focus();
+  setupPick();
+}
+function setupPick(){
+  const area=document.getElementById('f_area'),find=document.getElementById('f_find'),pick=document.getElementById('f_pick');
+  const fill=()=>{
+    S.pickArea=area.value;S.pickQ=find.value;const q=find.value.trim().toLowerCase();
+    const list=(CUSTOMERS||[]).filter(c=>(!area.value||String(c.address||'').trim()===area.value)&&(!q||(String(c.name||'')+' '+String(c.phone||'')).toLowerCase().includes(q)));
+    pick.innerHTML=`<option value="">— বাছুন (${bn(list.length)}টি দোকান) —</option>`+list.slice(0,400).map(c=>`<option value="${e(c.id)}">${e(c.name)}${c.phone?' · '+e(c.phone):''}</option>`).join('');
+  };
+  area.onchange=fill;find.oninput=fill;
+  pick.onchange=()=>{const c=(CUSTOMERS||[]).find(x=>String(x.id)===pick.value);if(!c)return;
+    document.getElementById('f_shop').value=c.name||'';document.getElementById('f_phone').value=c.phone||'';document.getElementById('f_addr').value=c.address||'';readDraft()};
+  fill();
 }
 
 function settings(){
@@ -378,7 +393,7 @@ function memoHead(b,badge,copyLabel,extra){
   return`${copyLabel?`<div class="copy">${copyLabel}</div>`:''}
   <h1>${e(D.name||'ডিলারের নাম')}</h1><div class="c">${e(D.address)}${D.phone?' · মোবাইল: '+e(D.phone):''}</div>
   <div class="c"><span class="badge">${badge}</span></div>
-  <div class="meta"><div>দোকান: <b>${e(b.shop)}</b><br>মালিক: ${e(b.owner)}<br>মোবাইল: ${e(b.phone)}<br>ঠিকানা: ${e(b.address)}</div><div style="text-align:right">মেমো নং: <b>${e(b.memo)}</b><br>বুকিং: ${fd(b.date)}<br>${extra||''}প্রিন্ট: ${fd(today())}</div></div>`;
+  <div class="meta"><div>দোকান: <b>${e(b.shop)}</b>${b.owner?`<br>মালিক: ${e(b.owner)}`:''}<br>মোবাইল: ${e(b.phone)}<br>ঠিকানা: ${e(b.address)}</div><div style="text-align:right">মেমো নং: <b>${e(b.memo)}</b><br>বুকিং: ${fd(b.date)}<br>${extra||''}প্রিন্ট: ${fd(today())}</div></div>`;
 }
 function moneyTable(c){return`<table><tr><th>টাকার হিসাব</th><th class="n">টাকা</th></tr><tr><td>মোট বুকিং মূল্য</td><td class="n">${tk(c.total)}</td></tr><tr><td>মোট জমা</td><td class="n">${tk(c.paid)}</td></tr><tr><td><b>বাকি টাকা</b></td><td class="n"><b>${tk(Math.max(c.due,0))}</b></td></tr></table>`}
 const SIG=`<div class="sig"><div>ক্রেতার স্বাক্ষর</div><div>বিক্রেতার স্বাক্ষর</div></div>`;
@@ -463,8 +478,8 @@ document.addEventListener('click',async ev=>{
   if(t.dataset.ddel){S.dIx=+t.dataset.ddel;modal(`<h2>এই ডেলিভারি মুছবেন?</h2><p>${fd(b.deliveries[S.dIx].date)} তারিখের ডেলিভারি মুছে গেলে সেই ফ্যানগুলো আবার “দিতে বাকি” হিসেবে দেখাবে।</p><div class="row"><button class="danger" data-act="dodeldel">হ্যাঁ, মুছুন</button><button data-act="closem">বাতিল</button></div>`);return}
   const a=t.dataset.act;
   if(['home','settings','backup','van'].includes(a)){S.view=a;S.draft=null;render();scrollTo(0,0)}
-  else if(a==='new'){S.draft={shop:'',owner:'',phone:'',address:'',date:today(),items:[blankItem()],discount:'',advance:''};S.view='form';render();scrollTo(0,0)}
-  else if(a==='edit'){await api.products();S.draft=clone({id:b.id,shop:b.shop,owner:b.owner,phone:b.phone,address:b.address,date:b.date,items:b.items,discount:b.discount});S.view='form';render()}
+  else if(a==='new'){await api.customers();S.pickArea='';S.pickQ='';S.draft={shop:'',owner:'',phone:'',address:'',date:today(),items:[blankItem()],discount:'',advance:''};S.view='form';render();scrollTo(0,0)}
+  else if(a==='edit'){await api.products();await api.customers();S.draft=clone({id:b.id,shop:b.shop,owner:b.owner,phone:b.phone,address:b.address,date:b.date,items:b.items,discount:b.discount});S.view='form';render()}
   else if(a==='cancel'){S.draft=null;S.view=S.sel&&S.bookings.some(x=>x.id===S.sel)?'detail':'home';render()}
   else if(a==='additem'){readDraft();S.draft.items.push(blankItem());render()}
   else if(a==='addother'){readDraft();S.draft.items.push(blankOther());await api.products();render()}
