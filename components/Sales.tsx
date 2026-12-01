@@ -469,27 +469,28 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
     if (!invoiceRef.current || isDownloading) return;
     setIsDownloading(true);
     try {
-      // A3 পাতায় ছাপার জন্য: A5 ডিজাইনকে A3-তে (২ গুণ) বড় করা হয়, তাই ছবির মান বাড়ানো (scale 4)
-      const canvas = await html2canvas(invoiceRef.current, { scale: 4, useCORS: true, backgroundColor: '#ffffff' });
+      // A5 পাতা (১৪৮×২১০ মিমি), চারপাশে ৫ মিমি ফাঁকা — প্রিন্টারে কিনারা কাটে না
+      const canvas = await html2canvas(invoiceRef.current, { scale: 3, useCORS: true, backgroundColor: '#ffffff' });
       const imgData = canvas.toDataURL('image/jpeg', 0.95);
-      const pdf = new jsPDF('p', 'mm', 'a3');
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = pdf.internal.pageSize.getHeight();
-      const imgHeight = (canvas.height * pdfWidth) / canvas.width;
-      
-      let heightLeft = imgHeight;
-      let position = 0;
-
-      // Add first page
-      pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight);
-      heightLeft -= pdfHeight;
-
-      // Add subsequent pages if needed
-      while (heightLeft > 0) {
-        position = heightLeft - imgHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight);
-        heightLeft -= pdfHeight;
+      const pdf = new jsPDF('p', 'mm', 'a5');
+      const M = 5, pageW = pdf.internal.pageSize.getWidth(), pageH = pdf.internal.pageSize.getHeight();
+      let w = pageW - 2 * M;
+      let h = (canvas.height * w) / canvas.width;
+      const usableH = pageH - 2 * M;
+      // একটু লম্বা হলে (২৫% পর্যন্ত) ছোট করে এক পাতাতেই বসাই
+      if (h > usableH && h <= usableH * 1.25) { const k = usableH / h; w *= k; h = usableH; }
+      if (h <= usableH) {
+        pdf.addImage(imgData, 'JPEG', (pageW - w) / 2, M, w, h);
+      } else {
+        // খুব লম্বা হলে কয়েক পাতায় ভাগ
+        let shown = 0;
+        while (shown < h) {
+          if (shown > 0) pdf.addPage();
+          pdf.addImage(imgData, 'JPEG', M, M - shown, w, h);
+          pdf.setFillColor(255, 255, 255);
+          pdf.rect(0, 0, pageW, M, 'F'); pdf.rect(0, pageH - M, pageW, M, 'F');
+          shown += usableH;
+        }
       }
 
       pdf.save(`IFZA_Memo_${selectedCust?.name}_${new Date().toLocaleDateString('bn-BD')}.pdf`);
@@ -500,19 +501,17 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
     }
   };
 
-  // সরাসরি A3 প্রিন্ট: ছবি না বানিয়ে ব্রাউজারের নিজের লেখা দিয়ে ছাপে, তাই বাংলা অক্ষর কাটে না, সব স্পষ্ট
-  // কাগজ A3 ধরা থাকে; ছাপার জানালায় ভুলে A4/A5 থাকলেও লেখা কাগজের মাপে নিজে ছোট হয়ে বসে (বড় হয়ে কাটে না)
+  // সরাসরি A5 প্রিন্ট: ছবি না বানিয়ে ব্রাউজারের নিজের লেখা দিয়ে ছাপে, তাই বাংলা অক্ষর কাটে না
+  // কাগজ A5 (১৪৮×২১০ মিমি), চারপাশে ৫ মিমি ফাঁকা রেখে পুরো চওড়ায় বসে
   const printA3 = async () => {
     const el = invoiceRef.current;
     if (!el) return;
     const css = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]')).map((n) => (n as HTMLElement).outerHTML).join('\n');
     const html =
       `<!doctype html><html><head><meta charset="utf-8"><title>IFZA Memo</title>${css}` +
-      `<style>@page{size:297mm 420mm;margin:0}html,body{margin:0;padding:0;background:#fff}` +
+      `<style>@page{size:148mm 210mm;margin:5mm}html,body{margin:0;padding:0;background:#fff}` +
       `body{-webkit-print-color-adjust:exact;print-color-adjust:exact}` +
-      `#memo-a3{width:148mm;zoom:2.0068}` +
-      `@media print and (max-width:260mm){#memo-a3{zoom:1.4189}}` +
-      `@media print and (max-width:180mm){#memo-a3{zoom:1}}</style></head>` +
+      `#memo-a3{width:148mm;zoom:0.932}</style></head>` +
       `<body><div id="memo-a3">${el.outerHTML}</div></body></html>`;
 
     // আলাদা ছোট জানালায় খুলে ছাপি (কাগজের মাপ ঠিকমতো ধরে); জানালা আটকালে লুকানো ফ্রেমে
@@ -851,7 +850,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
           <div className="w-full max-w-[148mm] flex justify-between items-center mb-8 sticky top-0 z-[5001] bg-slate-900/90 p-6 rounded-[2.5rem] border border-white/10">
             <button onClick={() => { setShowInvoicePreview(false); setViewingArchiveMemo(null); }} className="text-white font-black uppercase text-[10px] px-6 transition-colors hover:text-cyan-400">← ফিরে যান</button>
             <div className="flex gap-3">
-              <button onClick={printA3} className="bg-cyan-600 text-white px-8 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl active:scale-95">প্রিন্ট A3 🖨</button>
+              <button onClick={printA3} className="bg-cyan-600 text-white px-8 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl active:scale-95">প্রিন্ট A5 🖨</button>
               <button disabled={isDownloading} onClick={downloadPDF} className="bg-white text-slate-900 px-8 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl active:scale-95">PDF ডাউনলোড ⎙</button>
               {!viewingArchiveMemo && (
                 <button disabled={isSaving} onClick={handleFinalSave} className="bg-emerald-600 text-white px-10 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl transition-all hover:bg-emerald-700">কনফার্ম সেভ ✓</button>
@@ -902,7 +901,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                   const renderTable = (rows: any[], offset: number) => (
                     <table className={`w-full border-collapse ${fs} leading-tight`}>
                       <thead>
-                        <tr className="bg-slate-100 border-y-2 border-slate-800 text-[8px] font-bold text-slate-800">
+                        <tr className="border-y border-slate-800 text-[8px] font-bold text-slate-800">
                           <th className="py-[4px] pl-1 pr-1 text-left w-5">#</th>
                           <th className="py-[3px] text-left">পণ্য</th>
                           <th className="py-[3px] px-1 text-right">দর</th>
@@ -912,7 +911,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                       </thead>
                       <tbody>
                         {rows.map((it: any, i: number) => (
-                          <tr key={i} className={`align-top border-b border-slate-200 ${i % 2 === 1 ? 'bg-slate-50' : ''}`}>
+                          <tr key={i} className="align-top border-b border-dotted border-slate-300">
                             <td className="py-[2px] pl-1 pr-1 text-slate-500">{offset + i + 1}</td>
                             <td className="py-[2px]">
                               {it.name}
@@ -931,8 +930,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                   return (
                     <>
                       {/* ওপরের রঙিন পট্টি */}
-                      <div className="h-[3px] rounded-full bg-[#0f5b66] mb-1.5" />
-
+                      
                       {/* শিরোনাম */}
                       <p className="text-center text-[8px] leading-none mb-1 text-slate-600">বিসমিল্লাহির রাহমানির রাহিম</p>
                       <div className="flex items-end justify-between pb-2 border-b-2 border-slate-800">
@@ -945,7 +943,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                       <div className="border-b border-slate-800 mt-[2px]" />
 
                       {/* ক্রেতা ও মেমো */}
-                      <div className="mt-1.5 flex justify-between gap-3 bg-slate-50 border-l-4 border-[#0f5b66] px-2 py-1.5 text-[9px] leading-snug">
+                      <div className="mt-1 flex justify-between gap-3 border-l-2 border-slate-800 px-2 py-1 text-[9px] leading-snug">
                         <div className="min-w-0">
                           <div className="py-[1px] leading-snug"><b className="text-[12px] text-slate-900">{targetCust?.name}</b></div>
                           {(targetCust?.address || targetCust?.phone) && (
@@ -977,7 +975,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                             <p className="flex justify-between"><span>পূর্বের বাকি</span><span>{archivePrevDue !== null ? money(archivePrevDue) : 'N/A'}</span></p>
                             {archiveCashReceived > 0 && <p className="flex justify-between"><span>আজকের জমা</span><span>-৳{Math.round(archiveCashReceived).toLocaleString()}</span></p>}
                           </div>
-                          <p className="flex justify-between font-bold text-[11px] bg-slate-800 text-white px-2 py-1"><span>মোট বাকি</span><span>{archiveFinalTotal !== null ? money(archiveFinalTotal) : 'N/A'}</span></p>
+                          <p className="flex justify-between font-bold text-[11px] border-t-2 border-slate-800 px-2 py-1"><span>মোট বাকি</span><span>{archiveFinalTotal !== null ? money(archiveFinalTotal) : 'N/A'}</span></p>
                         </div>
                       </div>
 
