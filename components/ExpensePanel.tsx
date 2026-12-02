@@ -24,7 +24,7 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
   const load = async () => {
     const [{ data: ex, error }, { data: pc }] = await Promise.all([
       supabase.from('ifza_expenses').select('*, customers(name, address)').or(`status.eq.PENDING,exp_date.gte.${monthStart}`).order('created_at', { ascending: false }).limit(500),
-      supabase.from('collection_requests').select('amount, submitted_by, company').eq('status', 'PENDING')
+      supabase.from('collection_requests').select('amount, submitted_by, company, created_at').eq('status', 'PENDING')
     ]);
     if (error) console.error(error);
     let list = ex || [];
@@ -66,9 +66,20 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
   }, [rows]);
   // স্টাফভিত্তিক: অনুমোদনের অপেক্ষায় থাকা আদায় − খরচ = অফিসে নগদ আসার কথা
   const staffNet = useMemo(() => {
-    const m: Record<string, { coll: number; exp: number }> = {};
-    pendingColl.forEach((c: any) => { const n = cleanName(c.submitted_by); (m[n] = m[n] || { coll: 0, exp: 0 }).coll += Number(c.amount || 0); });
-    pending.forEach(e => { const n = e.submitted_by || '—'; (m[n] = m[n] || { coll: 0, exp: 0 }).exp += Number(e.amount || 0); });
+    const m: Record<string, { coll: number; exp: number; from?: string }> = {};
+    const bdDate = (iso: string) => new Date(new Date(iso).getTime() + 6 * 3600 * 1000).toISOString().slice(0, 10);
+    pendingColl.forEach((c: any) => {
+      const n = cleanName(c.submitted_by); const r = (m[n] = m[n] || { coll: 0, exp: 0 });
+      r.coll += Number(c.amount || 0);
+      const d = c.created_at ? bdDate(c.created_at) : bdToday();
+      if (!r.from || d < r.from) r.from = d;
+    });
+    // শুধু দেখানোর জন্য: আদায় জমা থাকা সময়ের মধ্যে স্টাফের খরচ (অপেক্ষায় বা অনুমোদিত) বাদ দিয়ে কত নগদ আসার কথা
+    rows.filter(e => e.status !== 'REJECTED').forEach(e => {
+      const n = e.submitted_by || '—'; const r = m[n];
+      if (e.status === 'PENDING') { (m[n] = m[n] || { coll: 0, exp: 0 }).exp += Number(e.amount || 0); return; }
+      if (r && r.from && e.exp_date >= r.from) r.exp += Number(e.amount || 0);
+    });
     return Object.entries(m).filter(([n]) => isAdmin || n === user.name);
   }, [pendingColl, rows]);
   const custList = customers.filter(c => !custQ || (c.name + ' ' + (c.address || '')).toLowerCase().includes(custQ.toLowerCase())).slice(0, 8);
