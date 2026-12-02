@@ -21,6 +21,7 @@ import { supabase, checkSupabaseConnection, db } from './lib/supabase';
 import CompanySettings from './components/CompanySettings';
 import StockAudit from './components/StockAudit';
 import MonthlyOffers from './components/MonthlyOffers';
+import CompanyRebate from './components/CompanyRebate';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -288,6 +289,7 @@ const App: React.FC = () => {
             {activeTab === 'inventory' && <Inventory company={selectedCompany} role={user.role} />}
             {activeTab === 'stock_audit' && user.role === 'ADMIN' && <StockAudit company={selectedCompany} />}
             {activeTab === 'monthly_offers' && user.role === 'ADMIN' && <MonthlyOffers companies={companies} />}
+            {activeTab === 'company_rebate' && user.role === 'ADMIN' && <CompanyRebate company={selectedCompany} />}
             {activeTab === 'customers' && <Customers company={selectedCompany} role={user.role} userName={user.name} />}
             {activeTab === 'ledger' && <CompanyLedger company={selectedCompany} role={user.role} />}
             {activeTab === 'reports' && <Reports company={selectedCompany} userRole={user.role} userName={user.name} />}

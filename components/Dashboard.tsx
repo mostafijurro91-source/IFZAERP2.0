@@ -19,7 +19,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
   const [stats, setStats] = useState({
     todaySales: 0, todayCollection: 0, regularDue: 0, bookingAdvance: 0, stockValue: 0, currentMonthSales: 0, avgMonthSales: 0, avgMonthCollection: 0,
     currentMonthTP: 0, currentMonthMemo: 0, currentMonthOffer: 0, currentMonthGift: 0,
-    currentMonthProfit: 0, yearProfit: 0, currentMonthExpense: 0
+    currentMonthProfit: 0, yearProfit: 0, currentMonthExpense: 0, rebateDue: 0
   });
   const [year, setYear] = useState<number>(new Date().getFullYear());
   const isAdmin = String(role).toUpperCase().includes('ADMIN');
@@ -50,12 +50,14 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(today.getDate() - 30);
 
-      const [prodRes, custRes, bkRes, expRes] = await Promise.all([
+      const [prodRes, custRes, bkRes, expRes, rebRes] = await Promise.all([
         supabase.from('products').select('id, db_price, tp, stock').eq('company', dbCompany),
         supabase.from('customers').select('id'),
         supabase.from('bookings').select('customer_id, advance_amount, status').eq('company', dbCompany).neq('status', 'COMPLETED'),
         // অনুমোদিত খরচ (ভ্যান ভাড়া, গিফট, অন্যান্য) — বেছে নেওয়া বছরের
-        supabase.from('ifza_expenses').select('amount, exp_date').eq('company', dbCompany).eq('status', 'APPROVED').gte('exp_date', `${year}-01-01`).lte('exp_date', `${year}-12-31`)
+        supabase.from('ifza_expenses').select('amount, exp_date').eq('company', dbCompany).eq('status', 'APPROVED').gte('exp_date', `${year}-01-01`).lte('exp_date', `${year}-12-31`),
+        // কোম্পানির কমিশন (বিক্রির মাসে ধরা হয়; পরে পাওয়া টাকা সেই মাসেই বসে)
+        supabase.from('ifza_rebate').select('ym, pct, received').eq('company', dbCompany)
       ]);
       const validCustomerIds = new Set(custRes.data?.map(c => c.id) || []);
 
@@ -77,7 +79,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
       }
 
       const monthNames = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
-      const monthlyMap: Record<string, { month: string, sales: number, tpSales: number, collection: number, returns: number, commission: number, gift: number, profit: number, expense: number }> = {};
+      const monthlyMap: Record<string, { month: string, sales: number, tpSales: number, collection: number, returns: number, commission: number, gift: number, profit: number, expense: number, rebate: number, rebateGot: boolean }> = {};
       const rollingMonths: string[] = [];
       const currentYear = year;   // বেছে নেওয়া বছর
       // লাভ = মেমোর টাকা − কেনা দাম (মেমোর সাথে সেভ হওয়া DB; পুরনো মেমোতে পণ্যের এখনকার DB) + কোম্পানির ক্লেইম
@@ -109,7 +111,9 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
           commission: 0,
           gift: 0,
           profit: 0,
-          expense: 0
+          expense: 0,
+          rebate: 0,
+          rebateGot: false
         };
       }
 
@@ -198,6 +202,14 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
       });
 
       (expRes?.data || []).forEach((e: any) => { const k = String(e.exp_date).slice(0, 7); if (monthlyMap[k]) monthlyMap[k].expense += parseAmount(e.amount); });
+      const reb: Record<string, any> = {}; (rebRes?.data || []).forEach((r: any) => { reb[r.ym] = r; });
+      const defPct = parseAmount(reb.DEFAULT?.pct);
+      Object.keys(monthlyMap).forEach(k => {
+        const r = reb[k]; const got = parseAmount(r?.received);
+        const pct = r && r.pct != null ? parseAmount(r.pct) : defPct;
+        monthlyMap[k].rebateGot = got > 0;
+        monthlyMap[k].rebate = got > 0 ? got : monthlyMap[k].sales * pct / 100;
+      });
 
       // দীর্ঘদিনের বকেয়া: শেষ টাকা জমার তারিখ ধরে (মাল নিয়ে টাকা না দিলেও তালিকায় আসবে)
       const defaulters = Object.entries(customerStatsMap)
@@ -228,8 +240,9 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
         currentMonthMemo: currentMonth?.sales || 0,
         currentMonthOffer: currentMonth?.commission || 0,
         currentMonthGift: currentMonth?.gift || 0,
-        currentMonthProfit: (currentMonth?.profit || 0) - (currentMonth?.expense || 0),
-        yearProfit: rollingMonths.reduce((s, k) => s + monthlyMap[k].profit - monthlyMap[k].expense, 0),
+        currentMonthProfit: (currentMonth?.profit || 0) + (currentMonth?.rebate || 0) - (currentMonth?.expense || 0),
+        yearProfit: rollingMonths.reduce((s, k) => s + monthlyMap[k].profit + monthlyMap[k].rebate - monthlyMap[k].expense, 0),
+        rebateDue: rollingMonths.reduce((s, k) => s + (monthlyMap[k].rebateGot ? 0 : monthlyMap[k].rebate), 0),
         currentMonthExpense: currentMonth?.expense || 0
       });
       setRecentActivity(recent.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 10));
@@ -318,7 +331,8 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
                   <th className="px-6 py-5 text-center">রিটার্ন</th>
                   <th className={`px-6 py-5 text-right ${isAdmin ? '' : 'rounded-tr-2xl'}`}>আদায়</th>
                   {isAdmin && <th className="px-6 py-5 text-right">খরচ</th>}
-                  {isAdmin && <th className="px-6 py-5 text-right rounded-tr-2xl">লাভ (খরচ বাদে)</th>}
+                  {isAdmin && <th className="px-6 py-5 text-right">কোম্পানির কমিশন</th>}
+                  {isAdmin && <th className="px-6 py-5 text-right rounded-tr-2xl">আসল লাভ</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-[13px] font-bold">
@@ -340,7 +354,8 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
                         {d.collection > 0 ? `+${parseAmount(d.collection).toLocaleString()} ৳` : '-'}
                       </td>
                       {isAdmin && <td className="px-6 py-4 text-right text-rose-500">{d.expense ? `-${Math.round(d.expense).toLocaleString()} ৳` : '-'}</td>}
-                      {isAdmin && <td className={`px-6 py-4 text-right font-black ${d.profit - d.expense < 0 ? 'text-rose-600' : 'text-indigo-700'}`}>{d.profit || d.expense ? `${Math.round(d.profit - d.expense).toLocaleString()} ৳` : '-'}</td>}
+                      {isAdmin && <td className="px-6 py-4 text-right text-emerald-700">{d.rebate ? <>{`+${Math.round(d.rebate).toLocaleString()} ৳`}<div className={`text-[9px] ${d.rebateGot ? 'text-emerald-600' : 'text-amber-600'}`}>{d.rebateGot ? 'পেয়েছি' : 'আনুমানিক · পাওনা'}</div></> : '-'}</td>}
+                      {isAdmin && <td className={`px-6 py-4 text-right font-black ${d.profit + d.rebate - d.expense < 0 ? 'text-rose-600' : 'text-indigo-700'}`}>{d.profit || d.expense || d.rebate ? `${Math.round(d.profit + d.rebate - d.expense).toLocaleString()} ৳` : '-'}</td>}
                     </tr>
                   );
                 })}
@@ -360,8 +375,9 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
             { label: 'বর্তমান স্টক ভ্যালু', val: stats.stockValue, icon: '📦', color: 'text-slate-700', bg: 'bg-slate-100' },
             ...(isAdmin ? [
               { label: 'চলতি মাসের খরচ (ভ্যান, গিফট…)', val: stats.currentMonthExpense, icon: '🚚', color: 'text-rose-600', bg: 'bg-rose-50' },
-              { label: 'চলতি মাসের লাভ (খরচ বাদে)', val: stats.currentMonthProfit, icon: '💹', color: 'text-indigo-700', bg: 'bg-indigo-50' },
-              { label: `${year} সালের মোট লাভ (খরচ বাদে)`, val: stats.yearProfit, icon: '🏆', color: 'text-indigo-700', bg: 'bg-indigo-50' }
+              { label: 'চলতি মাসের আসল লাভ (কমিশনসহ, খরচ বাদে)', val: stats.currentMonthProfit, icon: '💹', color: 'text-indigo-700', bg: 'bg-indigo-50' },
+              { label: `${year} সালের আসল লাভ`, val: stats.yearProfit, icon: '🏆', color: 'text-indigo-700', bg: 'bg-indigo-50' },
+              { label: 'কোম্পানির কাছে পাওনা কমিশন', val: stats.rebateDue, icon: '💰', color: 'text-amber-600', bg: 'bg-amber-50' }
             ] : [])
           ].map((item, i) => (
             <div key={i} className={`p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between group hover:shadow-md transition-all ${item.bg}`}>
