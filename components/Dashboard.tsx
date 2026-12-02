@@ -79,19 +79,25 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
       }
 
       const monthNames = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
-      const monthlyMap: Record<string, { month: string, sales: number, tpSales: number, collection: number, returns: number, commission: number, gift: number, profit: number, expense: number, rebate: number, rebateGot: boolean }> = {};
+      const monthlyMap: Record<string, { month: string, sales: number, tpSales: number, collection: number, returns: number, commission: number, gift: number, profit: number, expense: number, rebate: number, rebateGot: boolean, etpSales: number }> = {};
       const rollingMonths: string[] = [];
       const currentYear = year;   // বেছে নেওয়া বছর
       // লাভ = মেমোর টাকা − কেনা দাম (মেমোর সাথে সেভ হওয়া DB; পুরনো মেমোতে পণ্যের এখনকার DB) + কোম্পানির ক্লেইম
       const costOf: Record<string, number> = {};
       (prodRes.data || []).forEach((p: any) => { costOf[p.id] = parseAmount(p.db_price); });
+      // SQ লাইট ও ট্রান্সটেক: লাভ = (বিক্রির দর − ETP) + কোম্পানির কমিশন %। ETP-র নিচে বেচলে সেটা নিজের % থেকে যায়।
+      const etpModel = /sq light|trans/i.test(dbCompany);
+      let lastEtpValue = 0;
       const memoProfit = (tx: any) => {
+        lastEtpValue = 0;
         if (!Array.isArray(tx.items)) return 0;
         let cost = 0, claim = 0;
         tx.items.forEach((it: any) => {
           if (!it?.id || it.action === 'REPLACE') return;
           const q = parseAmount(it.qty), sign = it.action === 'RETURN' ? -1 : 1;
-          cost += sign * q * (it.cost !== undefined ? parseAmount(it.cost) : (costOf[it.id] || 0));
+          const etp = parseAmount(it.etp);
+          if (etpModel && etp > 0) { cost += sign * q * etp; lastEtpValue += sign * q * etp; }
+          else { const c = it.cost !== undefined ? parseAmount(it.cost) : (costOf[it.id] || 0); cost += sign * q * c; lastEtpValue += sign * q * (parseAmount(it.price) || c); }
           claim += sign * q * parseAmount(it.claim || 0);
         });
         return parseAmount(tx.amount) - cost + claim;
@@ -113,7 +119,8 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
           profit: 0,
           expense: 0,
           rebate: 0,
-          rebateGot: false
+          rebateGot: false,
+          etpSales: 0
         };
       }
 
@@ -162,6 +169,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
           // আগের বকেয়া (Opening Balance) বাকিতে যোগ হয়, কিন্তু সেই মাসের বিক্রি নয়
           if (monthlyMap[txMonth] && !isOpening) {
             monthlyMap[txMonth].profit += memoProfit(tx);
+            monthlyMap[txMonth].etpSales += lastEtpValue;
             const comm = parseAmount(tx.meta?.total_commission) || 0;
             const gift = parseAmount(tx.meta?.total_gift) || 0;
             monthlyMap[txMonth].sales += amt;
@@ -208,7 +216,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
         const r = reb[k]; const got = parseAmount(r?.received);
         const pct = r && r.pct != null ? parseAmount(r.pct) : defPct;
         monthlyMap[k].rebateGot = got > 0;
-        const base = parseAmount(r?.app_sales) > 0 ? parseAmount(r.app_sales) : monthlyMap[k].sales;
+        const base = parseAmount(r?.app_sales) > 0 ? parseAmount(r.app_sales) : (etpModel ? monthlyMap[k].etpSales : monthlyMap[k].sales);
         monthlyMap[k].rebate = got > 0 ? got : base * pct / 100;
       });
 

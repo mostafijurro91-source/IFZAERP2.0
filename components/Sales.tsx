@@ -733,6 +733,16 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
             </div>
 
             <div className="p-4 bg-black/40 border-t border-white/10 space-y-3">
+              {(() => {
+                // ETP-র নিচে দিলে সেই টাকা আপনার কমিশন (SQ লাইট ৮%, ট্রান্সটেক ৭%) থেকে যায়
+                if (!/sq light|trans/i.test(dbCo)) return null;
+                const below = cart.reduce((s: number, i: any) => i.action === 'SALE' && Number(i.etp) > 0 ? s + Math.max(0, Number(i.etp) - Number(i.sellingPrice)) * i.qty : s, 0);
+                return below > 0.5 ? (
+                  <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 p-2.5 text-[11px] text-rose-200 font-bold">
+                    ⚠ ETP-র নিচে দেওয়া হচ্ছে: ৳{Math.round(below).toLocaleString()} — এটা আপনার কমিশন থেকে যাবে
+                  </div>
+                ) : null;
+              })()}
               {isTranstec && (
                 <div className="space-y-1">
                   <label className="text-[8px] font-black text-amber-400 uppercase ml-2">কোন দরে বিক্রি?</label>

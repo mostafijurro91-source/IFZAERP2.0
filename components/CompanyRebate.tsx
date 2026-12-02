@@ -8,6 +8,7 @@ const tk = (n: number) => '৳' + Math.round(n || 0).toLocaleString('en-IN');
 
 const CompanyRebate: React.FC<{ company: string }> = ({ company }) => {
   const dbCo = mapToDbCompany(company);
+  const etpModel = /sq light|trans/i.test(dbCo);
   const [year, setYear] = useState(new Date().getFullYear());
   const [sales, setSales] = useState<Record<string, number>>({});
   const [rows, setRows] = useState<Record<string, any>>({});
@@ -21,7 +22,7 @@ const CompanyRebate: React.FC<{ company: string }> = ({ company }) => {
       supabase.from('ifza_rebate').select('*').eq('company', dbCo)
     ]);
     if (error) alert('কমিশনের টেবিল পাওয়া যায়নি: ' + error.message);
-    const sm: Record<string, number> = {}; (s || []).forEach((x: any) => { sm[x.ym] = Number(x.sales) || 0; });
+    const sm: Record<string, number> = {}; (s || []).forEach((x: any) => { sm[x.ym] = Number(etpModel ? x.etp_sales : x.sales) || 0; });
     const rm: Record<string, any> = {}; (r || []).forEach((x: any) => { rm[x.ym] = x; });
     setSales(sm); setRows(rm); setDefPct(rm.DEFAULT?.pct != null ? String(rm.DEFAULT.pct) : '');
     const e: any = {};
@@ -73,7 +74,7 @@ const CompanyRebate: React.FC<{ company: string }> = ({ company }) => {
           <li>কোম্পানি টাকা দিলে (১–২ মাস পরে হলেও) <b>সেই মাসের সারিতেই</b> "পেয়েছি" লিখুন। তখন আসল টাকা বসবে।</li>
           <li>অ্যাপের বিক্রি না লিখলে আমাদের খাতার বিক্রি দিয়ে আনুমানিক হিসাব হয়।</li>
         </ol>
-        {/sq light/i.test(dbCo) && <p className="text-xs text-amber-700 bg-amber-50 rounded-xl p-2 mt-3">SQ লাইট: "মাসের অফার %"-এ "কোম্পানি পরে ফেরত দেয়" টিক দেওয়া থাকলে সেই ছাড় আগেই লাভে ধরা হয়। এখানে শুধু তার বাইরের কমিশন (%) বসান, নইলে দুবার যোগ হবে।</p>}
+        {etpModel && <p className="text-xs text-amber-800 bg-amber-50 rounded-xl p-2 mt-3">{dbCo}: লাভ = কোম্পানির কমিশন % + (মেমোর দর − ETP)। ETP দরে বেচলে পুরো % আপনার; ETP-র নিচে দিলে সেই টাকা % থেকে কমে যায়, আর উপরে বেচলে বাড়ে।</p>}
         <div className="flex flex-wrap items-end gap-3 mt-4">
           <div><label className="text-xs font-bold text-slate-500">সাধারণ কমিশন (বিক্রির %)</label>
             <input type="number" step="0.01" value={defPct} onChange={e => setDefPct(e.target.value)} className="block w-40 border rounded-xl p-3 font-black" placeholder="যেমন 6" /></div>
@@ -94,7 +95,7 @@ const CompanyRebate: React.FC<{ company: string }> = ({ company }) => {
       <div className="bg-white rounded-3xl border overflow-x-auto">
         <table className="w-full text-sm min-w-[900px]">
           <thead className="bg-slate-50 text-xs text-slate-500"><tr>
-            <th className="p-3 text-left">মাস</th><th className="p-3 text-right">খাতার বিক্রি</th><th className="p-3 text-center">অ্যাপের বিক্রি</th><th className="p-3 text-center">কমিশন %</th>
+            <th className="p-3 text-left">মাস</th><th className="p-3 text-right">{etpModel ? 'খাতার বিক্রি (ETP দরে)' : 'খাতার বিক্রি'}</th><th className="p-3 text-center">অ্যাপের বিক্রি</th><th className="p-3 text-center">কমিশন %</th>
             <th className="p-3 text-right">কমিশন হবে</th><th className="p-3 text-center">পেয়েছি (টাকা)</th><th className="p-3 text-center">কবে পেলেন</th><th className="p-3"></th></tr></thead>
           <tbody>
             {list.map(x => (
