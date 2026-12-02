@@ -894,14 +894,14 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                   const money = (n: any) => `৳${Math.round(parseAmount(n)).toLocaleString()}`;
                   const memoDate = isArchive ? new Date(viewingArchiveMemo.created_at).toLocaleDateString('bn-BD') : new Date().toLocaleDateString('bn-BD');
                   // অনেক পণ্য হলে দুই কলামে ভাগ — এক পাতায় বেশি পণ্য আটে
-                  const twoCol = targetItems.length > 22;
+                  const twoCol = targetItems.length > 18;
                   const half = Math.ceil(targetItems.length / 2);
                   const parts = twoCol ? [targetItems.slice(0, half), targetItems.slice(half)] : [targetItems];
-                  const fs = twoCol ? 'text-[8px]' : targetItems.length > 14 ? 'text-[9px]' : 'text-[10px]';
+                  const fs = twoCol ? 'text-[10px]' : targetItems.length > 14 ? 'text-[12px]' : 'text-[13px]';
                   const renderTable = (rows: any[], offset: number) => (
                     <table className={`w-full border-collapse ${fs} leading-tight`}>
                       <thead>
-                        <tr className="border-y border-slate-800 text-[8px] font-bold text-slate-800">
+                        <tr className="border-y border-slate-800 text-[10.5px] font-bold text-slate-800">
                           <th className="py-[4px] pl-1 pr-1 text-left w-5">#</th>
                           <th className="py-[3px] text-left">পণ্য</th>
                           <th className="py-[3px] px-1 text-right">দর</th>
@@ -912,16 +912,16 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                       <tbody>
                         {rows.map((it: any, i: number) => (
                           <tr key={i} className="align-top border-b border-dotted border-slate-300">
-                            <td className="py-[2px] pl-1 pr-1 text-slate-500">{offset + i + 1}</td>
-                            <td className="py-[2px]">
+                            <td className={`${twoCol ? 'py-[1.5px]' : 'py-[3px]'} pl-1 pr-1 text-slate-500`}>{offset + i + 1}</td>
+                            <td className={`${twoCol ? 'py-[1.5px]' : 'py-[3px]'}`}>
                               {it.name}
-                              {!twoCol && it.mrp ? <span className="text-[7px] text-slate-500"> (MRP {it.mrp})</span> : null}
+                              {!twoCol && it.mrp ? <span className="text-[9px] text-slate-500"> (MRP {it.mrp})</span> : null}
                               {it.action === 'RETURN' && <b className="text-red-700"> [ফেরত]</b>}
                               {it.action === 'REPLACE' && <b className="text-blue-700"> [রিপ্লেস]</b>}
                             </td>
-                            <td className="py-[2px] px-1 text-right tabular-nums">{it.action === 'REPLACE' ? 0 : unit(it).toLocaleString()}</td>
-                            <td className="py-[2px] px-1 text-center tabular-nums">{it.qty}</td>
-                            <td className="py-[2px] pr-1 text-right tabular-nums font-semibold">{it.action === 'RETURN' ? '-' : ''}{Math.abs(parseAmount(unit(it) * it.qty * (it.action === 'REPLACE' ? 0 : 1))).toLocaleString()}</td>
+                            <td className={`${twoCol ? 'py-[1.5px]' : 'py-[3px]'} px-1 text-right tabular-nums`}>{it.action === 'REPLACE' ? 0 : unit(it).toLocaleString()}</td>
+                            <td className={`${twoCol ? 'py-[1.5px]' : 'py-[3px]'} px-1 text-center tabular-nums`}>{it.qty}</td>
+                            <td className={`${twoCol ? 'py-[1.5px]' : 'py-[3px]'} pr-1 text-right tabular-nums font-semibold`}>{it.action === 'RETURN' ? '-' : ''}{Math.abs(parseAmount(unit(it) * it.qty * (it.action === 'REPLACE' ? 0 : 1))).toLocaleString()}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -932,28 +932,28 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                       {/* ওপরের রঙিন পট্টি */}
                       
                       {/* শিরোনাম */}
-                      <p className="text-center text-[8px] leading-none mb-1 text-slate-600">বিসমিল্লাহির রাহমানির রাহিম</p>
+                      <p className="text-center text-[10px] leading-none mb-1 text-slate-600">বিসমিল্লাহির রাহমানির রাহিম</p>
                       <div className="flex items-end justify-between pb-2 border-b-2 border-slate-800">
                         <div className="leading-tight flex items-center gap-2">
-                          <span className="text-[19px] font-extrabold tracking-wide text-[#0f5b66]">IFZA ELECTRONICS</span>
-                          <span className="text-[8px] font-bold uppercase tracking-wider border border-slate-800 rounded-full px-2 py-[1px] text-slate-800">{company}</span>
+                          <span className="text-[23px] font-extrabold tracking-wide text-[#0f5b66]">IFZA ELECTRONICS</span>
+                          <span className="text-[10px] font-bold uppercase tracking-wider border border-slate-800 rounded-full px-2 py-[1px] text-slate-800">{company}</span>
                         </div>
-                        <span className="text-[7.5px] text-right text-slate-700">{getStaffContacts(company)}</span>
+                        <span className="text-[10px] text-right text-slate-700">{getStaffContacts(company)}</span>
                       </div>
                       <div className="border-b border-slate-800 mt-[2px]" />
 
                       {/* ক্রেতা ও মেমো */}
-                      <div className="mt-1 flex justify-between gap-3 border-l-2 border-slate-800 px-2 py-1 text-[9px] leading-snug">
+                      <div className="mt-1 flex justify-between gap-3 border-l-2 border-slate-800 px-2 py-1 text-[11.5px] leading-snug">
                         <div className="min-w-0">
-                          <div className="py-[1px] leading-snug"><b className="text-[12px] text-slate-900">{targetCust?.name}</b></div>
+                          <div className="py-[1px] leading-snug"><b className="text-[16px] text-slate-900">{targetCust?.name}</b></div>
                           {(targetCust?.address || targetCust?.phone) && (
-                            <div className="py-[1px] text-[8.5px] leading-snug text-slate-700">{[targetCust?.address, targetCust?.phone].filter(Boolean).join(' · ')}</div>
+                            <div className="py-[1px] text-[11.5px] leading-snug text-slate-700">{[targetCust?.address, targetCust?.phone].filter(Boolean).join(' · ')}</div>
                           )}
-                          <div className="text-[8px] text-slate-600">সর্বশেষ জমা: ৳{Math.round(archiveLastColl).toLocaleString()}{archiveDeadline ? ` · পেমেন্টের শেষ তারিখ: ${new Date(archiveDeadline).toLocaleDateString('bn-BD')}` : ''}</div>
+                          <div className="text-[11px] text-slate-600">সর্বশেষ জমা: ৳{Math.round(archiveLastColl).toLocaleString()}{archiveDeadline ? ` · পেমেন্টের শেষ তারিখ: ${new Date(archiveDeadline).toLocaleDateString('bn-BD')}` : ''}</div>
                         </div>
                         <div className="text-right whitespace-nowrap">
                           <div>মেমো: <b>{previewMemoNo()}</b></div>
-                          <div className="text-[8.5px] text-slate-700">তারিখ: {memoDate}</div>
+                          <div className="text-[11.5px] text-slate-700">তারিখ: {memoDate}</div>
                         </div>
                       </div>
 
@@ -964,25 +964,25 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
 
                       {/* হিসাব */}
                       <div className="flex justify-between items-start gap-3 mt-2">
-                        <div className="text-[8px] pt-0.5">
+                        <div className="text-[11px] pt-0.5">
                           {archiveGift > 0 && <p className="font-semibold">** এই পণ্যের সাথে গিফট ধার্য করা হয়েছে।</p>}
                         </div>
-                        <div className="w-[58mm] text-[9px] tabular-nums leading-snug border border-slate-800 rounded overflow-hidden">
+                        <div className="w-[68mm] text-[12px] tabular-nums leading-snug border border-slate-800 rounded overflow-hidden">
                           <div className="px-2 py-1.5 space-y-0.5">
                             <p className="flex justify-between"><span>পণ্যের মোট</span><span>{money(lineSum)}</span></p>
                             {extraOff > 0 && <p className="flex justify-between"><span>অতিরিক্ত ছাড়</span><span>-৳{extraOff.toLocaleString()}</span></p>}
-                            <p className="flex justify-between font-bold text-[10.5px] border-t border-slate-400 mt-1 pt-1"><span>আজকের বিল</span><span>{money(archiveNetTotal)}</span></p>
+                            <p className="flex justify-between font-bold text-[14px] border-t border-slate-400 mt-1 pt-1"><span>আজকের বিল</span><span>{money(archiveNetTotal)}</span></p>
                             <p className="flex justify-between"><span>পূর্বের বাকি</span><span>{archivePrevDue !== null ? money(archivePrevDue) : 'N/A'}</span></p>
                             {archiveCashReceived > 0 && <p className="flex justify-between"><span>আজকের জমা</span><span>-৳{Math.round(archiveCashReceived).toLocaleString()}</span></p>}
                           </div>
-                          <p className="flex justify-between font-bold text-[11px] border-t-2 border-slate-800 px-2 py-1"><span>মোট বাকি</span><span>{archiveFinalTotal !== null ? money(archiveFinalTotal) : 'N/A'}</span></p>
+                          <p className="flex justify-between font-bold text-[15px] border-t-2 border-slate-800 px-2 py-1"><span>মোট বাকি</span><span>{archiveFinalTotal !== null ? money(archiveFinalTotal) : 'N/A'}</span></p>
                         </div>
                       </div>
 
                       {/* নিচের লাইন */}
-                      <div className="mt-4 pt-1.5 border-t border-slate-300 flex justify-between items-center text-[7.5px] text-slate-500">
+                      <div className="mt-4 pt-1.5 border-t border-slate-300 flex justify-between items-center text-[10px] text-slate-500">
                         <span>ধন্যবাদ, আমাদের সাথে থাকার জন্য</span>
-                        <span className="text-[6.5px] tracking-[0.2em]">POWERED BY IFZAERP.COM</span>
+                        <span className="text-[8px] tracking-[0.2em]">POWERED BY IFZAERP.COM</span>
                       </div>
                     </>
                   );
