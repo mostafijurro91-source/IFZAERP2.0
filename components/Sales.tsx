@@ -67,6 +67,9 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
   // 📅 মাসের অফার (ifza_offers) — এই মাস বা তার আগের সবচেয়ে নতুনটা
   const [offer, setOffer] = useState<any>(null);
   const isCable = /cable/i.test(dbCo);
+  const isTranstec = /trans/i.test(dbCo);
+  // ট্রান্সটেক: কোন দরে বিক্রি — TP (পুরো দাম) নাকি ETP (ছাড়ের দাম); শেষ বাছাই মনে রাখে
+  const [rateMode, setRateMode] = useState<'TP' | 'ETP'>(() => { try { return (localStorage.getItem('ifza_rate_mode') as any) === 'TP' ? 'TP' : 'ETP'; } catch { return 'ETP'; } });
   useEffect(() => {
     const ym = new Date().toISOString().slice(0, 7);
     supabase.from('ifza_offers').select('*').eq('company', dbCo).lte('ym', ym).order('ym', { ascending: false }).limit(1)
@@ -87,7 +90,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
   const lineDefaults = (p: any) => {
     const base = isCable ? (Number(p.mrp) || Number(p.tp) || 0) : (Number(p.tp) || 0);
     let pct = Number(p.commission_percent) || 0;
-    if (isCable) pct = shopCablePct ?? (offer ? Number(offer.pct) || 0 : pct);
+    if (isTranstec && rateMode === 'TP') pct = 0;
+    else if (isCable) pct = shopCablePct ?? (offer ? Number(offer.pct) || 0 : pct);
     else if (offer && Number(offer.pct) > 0) pct = Number(offer.pct);
     else if (Number(p.etp) > 0 && Number(p.tp) > 0) pct = Math.round(((Number(p.tp) - Number(p.etp)) / Number(p.tp)) * 10000) / 100;
     const price = Math.round(base * (1 - pct / 100) * 100) / 100;
@@ -260,6 +264,17 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
     const day = String(d.getDate()).padStart(2, '0');
     const serial = meta?.daily_serial ? String(meta.daily_serial).padStart(4, '0') : String(id).slice(-4).toUpperCase();
     return `INV-${yr}${mo}${day}-${serial}`;
+  };
+
+  const changeRateMode = (m: 'TP' | 'ETP') => {
+    setRateMode(m);
+    try { localStorage.setItem('ifza_rate_mode', m); } catch { /* ignore */ }
+    const fresh = (p: any) => {
+      const base = Number(p.tp) || 0;
+      const pct = m === 'TP' ? 0 : (Number(p.etp) > 0 && base > 0 ? Math.round(((base - Number(p.etp)) / base) * 10000) / 100 : 0);
+      return { tp: base, sellingPrice: Math.round(base * (1 - pct / 100) * 100) / 100, discountPercent: pct };
+    };
+    setCart(prev => prev.map((i: any) => i.action === 'REPLACE' ? i : { ...i, ...fresh(products.find((x: any) => x.id === i.id) || i) }));
   };
 
   const addToCart = (p: Product) => {
@@ -718,6 +733,19 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
             </div>
 
             <div className="p-4 bg-black/40 border-t border-white/10 space-y-3">
+              {isTranstec && (
+                <div className="space-y-1">
+                  <label className="text-[8px] font-black text-amber-400 uppercase ml-2">কোন দরে বিক্রি?</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['TP', 'ETP'] as const).map(m => (
+                      <button key={m} type="button" onClick={() => changeRateMode(m)}
+                        className={`py-2.5 rounded-xl font-black text-sm border ${rateMode === m ? 'bg-amber-400 text-black border-amber-400' : 'bg-white/5 text-white border-white/10'}`}>
+                        {m === 'TP' ? 'TP দরে' : 'ETP দরে'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-0.5">
                   <label className="text-[7px] font-black text-slate-500 uppercase ml-2 italic">গ্লোবাল কমিশন %</label>
