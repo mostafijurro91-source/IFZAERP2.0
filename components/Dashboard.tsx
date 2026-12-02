@@ -57,7 +57,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
         // অনুমোদিত খরচ (ভ্যান ভাড়া, গিফট, অন্যান্য) — বেছে নেওয়া বছরের
         supabase.from('ifza_expenses').select('amount, exp_date').eq('company', dbCompany).eq('status', 'APPROVED').gte('exp_date', `${year}-01-01`).lte('exp_date', `${year}-12-31`),
         // কোম্পানির কমিশন (বিক্রির মাসে ধরা হয়; পরে পাওয়া টাকা সেই মাসেই বসে)
-        supabase.from('ifza_rebate').select('ym, pct, received').eq('company', dbCompany)
+        supabase.from('ifza_rebate').select('ym, pct, received, app_sales').eq('company', dbCompany)
       ]);
       const validCustomerIds = new Set(custRes.data?.map(c => c.id) || []);
 
@@ -208,7 +208,8 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
         const r = reb[k]; const got = parseAmount(r?.received);
         const pct = r && r.pct != null ? parseAmount(r.pct) : defPct;
         monthlyMap[k].rebateGot = got > 0;
-        monthlyMap[k].rebate = got > 0 ? got : monthlyMap[k].sales * pct / 100;
+        const base = parseAmount(r?.app_sales) > 0 ? parseAmount(r.app_sales) : monthlyMap[k].sales;
+        monthlyMap[k].rebate = got > 0 ? got : base * pct / 100;
       });
 
       // দীর্ঘদিনের বকেয়া: শেষ টাকা জমার তারিখ ধরে (মাল নিয়ে টাকা না দিলেও তালিকায় আসবে)

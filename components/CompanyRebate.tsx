@@ -12,7 +12,7 @@ const CompanyRebate: React.FC<{ company: string }> = ({ company }) => {
   const [sales, setSales] = useState<Record<string, number>>({});
   const [rows, setRows] = useState<Record<string, any>>({});
   const [defPct, setDefPct] = useState('');
-  const [edit, setEdit] = useState<Record<string, { pct: string; received: string; on: string; note: string }>>({});
+  const [edit, setEdit] = useState<Record<string, { app: string; pct: string; received: string; on: string; note: string }>>({});
   const [busy, setBusy] = useState('');
 
   const load = async () => {
@@ -27,7 +27,7 @@ const CompanyRebate: React.FC<{ company: string }> = ({ company }) => {
     const e: any = {};
     for (let i = 1; i <= 12; i++) {
       const ym = `${year}-${String(i).padStart(2, '0')}`; const x = rm[ym] || {};
-      e[ym] = { pct: x.pct != null ? String(x.pct) : '', received: x.received ? String(x.received) : '', on: x.received_on || '', note: x.note || '' };
+      e[ym] = { app: x.app_sales ? String(x.app_sales) : '', pct: x.pct != null ? String(x.pct) : '', received: x.received ? String(x.received) : '', on: x.received_on || '', note: x.note || '' };
     }
     setEdit(e);
   };
@@ -43,9 +43,10 @@ const CompanyRebate: React.FC<{ company: string }> = ({ company }) => {
     const v = edit[ym];
     if (v.pct !== '' && isNaN(Number(v.pct))) return alert('% ঠিক করে লিখুন');
     if (v.received !== '' && isNaN(Number(v.received))) return alert('টাকা ঠিক করে লিখুন');
+    if (v.app !== '' && isNaN(Number(v.app))) return alert('অ্যাপের বিক্রি ঠিক করে লিখুন');
     setBusy(ym);
     const { error } = await supabase.from('ifza_rebate').upsert([{
-      company: dbCo, ym, pct: v.pct === '' ? null : Number(v.pct), received: Number(v.received) || 0,
+      company: dbCo, ym, app_sales: v.app === '' ? null : Number(v.app), pct: v.pct === '' ? null : Number(v.pct), received: Number(v.received) || 0,
       received_on: v.on || null, note: v.note || null, updated_at: new Date().toISOString()
     }], { onConflict: 'company,ym' });
     setBusy(''); if (error) return alert(error.message); load();
@@ -56,20 +57,21 @@ const CompanyRebate: React.FC<{ company: string }> = ({ company }) => {
   const list = MONTHS.map((m, i) => {
     const ym = `${year}-${String(i + 1).padStart(2, '0')}`;
     const r = rows[ym]; const pct = r?.pct != null ? Number(r.pct) : def;
-    const exp = (sales[ym] || 0) * pct / 100; const rec = Number(r?.received) || 0;
+    const app = Number(r?.app_sales) || 0;
+    const exp = (app > 0 ? app : (sales[ym] || 0)) * pct / 100; const rec = Number(r?.received) || 0;
     tExp += exp; tRec += rec; if (!rec) tDue += exp;
-    return { ym, m, pct, exp, rec, s: sales[ym] || 0 };
+    return { ym, m, pct, exp, rec, s: sales[ym] || 0, app };
   });
 
   return (
     <div className="space-y-5 pb-40 text-slate-900 mt-2">
       <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
         <h2 className="text-2xl font-black">💰 কোম্পানির কমিশন — {dbCo}</h2>
-        <p className="text-sm text-slate-600 mt-2">কোম্পানি কমিশন পরে দেয়, কিন্তু লাভ হয় বিক্রির মাসেই। তাই:</p>
+        <p className="text-sm text-slate-600 mt-2">কোম্পানি কমিশন দেয় তাদের অ্যাপে দেখানো বিক্রির উপর, মাস ভেদে আলাদা %-এ, আর টাকা দেয় পরে। প্রতি মাসে:</p>
         <ol className="text-sm text-slate-600 mt-1 list-decimal pl-5 space-y-1">
-          <li>এখানে <b>বিক্রির কত %</b> কোম্পানি দেয় সেটা বসান। প্রতি মাসের বিক্রি থেকে <b>আনুমানিক কমিশন</b> সেই মাসের লাভে যোগ হবে।</li>
-          <li>কোম্পানি টাকা দিলে (১–২ মাস পরে হলেও) <b>যে মাসের বিক্রির জন্য দিল সেই মাসের ঘরে</b> "পেয়েছি" লিখুন। তখন আনুমানিকের বদলে আসল টাকা বসবে।</li>
-          <li>যে মাসের টাকা এখনো আসেনি, সেটা "কোম্পানির কাছে পাওনা" হিসেবে দেখাবে।</li>
+          <li>মাস শেষে কোম্পানির অ্যাপ দেখে সেই মাসের <b>"অ্যাপের বিক্রি"</b> আর <b>কমিশন %</b> লিখে সেভ করুন। কমিশন সেই মাসের লাভে যোগ হবে (পাওনা হিসেবে)।</li>
+          <li>কোম্পানি টাকা দিলে (১–২ মাস পরে হলেও) <b>সেই মাসের সারিতেই</b> "পেয়েছি" লিখুন। তখন আসল টাকা বসবে।</li>
+          <li>অ্যাপের বিক্রি না লিখলে আমাদের খাতার বিক্রি দিয়ে আনুমানিক হিসাব হয়।</li>
         </ol>
         {/sq light/i.test(dbCo) && <p className="text-xs text-amber-700 bg-amber-50 rounded-xl p-2 mt-3">SQ লাইট: "মাসের অফার %"-এ "কোম্পানি পরে ফেরত দেয়" টিক দেওয়া থাকলে সেই ছাড় আগেই লাভে ধরা হয়। এখানে শুধু তার বাইরের কমিশন (%) বসান, নইলে দুবার যোগ হবে।</p>}
         <div className="flex flex-wrap items-end gap-3 mt-4">
@@ -90,15 +92,16 @@ const CompanyRebate: React.FC<{ company: string }> = ({ company }) => {
       </div>
 
       <div className="bg-white rounded-3xl border overflow-x-auto">
-        <table className="w-full text-sm min-w-[760px]">
+        <table className="w-full text-sm min-w-[900px]">
           <thead className="bg-slate-50 text-xs text-slate-500"><tr>
-            <th className="p-3 text-left">মাস</th><th className="p-3 text-right">বিক্রি</th><th className="p-3 text-center">কমিশন %</th>
-            <th className="p-3 text-right">আনুমানিক</th><th className="p-3 text-center">পেয়েছি (টাকা)</th><th className="p-3 text-center">কবে পেলেন</th><th className="p-3"></th></tr></thead>
+            <th className="p-3 text-left">মাস</th><th className="p-3 text-right">খাতার বিক্রি</th><th className="p-3 text-center">অ্যাপের বিক্রি</th><th className="p-3 text-center">কমিশন %</th>
+            <th className="p-3 text-right">কমিশন হবে</th><th className="p-3 text-center">পেয়েছি (টাকা)</th><th className="p-3 text-center">কবে পেলেন</th><th className="p-3"></th></tr></thead>
           <tbody>
             {list.map(x => (
               <tr key={x.ym} className="border-t">
                 <td className="p-3 font-bold">{x.m}</td>
-                <td className="p-3 text-right">{x.s ? tk(x.s) : '-'}</td>
+                <td className="p-3 text-right text-slate-500">{x.s ? tk(x.s) : '-'}</td>
+                <td className="p-2 text-center"><input type="number" value={edit[x.ym]?.app ?? ''} onChange={e => setEdit({ ...edit, [x.ym]: { ...edit[x.ym], app: e.target.value } })} className="w-32 border rounded-lg p-2 text-center" placeholder="অ্যাপ দেখে" /></td>
                 <td className="p-2 text-center"><input type="number" step="0.01" placeholder={String(def || '')} value={edit[x.ym]?.pct ?? ''} onChange={e => setEdit({ ...edit, [x.ym]: { ...edit[x.ym], pct: e.target.value } })} className="w-20 border rounded-lg p-2 text-center" /></td>
                 <td className="p-3 text-right">{x.exp ? tk(x.exp) : '-'}</td>
                 <td className="p-2 text-center"><input type="number" value={edit[x.ym]?.received ?? ''} onChange={e => setEdit({ ...edit, [x.ym]: { ...edit[x.ym], received: e.target.value } })} className="w-28 border rounded-lg p-2 text-center" placeholder="০" /></td>
