@@ -220,6 +220,18 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
         monthlyMap[k].rebate = got > 0 ? got : base * pct / 100;
       });
 
+      // লাভ-লোকসান রিপোর্টের একই হিসাব (ডেটাবেস থেকে) — দুই জায়গায় যেন এক সংখ্যা দেখায়
+      const { data: pl } = await supabase.rpc('ifza_profit_loss', { p_year: year });
+      if (pl) {
+        Object.keys(monthlyMap).forEach(k => { monthlyMap[k].profit = 0; monthlyMap[k].expense = 0; monthlyMap[k].rebate = 0; monthlyMap[k].rebateGot = false; });
+        (pl as any[]).filter(r => r.company === dbCompany).forEach(r => {
+          const m = monthlyMap[r.ym]; if (!m) return;
+          m.profit = parseAmount(r.trade_profit) - parseAmount(r.memo_gift);
+          m.expense = parseAmount(r.van) + parseAmount(r.gift) + parseAmount(r.other);
+          m.rebate = parseAmount(r.rebate); m.rebateGot = !!r.rebate_got;
+        });
+      }
+
       // দীর্ঘদিনের বকেয়া: শেষ টাকা জমার তারিখ ধরে (মাল নিয়ে টাকা না দিলেও তালিকায় আসবে)
       const defaulters = Object.entries(customerStatsMap)
         .filter(([cid, c]) => validCustomerIds.has(cid) && c.due > 0 && (lastPayAt[cid] || new Date(0)) < thirtyDaysAgo)

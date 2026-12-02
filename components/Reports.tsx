@@ -1,4 +1,5 @@
 
+import ProfitLossReport from './ProfitLossReport';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Company, formatCurrency, UserRole, Product, Customer } from '../types';
 import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
@@ -14,7 +15,7 @@ interface ReportsProps {
   userName?: string;
 }
 
-type ReportType = 'MAIN' | 'CUSTOMER_DUES' | 'STOCK_REPORT' | 'DELIVERY_LOG_A4' | 'PURCHASE_HISTORY' | 'BOOKING_LOG' | 'COLLECTION_REPORT' | 'CUSTOMER_LEDGER' | 'COMPANY_SALES' | 'PRODUCT_SALES_REPORT' | 'TOP_CUSTOMERS';
+type ReportType = 'MAIN' | 'CUSTOMER_DUES' | 'STOCK_REPORT' | 'DELIVERY_LOG_A4' | 'PURCHASE_HISTORY' | 'BOOKING_LOG' | 'COLLECTION_REPORT' | 'CUSTOMER_LEDGER' | 'COMPANY_SALES' | 'PRODUCT_SALES_REPORT' | 'TOP_CUSTOMERS' | 'PROFIT_LOSS';
 
 const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
   const [activeReport, setActiveReport] = useState<ReportType>('MAIN');
@@ -74,6 +75,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
   };
 
   const fetchReport = async (type: ReportType) => {
+    if (type === 'PROFIT_LOSS') return;
     setLoading(true);
     setReportData([]);
     const dbCompany = mapToDbCompany(company);
@@ -627,6 +629,8 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
     };
   }, [filteredData, activeReport]);
 
+  if (activeReport === 'PROFIT_LOSS') return <ProfitLossReport onBack={() => setActiveReport('MAIN')} />;
+
   if (activeReport === 'MAIN') {
     const reportOptions = [
       { id: 'COLLECTION_REPORT', title: 'COLLECTION LOG', icon: '💰', desc: 'আজকের নগদ কালেকশন', color: 'from-emerald-500 to-teal-400' },
@@ -637,7 +641,8 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
       { id: 'CUSTOMER_LEDGER', title: 'SHOP LEDGER', icon: '📜', desc: 'দোকানদার লেজার রিপোর্ট', color: 'from-violet-500 to-purple-500' },
       { id: 'COMPANY_SALES', title: 'COMPANY SALES', icon: '📊', desc: 'সব কোম্পানির সেলস রিপোর্ট', color: 'from-fuchsia-500 to-rose-400' },
       { id: 'PRODUCT_SALES_REPORT', title: 'ITEM SALES', icon: '📈', desc: 'পণ্য বিক্রয় রিপোর্ট', color: 'from-sky-500 to-indigo-400' },
-      { id: 'TOP_CUSTOMERS', title: 'TOP 10 RANKING', icon: '🏆', desc: 'বেস্ট কাস্টমার র‍্যাংকিং', color: 'from-yellow-400 to-orange-500' }
+      { id: 'TOP_CUSTOMERS', title: 'TOP 10 RANKING', icon: '🏆', desc: 'বেস্ট কাস্টমার র‍্যাংকিং', color: 'from-yellow-400 to-orange-500' },
+      ...(userRole === 'ADMIN' ? [{ id: 'PROFIT_LOSS', title: 'লাভ-লোকসান', icon: '📊', desc: 'মাস ও বছরের লাভ, খরচ, গিফট', color: 'from-emerald-600 to-lime-500' }] : [])
     ];
 
     return (
