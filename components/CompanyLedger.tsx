@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Company, UserRole, Product, formatCurrency } from '../types';
 import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
+import ChallanImport from './ChallanImport';
 
 interface LedgerProps {
   company: Company;
@@ -25,6 +26,8 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
   const [unmatchedItems, setUnmatchedItems] = useState<any[]>([]);
   const [searchProd, setSearchProd] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(bdToday());
+  const [showChallan, setShowChallan] = useState(false);
+  const [challanRef, setChallanRef] = useState('');
 
   const [paymentForm, setPaymentForm] = useState({ amount: '', type: 'PAYMENT', note: '', date: bdToday() });
   
@@ -114,13 +117,13 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
       const dbCo = mapToDbCompany(company);
       const total = bulkCart.reduce((sum, i) => sum + (parseAmount(i.qty || 0) * parseAmount(i.tp || 0)), 0);
       const cleanedCart = bulkCart.map(i => ({ ...i, qty: parseAmount(i.qty || 0) })).filter(i => i.qty > 0);
-      const note = "পারচেজ: " + cleanedCart.map((i: any) => `${i.qty}X ${i.name}`).join(", ");
+      const note = (challanRef ? `চালান ${challanRef} · ` : "") + "পারচেজ: " + cleanedCart.map((i: any) => `${i.qty}X ${i.name}`).join(", ");
       const { error: ledgerErr } = await supabase.from('company_ledger').insert([{
         company: dbCo, type: 'PURCHASE', amount: total, note: note, date: purchaseDate, items_json: cleanedCart,
         meta: { stock_v: 2 }   // ডেটাবেস নিজেই এই কেনার সাথে স্টক বাড়ায় ও খাতায় লেখে
       }]);
       if (ledgerErr) throw ledgerErr;
-      alert("বাল্ক পারচেজ সফল!"); setShowBulkModal(false); setBulkCart([]); fetchData();
+      alert("বাল্ক পারচেজ সফল!"); setShowBulkModal(false); setBulkCart([]); setChallanRef(""); fetchData();
     } catch (err: any) { alert(err.message); } finally { setIsSaving(false); }
   };
 
@@ -183,6 +186,7 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
          <div className="flex gap-2 w-full md:w-auto relative z-10">
             <button onClick={() => setShowBankModal(true)} className="flex-1 md:flex-none bg-emerald-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase shadow-xl hover:bg-emerald-700 transition-all animate-pulse">🏦 ব্যাংক ডিপোজিট</button>
             <button onClick={() => setShowBulkModal(true)} className="flex-1 md:flex-none bg-blue-600 text-white px-8 py-4 rounded-2xl text-[10px] font-black uppercase shadow-xl hover:bg-blue-700">📦 বাল্ক পারচেজ</button>
+            <button onClick={() => { setShowBulkModal(true); setShowChallan(true); }} className="flex-1 md:flex-none bg-emerald-600 text-white px-8 py-4 rounded-2xl text-[11px] font-black shadow-xl hover:bg-emerald-700">📄 চালান থেকে মাল তুলুন</button>
             <button onClick={() => setShowPaymentModal(true)} className="flex-1 md:flex-none bg-white text-slate-900 px-8 py-4 rounded-2xl text-[10px] font-black uppercase shadow-xl hover:bg-slate-100">💰 নগদ খরচ</button>
          </div>
       </div>
@@ -374,10 +378,10 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
                        }} 
                     />
                     <button 
-                       onClick={() => document.getElementById('pdf-upload')?.click()}
-                       className="flex items-center gap-2 bg-emerald-600 text-white px-6 py-4 rounded-2xl text-[10px] font-black hover:bg-emerald-700 transition-all border border-emerald-400/30"
+                       onClick={() => setShowChallan(true)}
+                       className="flex items-center gap-2 bg-emerald-600 text-white px-6 py-4 rounded-2xl text-[11px] font-black hover:bg-emerald-700 transition-all border border-emerald-400/30"
                     >
-                       📄 PDF ইম্পোর্ট
+                       📄 চালান থেকে তুলুন (PDF / ছবি)
                     </button>
                     <input type="date" className="p-4 bg-white/10 border border-white/20 rounded-2xl text-[10px] font-black" value={purchaseDate} onChange={e => setPurchaseDate(e.target.value)} />
                     <button onClick={() => setShowBulkModal(false)} className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center text-xl">✕</button>
@@ -432,7 +436,10 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
                         )}
                         {bulkCart.map(item => (
                          <div key={item.id} className="bg-slate-50 p-6 rounded-[2.5rem] border flex items-center justify-between">
-                            <p className="text-[11px] font-black uppercase italic flex-1 truncate pr-4">{item.name}</p>
+                            <div className="flex-1 min-w-0 pr-4">
+                               <p className="text-[11px] font-black uppercase italic truncate">{item.name}</p>
+                               <label className="text-[10px] font-bold text-slate-500">দর ৳ <input type="number" step="0.01" className="w-24 bg-white border rounded-lg px-2 py-1 font-black" value={item.tp} onChange={e => setBulkCart(bulkCart.map(i => i.id === item.id ? { ...i, tp: e.target.value } : i))} /></label>
+                            </div>
                             <div className="flex items-center gap-4">
                                <div className="flex items-center bg-white rounded-2xl p-1 border shadow-inner">
                                   <button onClick={() => setBulkCart(bulkCart.map(i=>i.id===item.id?{...i, qty:Math.max(0,Number(i.qty||0)-1)}:i).filter(i=>Number(i.qty)>0))} className="w-10 h-10 font-black text-xl text-slate-300 hover:text-rose-500 transition-all">-</button>
@@ -465,6 +472,30 @@ const CompanyLedger: React.FC<LedgerProps> = ({ company, role }: LedgerProps) =>
               </div>
            </div>
         </div>
+      )}
+
+      {showChallan && (
+        <ChallanImport
+          company={mapToDbCompany(company)}
+          products={products}
+          existingNotes={ledgerData.map((l: any) => l.note)}
+          onClose={() => setShowChallan(false)}
+          onApply={(items, info) => {
+            setBulkCart(prev => {
+              const next = [...prev];
+              items.forEach(it => {
+                const k = next.findIndex(c => c.id === it.id);
+                if (k >= 0) next[k] = { ...next[k], qty: Number(next[k].qty || 0) + it.qty, tp: it.tp };
+                else next.push(it);
+              });
+              return next;
+            });
+            if (info.date) setPurchaseDate(info.date);
+            if (info.challanNo) setChallanRef(info.challanNo);
+            setUnmatchedItems([]);
+            setShowChallan(false);
+          }}
+        />
       )}
 
       {showPaymentModal && (
