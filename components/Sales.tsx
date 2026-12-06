@@ -428,6 +428,18 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
         }]);
       }
 
+      // মেমোর গিফট নিজে থেকে কালেকশন পাতার "গিফট" খরচে ওঠে (দোকানের নামসহ); মেমো মুছলে এটাও মোছে
+      const giftVal = showGift ? (Number(giftAmount) || 0) : 0;
+      if (giftVal > 0) {
+        const adm = user.role === 'ADMIN';
+        const { error: gErr } = await supabase.from('ifza_expenses').insert([{
+          kind: 'GIFT', amount: giftVal, customer_id: selectedCust.id, company: dbCo, submitted_by: user.name,
+          note: `মেমো ${memoNo}-এর গিফট`, memo_tx_id: txData.id,
+          status: adm ? 'APPROVED' : 'PENDING', approved_by: adm ? user.name : null, approved_at: adm ? new Date().toISOString() : null
+        }]);
+        if (gErr) alert('মেমো সেভ হয়েছে, কিন্তু গিফট খরচের তালিকায় ওঠেনি: ' + gErr.message);
+      }
+
       // স্টক এখন ডেটাবেস নিজে মেমোর সাথেই কমায়/বাড়ায় (stock_v: 2) — এখানে আর আলাদা করে নয়
       const replaceRows = cart.filter(item => item.action === 'REPLACE').map(item => ({
         customer_id: selectedCust.id, company: dbCo, product_name: item.name, product_id: item.id,
