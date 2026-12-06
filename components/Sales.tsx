@@ -391,7 +391,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
         submitted_by: user.name,
         meta: {
           total_commission: totals.totalCommission,
-          total_gift: giftAmount,
+          total_gift: showGift ? (Number(giftAmount) || 0) : 0,
           commission_percent_global: globalCommission,
           commission_percent_item: cart.map(it => it.discountPercent),
           commission_type: deadlineDate ? 'CONDITIONAL' : 'IMMEDIATE',
@@ -431,7 +431,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
       // স্টক এখন ডেটাবেস নিজে মেমোর সাথেই কমায়/বাড়ায় (stock_v: 2) — এখানে আর আলাদা করে নয়
       const replaceRows = cart.filter(item => item.action === 'REPLACE').map(item => ({
         customer_id: selectedCust.id, company: dbCo, product_name: item.name, product_id: item.id,
-        qty: item.qty, status: 'PENDING', memo_tx_id: txData.id
+        qty: item.qty, status: 'PENDING', memo_tx_id: txData.id, good_given: true
       }));
       if (replaceRows.length) {
         const { error: rpErr } = await supabase.from('replacements').insert(replaceRows);
@@ -446,6 +446,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
       setSelectedCust(null);
       setGlobalCommission(0);
       setCashReceived(0);
+      setGiftAmount(0);
+      setShowGift(false);
       loadData();
       fetchRecentMemos();
     } catch (e: any) { alert("ত্রুটি: " + e.message); } finally { setIsSaving(false); }
@@ -674,7 +676,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                   {showGift ? '🎁 গিফট চালু' : '🎁 গিফট'}
                 </button>
               </div>
-              <button onClick={() => { setCart([]); setGlobalCommission(0); setCashReceived(0); setShowGift(false); }} className="text-[9px] font-black uppercase text-rose-400">রিসেট</button>
+              <button onClick={() => { setCart([]); setGlobalCommission(0); setCashReceived(0); setShowGift(false); setGiftAmount(0); }} className="text-[9px] font-black uppercase text-rose-400">রিসেট</button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2 custom-scroll">
@@ -906,7 +908,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
             const archiveSubtotal = isArchive ? (targetItems.reduce((s: any, i: any) => s + (Number(i.tp || 0) * i.qty * (i.action === 'REPLACE' ? 0 : (i.action === 'RETURN' ? -1 : 1))), 0)) : totals.subtotal;
             const archiveCommission = isArchive ? viewingArchiveMemo.meta?.total_commission : totals.totalCommission;
             const archiveNetTotal = isArchive ? (archiveSubtotal - archiveCommission) : totals.netTotal;
-            const archiveGift = isArchive ? viewingArchiveMemo.meta?.total_gift : giftAmount;
+            const archiveGift = isArchive ? viewingArchiveMemo.meta?.total_gift : (showGift ? giftAmount : 0);
             const archiveDeadline = isArchive ? viewingArchiveMemo.meta?.expiry_date : deadlineDate;
             const archivePrevDue = isArchive ? (viewingArchiveMemo.meta?.previous_due ?? null) : prevDue;
             

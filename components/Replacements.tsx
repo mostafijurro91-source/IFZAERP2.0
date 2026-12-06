@@ -248,9 +248,14 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
     } catch (err: any) { alert("ত্রুটি: " + err.message); } finally { setIsSaving(false); }
   };
   const handleCancelClaim = async (rp: any) => {
-    const why = prompt(`এই রিপ্লেস (${rp.product_name}, ${rp.qty} পিস) বাতিল করবেন? কারণ লিখুন:${rp.good_given ? '\nদোকানদারকে দেওয়া ভালো মাল স্টকে ফেরত যাবে।' : ''}`);
+    const why = prompt(`এই রিপ্লেস (${rp.product_name}, ${rp.qty} পিস) বাতিল করবেন? কারণ লিখুন:`);
     if (why === null) return;
-    const { error } = await supabase.rpc('ifza_rp_cancel', { p_id: rp.id, p_note: why, p_by: user?.name || null });
+    // ভালো মাল স্টক থেকে কাটা হয়ে থাকলে জিজ্ঞেস: সেটা কি গুদামে ফেরত আছে?
+    let restock = false;
+    if (rp.good_given) {
+      restock = confirm(`এই রিপ্লেসের জন্য ${rp.qty} পিস ভালো মাল স্টক থেকে কাটা হয়েছিল।\n\nসেই ভালো মাল কি গুদামে ফেরত আছে (দোকানকে দেওয়া হয়নি / ফেরত এনেছেন)?\n\nOK = হ্যাঁ, ${rp.qty} পিস স্টকে আবার যোগ হবে\nCancel = না, মাল দোকানেই আছে — স্টক যেমন আছে থাকবে`);
+    }
+    const { error } = await supabase.rpc('ifza_rp_cancel', { p_id: rp.id, p_note: why, p_by: user?.name || null, p_restock: restock });
     if (error) return alert(error.message);
     fetchData();
   };
