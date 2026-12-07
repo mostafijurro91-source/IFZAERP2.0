@@ -115,6 +115,11 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
           {byKind(today).map(([k, v]) => <div key={k} className="p-3 rounded-xl bg-slate-50"><p className="text-[10px] font-bold text-slate-400">আজ · {KIND[k]}</p><p className="font-black">{tk(v)}</p></div>)}
           {byKind(month).map(([k, v]) => <div key={'m' + k} className="p-3 rounded-xl bg-indigo-50"><p className="text-[10px] font-bold text-indigo-400">এই মাস · {KIND[k]}</p><p className="font-black text-indigo-700">{tk(v)}</p></div>)}
         </div>
+        {/* ৩টা খরচের যোগফল */}
+        <div className="grid grid-cols-2 gap-2 text-center">
+          <div className="p-3 rounded-xl bg-slate-900 text-white"><p className="text-[11px] font-bold text-slate-300">আজ মোট খরচ (ভ্যান + গিফট + অন্যান্য)</p><p className="text-xl font-black">{tk(byKind(today).reduce((s, [, v]) => s + v, 0))}</p></div>
+          <div className="p-3 rounded-xl bg-indigo-600 text-white"><p className="text-[11px] font-bold text-indigo-100">এই মাসে মোট খরচ (ভ্যান + গিফট + অন্যান্য)</p><p className="text-xl font-black">{tk(byKind(month).reduce((s, [, v]) => s + v, 0))}</p></div>
+        </div>
         {staffNet.length > 0 && (
           <div>
             <p className="text-xs font-black text-slate-500 mb-2">অনুমোদনের অপেক্ষায় — কার কাছ থেকে কত নগদ আসার কথা</p>

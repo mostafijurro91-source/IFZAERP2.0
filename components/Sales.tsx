@@ -748,14 +748,27 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
 
             <div className="p-4 bg-black/40 border-t border-white/10 space-y-3">
               {(() => {
-                // ETP-র নিচে দিলে সেই টাকা আপনার কমিশন (SQ লাইট ৮%, ট্রান্সটেক ৭%) থেকে যায়
+                // ETP-র নিচে দিলে সেই টাকা আপনার কমিশন (SQ লাইট ৮%, ট্রান্সটেক ৭%) থেকে যায়; উপরে দিলে বাড়তি লাভ
                 if (!/sq light|trans/i.test(dbCo)) return null;
-                const below = cart.reduce((s: number, i: any) => i.action === 'SALE' && Number(i.etp) > 0 ? s + Math.max(0, Number(i.etp) - Number(i.sellingPrice)) * i.qty : s, 0);
-                return below > 0.5 ? (
-                  <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 p-2.5 text-[11px] text-rose-200 font-bold">
-                    ⚠ ETP-র নিচে দেওয়া হচ্ছে: ৳{Math.round(below).toLocaleString()} — এটা আপনার কমিশন থেকে যাবে
+                let below = 0, above = 0, etpVal = 0;
+                cart.forEach((i: any) => {
+                  if (i.action === 'REPLACE' || !(Number(i.etp) > 0)) return;
+                  const sg = i.action === 'RETURN' ? -1 : 1;
+                  const eff = Number(i.sellingPrice) - Number(i.tp) * (Number(globalCommission) || 0) / 100; // গ্লোবাল ছাড় সহ আসল দাম
+                  const d = (eff - Number(i.etp)) * i.qty * sg;
+                  etpVal += Number(i.etp) * i.qty * sg;
+                  if (d < 0) below += -d; else above += d;
+                });
+                if (below < 0.5 && above < 0.5) return null;
+                const pct = etpVal > 0 ? (below / etpVal) * 100 : 0;
+                const netv = above - below;
+                return (
+                  <div className="rounded-xl border border-white/10 bg-white/5 p-2.5 text-[11px] font-bold space-y-1">
+                    {below >= 0.5 && <div className="text-rose-300">⚠ ETP-র নিচে: ৳{Math.round(below).toLocaleString()} কম যাচ্ছে{pct >= 0.1 ? ` (${pct.toFixed(1)}%)` : ''} — আপনার কমিশন থেকে যাবে</div>}
+                    {above >= 0.5 && <div className="text-emerald-300">▲ ETP-র উপরে: ৳{Math.round(above).toLocaleString()} বেশি পাচ্ছেন</div>}
+                    {below >= 0.5 && above >= 0.5 && <div className={`pt-1 border-t border-white/10 ${netv < 0 ? 'text-rose-200' : 'text-emerald-200'}`}>এই মেমোতে নিট: {netv < 0 ? `৳${Math.round(-netv).toLocaleString()} কম` : `৳${Math.round(netv).toLocaleString()} বেশি`}</div>}
                   </div>
-                ) : null;
+                );
               })()}
               {isTranstec && (
                 <div className="space-y-1">

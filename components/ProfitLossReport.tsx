@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import EtpDiffPanel from './EtpDiffPanel';
 
 // 📊 লাভ-লোকসান খসড়া: মাসভিত্তিক ও পুরো বছর, কোম্পানিভিত্তিক
 const MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
@@ -124,6 +125,7 @@ const ProfitLossReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             </table>
           </div>
         </>}
+        <EtpDiffPanel year={year} co={co} />
         <p className="text-[11px] text-slate-500 mt-4">কোম্পানির কমিশন: "💰 কোম্পানির কমিশন" পাতায় লেখা % বা অ্যাপের বিক্রি থেকে; টাকা পেলে সেই টাকা। ক্যাবলের % না বসালে ক্যাবলের কমিশন শূন্য ধরা হয়।</p>
       </>}
     </div>
