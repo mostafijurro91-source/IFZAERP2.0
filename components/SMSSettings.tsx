@@ -48,7 +48,7 @@ const SMSSettings: React.FC = () => {
     setIsLoadingBalance(true);
     const raw = await getSMSBalance();
     let v = raw;
-    try { const j = JSON.parse(raw); v = String(j.balance ?? j.data?.balance ?? raw); } catch { /* plain text */ }
+    try { const j = JSON.parse(raw); v = String(j.balance ?? j.response ?? j.data?.balance ?? raw); } catch { /* plain text */ }
     setBalance(v ? v.slice(0, 20) : 'N/A');
     setIsLoadingBalance(false);
   };
