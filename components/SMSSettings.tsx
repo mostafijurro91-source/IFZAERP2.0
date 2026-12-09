@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { sendSMS } from '../lib/sms';
+import { sendSMS, getSMSBalance } from '../lib/sms';
 
 const SMSSettings: React.FC = () => {
   const [apiToken, setApiToken] = useState('');
@@ -41,32 +41,16 @@ const SMSSettings: React.FC = () => {
     setManualPhone(savedManualPhone);
     setManualMsg(savedManualMsg);
 
-    if (savedApiToken) {
-      fetchBalance(savedApiToken, savedBaseUrl);
-    }
+    fetchBalance();
   }, []);
 
-  const fetchBalance = async (key: string, url: string) => {
-    if (!key || key.includes('***')) return;
+  const fetchBalance = async (_key?: string, _url?: string) => {
     setIsLoadingBalance(true);
-    try {
-      // Use AllOrigins proxy for balance check to avoid CORS
-      const targetUrl = `${url.replace(/\/$/, '')}/user/balance?api_key=${key}`;
-      const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
-      
-      const response = await fetch(proxyUrl);
-      const data = await response.json();
-      if (data && data.balance !== undefined) {
-        setBalance(data.balance);
-      } else {
-        setBalance('N/A');
-      }
-    } catch (e) {
-      console.error('Failed to fetch balance', e);
-      setBalance('Error');
-    } finally {
-      setIsLoadingBalance(false);
-    }
+    const raw = await getSMSBalance();
+    let v = raw;
+    try { const j = JSON.parse(raw); v = String(j.balance ?? j.data?.balance ?? raw); } catch { /* plain text */ }
+    setBalance(v ? v.slice(0, 20) : 'N/A');
+    setIsLoadingBalance(false);
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -114,11 +98,10 @@ const SMSSettings: React.FC = () => {
     window.open(url, '_blank');
   };
 
-  const handleCopyAndOpenPanel = () => {
-    if (!manualMsg) return alert('Message is required!');
-    navigator.clipboard.writeText(manualMsg);
-    alert('Message copied to clipboard! Opening Ummah Host panel...');
-    window.open(panelUrl, '_blank');
+  const handleCopyAndOpenPanel = async () => {
+    if (!manualPhone || !manualMsg) return alert('মোবাইল নম্বর আর মেসেজ দিন।');
+    const r = await sendSMS(manualPhone, manualMsg);
+    alert(r.success ? 'SMS পাঠানো হয়েছে ✅' : 'SMS পাঠানো যায়নি: ' + r.error);
   };
 
   return (
@@ -214,14 +197,7 @@ const SMSSettings: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   <div className="space-y-3">
                     <label className="text-[10px] font-black uppercase text-slate-500 ml-4 italic tracking-widest">Gateway API Key</label>
-                    <input 
-                      required
-                      type="password" 
-                      value={apiToken}
-                      onChange={(e) => setApiToken(e.target.value)}
-                      placeholder="আপনার API Key এখানে দিন"
-                      className="w-full p-6 bg-slate-50 border-2 border-slate-100 rounded-[2rem] outline-none font-bold text-sm focus:border-cyan-600 focus:bg-white transition-all shadow-inner"
-                    />
+                    <div className="w-full p-6 bg-emerald-50 border-2 border-emerald-100 rounded-[2rem] font-bold text-[12px] text-emerald-800">🔒 API Key এখন সার্ভারে গোপনে রাখা (Supabase secret SMS_API_KEY)। ব্রাউজারে আর দিতে হবে না।</div>
                   </div>
                   <div className="space-y-3">
                     <label className="text-[10px] font-black uppercase text-slate-500 ml-4 italic tracking-widest">Center ID (Sender ID)</label>
@@ -306,7 +282,7 @@ const SMSSettings: React.FC = () => {
                   />
                   <button 
                     onClick={handleSendTest}
-                    disabled={isTesting || !apiToken}
+                    disabled={isTesting}
                     className="px-10 bg-emerald-600 text-white py-5 rounded-2xl font-black uppercase text-[10px] tracking-widest hover:bg-emerald-500 transition-all shadow-xl shadow-emerald-900/20 disabled:opacity-20"
                   >
                     {isTesting ? 'টেস্ট হচ্ছে...' : 'টেস্ট ➔'}
@@ -378,7 +354,7 @@ const SMSSettings: React.FC = () => {
                    onClick={handleCopyAndOpenPanel}
                    className="flex-1 bg-slate-900 text-white py-6 rounded-[2rem] font-black uppercase text-[10px] tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3"
                  >
-                   <span className="text-xl">📨</span> Ummah Host এ পাঠান
+                   <span className="text-xl">📨</span> SMS পাঠান
                  </button>
               </div>
             </div>

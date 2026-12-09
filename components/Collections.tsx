@@ -3,7 +3,7 @@ import { Company, User, Customer, CompanyRecord, formatCurrency } from '../types
 import { supabase, mapToDbCompany, db, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import ExpensePanel from './ExpensePanel';
 import { parseAmount, toLocale } from '../lib/utils';
-import { sendSMS } from '../lib/sms';
+import SmsSendButton from './SmsSendButton';
 
 interface CollectionsProps {
    company: Company;
@@ -459,6 +459,15 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                               </div>
                               <div className="flex items-center gap-4">
                                  <p className="text-lg font-black italic text-emerald-700">৳{safeFormat(tx.amount)}</p>
+                                 <button
+                                    onClick={() => {
+                                       if (!tx.customers?.phone) { alert('কাস্টমারের ফোন নাম্বার পাওয়া যায়নি!'); return; }
+                                       setPendingNotification({ phone: tx.customers.phone, msg: `প্রিয় কাস্টমার, আপনার ${tx.company} কোম্পানির বকেয়া বাবদ ৳${toLocale(tx.amount)} জমা গ্রহণ করা হয়েছে। ধন্যবাদ - ইফজা ইআরপি` });
+                                       setShowNotificationModal(true);
+                                    }}
+                                    className="text-blue-500 hover:text-blue-700 transition-all text-sm"
+                                    title="SMS পাঠান"
+                                 >📨</button>
                                  <button 
                                     onClick={() => {
                                        if (tx.customers?.phone) {
@@ -519,6 +528,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 pt-4">
+                     <SmsSendButton phone={pendingNotification.phone} message={pendingNotification.msg} onSent={() => setTimeout(() => setShowNotificationModal(false), 1200)} />
                      <button 
                         onClick={() => {
                            const cleanPhone = pendingNotification.phone.replace(/\D/g, '');
@@ -529,17 +539,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                      >
                         <span className="text-xl">💬</span> WhatsApp এ পাঠান
                      </button>
-                     <button 
-                        onClick={() => {
-                           navigator.clipboard.writeText(pendingNotification.msg);
-                           const panelUrl = localStorage.getItem('sms_panel_url') || 'https://bill.ummahhostbd.com/panel.php';
-                           alert('Message copied to clipboard! Opening SMS panel...');
-                           window.open(panelUrl, '_blank');
-                        }}
-                        className="w-full bg-slate-900 text-white py-5 rounded-2xl font-black uppercase text-[11px] tracking-widest shadow-xl flex items-center justify-center gap-3 active:scale-95 transition-all"
-                     >
-                        <span className="text-xl">📨</span> Ummah Host (Copy & Open)
-                     </button>
+                     
                      <button onClick={() => setShowNotificationModal(false)} className="w-full py-4 text-slate-400 font-black uppercase text-[10px] tracking-widest">এখন নয় (Close)</button>
                   </div>
                </div>

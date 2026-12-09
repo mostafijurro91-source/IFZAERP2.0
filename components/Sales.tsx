@@ -4,7 +4,7 @@ import { Company, UserRole, User, Product, formatCurrency } from '../types';
 import { supabase, db, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
-import { sendSMS } from '../lib/sms';
+import SmsSendButton from './SmsSendButton';
 import * as html2canvasModule from 'html2canvas';
 
 const html2canvas = (html2canvasModule as any).default || html2canvasModule;
@@ -1089,7 +1089,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
             </div>
 
             <div className="grid grid-cols-1 gap-3 pt-4">
-              <button 
+              <SmsSendButton phone={pendingNotification.phone} message={pendingNotification.msg} onSent={() => setTimeout(() => setShowNotificationModal(false), 1200)} />
+                     <button 
                 onClick={() => {
                   const cleanPhone = pendingNotification.phone.replace(/\D/g, '');
                   const waPhone = cleanPhone.length === 11 && cleanPhone.startsWith('01') ? '88' + cleanPhone : cleanPhone;
@@ -1099,17 +1100,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
               >
                 WhatsApp এ পাঠান
               </button>
-              <button 
-                onClick={() => {
-                  navigator.clipboard.writeText(pendingNotification.msg);
-                  const panelUrl = localStorage.getItem('sms_panel_url') || 'https://bill.ummahhostbd.com/panel.php';
-                  alert('Message copied to clipboard! Opening SMS panel...');
-                  window.open(panelUrl, '_blank');
-                }}
-                className="w-full bg-slate-900 text-white py-5 rounded-2xl font-black uppercase text-[11px] tracking-widest shadow-xl flex items-center justify-center gap-3 active:scale-95 transition-all"
-              >
-                Ummah Host (Copy & Open)
-              </button>
+              
               <button onClick={() => setShowNotificationModal(false)} className="w-full py-4 text-slate-400 font-black uppercase text-[10px] tracking-widest">এখন নয় (Close)</button>
             </div>
           </div>
