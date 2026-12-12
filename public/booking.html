@@ -75,8 +75,8 @@ main{animation:in .2s ease}@keyframes in{from{opacity:0;transform:translateY(6px
 <div id="modalRoot"></div>
 <script>
 // ওয়েবসাইট সংস্করণ: হিসাব থাকে আলাদা booking_khata টেবিলে — কাস্টমার, বকেয়া, লেজার, স্টকের সাথে কোনো সংযোগ নেই
-const SB='https://vtlsluworsdcluuruneo.supabase.co',KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ0bHNsdXdvcnNkY2x1dXJ1bmVvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgyODg0MTIsImV4cCI6MjA4Mzg2NDQxMn0._GSQ5DSFaUkTVIMzdqWgGzMwBfoFyaTOxhSQdjFgHjM';
-const H={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
+const SB='https://vtlsluworsdcluuruneo.supabase.co',KEY='sb_publishable_jW3_lTufbsuNDax_0OIgGQ__U09OUtb';
+const H={apikey:KEY,'Content-Type':'application/json'};
 let VER=0,PRODUCTS=null,CUSTOMERS=null;
 const USER=(()=>{try{return JSON.parse(localStorage.getItem('ifza_user')||'null')}catch{return null}})();
 const RO=!USER||USER.role!=='ADMIN';

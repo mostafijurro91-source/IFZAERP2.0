@@ -25,7 +25,13 @@ Deno.serve(async (req) => {
   const senderId = Deno.env.get("SMS_SENDER_ID") || "8809617632427";
   if (!apiKey) return json({ success: false, error: "SMS API key সেট করা নেই" }, 500);
 
-  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  // New API keys: the request must carry one of this project's publishable keys (verify_jwt is off for this function).
+  const keysOf = (name: string): Record<string, string> => { try { return JSON.parse(Deno.env.get(name) || "{}"); } catch { return {}; } };
+  const publishable = Object.values(keysOf("SUPABASE_PUBLISHABLE_KEYS"));
+  if (!publishable.includes(req.headers.get("apikey") || "")) return json({ success: false, error: "অনুমতি নেই" }, 401);
+  const secretKey = keysOf("SUPABASE_SECRET_KEYS")["default"];
+  if (!secretKey) return json({ success: false, error: "Supabase secret key সেট করা নেই" }, 500);
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, secretKey);
   let body: any = {};
   try { body = await req.json(); } catch { /* empty */ }
 
