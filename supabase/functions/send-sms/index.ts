@@ -27,7 +27,8 @@ Deno.serve(async (req) => {
 
   // New API keys: the request must carry one of this project's publishable keys (verify_jwt is off for this function).
   const keysOf = (name: string): Record<string, string> => { try { return JSON.parse(Deno.env.get(name) || "{}"); } catch { return {}; } };
-  const publishable = Object.values(keysOf("SUPABASE_PUBLISHABLE_KEYS"));
+  // The legacy anon key is still accepted until the legacy keys are turned off in the dashboard.
+  const publishable = [...Object.values(keysOf("SUPABASE_PUBLISHABLE_KEYS")), Deno.env.get("SUPABASE_ANON_KEY") || ""].filter(Boolean);
   if (!publishable.includes(req.headers.get("apikey") || "")) return json({ success: false, error: "অনুমতি নেই" }, 401);
   // Use whichever secret key the project has (the old "default" one may be deleted after rotation).
   const secrets = keysOf("SUPABASE_SECRET_KEYS");
