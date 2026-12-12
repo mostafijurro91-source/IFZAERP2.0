@@ -32,7 +32,10 @@ Deno.serve(async (req) => {
   if (!publishable.includes(req.headers.get("apikey") || "")) return json({ success: false, error: "অনুমতি নেই" }, 401);
   // Use whichever secret key the project has (the old "default" one may be deleted after rotation).
   const secrets = keysOf("SUPABASE_SECRET_KEYS");
-  const secretKey = Object.entries(secrets).find(([name]) => name !== "default")?.[1] || secrets["default"];
+  const picked = Object.entries(secrets).find(([name]) => name !== "default") || (secrets["default"] ? ["default", secrets["default"]] : null);
+  // Falls back to the legacy key only while it still exists; the log line names the key used (never its value).
+  const secretKey = picked ? picked[1] : Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  console.log("send-sms db key:", picked ? picked[0] : "legacy service_role");
   if (!secretKey) return json({ success: false, error: "Supabase secret key সেট করা নেই" }, 500);
   const db = createClient(Deno.env.get("SUPABASE_URL")!, secretKey);
   let body: any = {};
