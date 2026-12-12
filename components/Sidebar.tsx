@@ -105,6 +105,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'stock_audit', label: '🧮 স্টক মিলানো', roles: ['ADMIN'] },
     { id: 'monthly_offers', label: '📅 মাসের অফার %', roles: ['ADMIN'] },
     { id: 'company_rebate', label: '💰 কোম্পানির কমিশন', roles: ['ADMIN'] },
+    { id: 'targets', label: '🎯 মাসিক টার্গেট', roles: ['ADMIN'] },
     { id: 'customers', label: '👥 কাস্টমার ডাটা', roles: ['ADMIN', 'STAFF', 'DELIVERY'] },
     { id: 'ledger', label: '📒 কোম্পানি লেজার', roles: ['ADMIN'] },
     { id: 'db_explorer', label: '🗄️ ডেটাবেজ এক্সপ্লোরার', roles: ['ADMIN'] },
