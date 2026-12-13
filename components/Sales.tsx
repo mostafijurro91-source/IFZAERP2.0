@@ -5,6 +5,7 @@ import { supabase, db, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../
 import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import SmsSendButton from './SmsSendButton';
+import PhotoMemoImport, { PhotoMemoPayload } from './PhotoMemoImport';
 import * as html2canvasModule from 'html2canvas';
 
 const html2canvas = (html2canvasModule as any).default || html2canvasModule;
@@ -60,6 +61,9 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
   const [pendingNotification, setPendingNotification] = useState<{phone: string, msg: string} | null>(null);
 
   const [nextMemoSerial, setNextMemoSerial] = useState<number | null>(null);
+  // 📷 ছবি থেকে মেমো (জানালা বন্ধ করলেও পড়া তালিকা থেকে যায়)
+  const [showPhotoMemo, setShowPhotoMemo] = useState(false);
+  const [photoMemoUsed, setPhotoMemoUsed] = useState(false);
   const invoiceRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
@@ -284,6 +288,30 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
     } else {
       setCart([...cart, { ...p, qty: 1, ...lineDefaults(p), action: 'SALE' }]);
     }
+  };
+
+  // ছবি থেকে পড়া মেমো কার্টে বসানো — সেভ হয় না, আগের মতো দেখে "সেভ" চাপতে হয়
+  const loadFromPhoto = (pm: PhotoMemoPayload) => {
+    if (cart.length > 0 && !confirm('কার্টে আগের পণ্য আছে। সেগুলো সরিয়ে ছবির মেমো বসাবেন?')) return;
+    const next: CartItem[] = [];
+    pm.lines.forEach(l => {
+      const p: any = products.find((x: any) => x.id === l.productId);
+      if (!p) return;
+      const d = lineDefaults(p);
+      let item: CartItem = { ...p, qty: l.qty, ...d, action: l.action };
+      if (l.action === 'REPLACE') item = { ...item, sellingPrice: 0, discountPercent: 0 };
+      else if (pm.useWrittenRate && l.rate != null && l.rate > 0) {
+        item = { ...item, sellingPrice: l.rate, discountPercent: d.tp > 0 ? Math.round(((d.tp - l.rate) / d.tp) * 10000) / 100 : 0 };
+      }
+      next.push(item);
+    });
+    setSelectedCust(pm.customer);
+    setCart(next);
+    setGlobalCommission(0);
+    setCashReceived(pm.cashReceived || 0);
+    setShowGift(false); setGiftAmount(0);
+    setPhotoMemoUsed(true);
+    setShowPhotoMemo(false);
   };
 
   const updateCartItem = (idx: number, updates: Partial<CartItem>) => {
@@ -587,6 +615,12 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
       <div className="flex flex-col lg:flex-row gap-6">
         {/* LEFT: Product Selection */}
         <div className="flex-1 space-y-6 no-print">
+          {(user.role === 'ADMIN' || user.role === 'STAFF' || String(user.role).includes('ADMIN')) && (
+            <div className="flex flex-wrap gap-2 items-center">
+              <button onClick={() => setShowPhotoMemo(true)} className="bg-emerald-600 text-white px-5 py-3 rounded-2xl font-black text-sm shadow">📷 ছবি থেকে মেমো</button>
+              {photoMemoUsed && <span className="text-[11px] font-bold text-slate-500">সেভ করার পর আবার "ছবি থেকে মেমো" চাপলে পরের মেমো পাবেন</span>}
+            </div>
+          )}
           <div className="bg-white p-6 rounded-[2rem] border shadow-sm" ref={dropdownRef}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="relative" ref={areaRef}>
@@ -1106,6 +1140,15 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
           </div>
         </div>
       )}
+      <PhotoMemoImport
+        open={showPhotoMemo}
+        company={dbCo}
+        products={products}
+        customers={customers}
+        user={user}
+        onClose={() => setShowPhotoMemo(false)}
+        onLoad={loadFromPhoto}
+      />
     </div>
   );
 };

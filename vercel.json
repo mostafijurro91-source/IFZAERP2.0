@@ -1,8 +1,10 @@
-
 {
+  "functions": {
+    "api/memo-scan.ts": { "maxDuration": 90 }
+  },
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]
