@@ -12,6 +12,15 @@ const Tracking: React.FC = () => {
   const [activeFilter, setActiveFilter] = useState<string>('ALL');
   const [connStatus, setConnStatus] = useState<'CONNECTED' | 'RECONNECTING' | 'OFFLINE'>('CONNECTED');
 
+  // Day route (চলার পথ) for one person, from saved location history
+  const dhakaToday = () => new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
+  const [routeUser, setRouteUser] = useState<string>('');
+  const [routeDate, setRouteDate] = useState<string>(dhakaToday());
+  const [routePoints, setRoutePoints] = useState<any[]>([]);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeMsg, setRouteMsg] = useState('');
+  const routeLayerRef = useRef<any>(null);
+
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const staffLayerRef = useRef<any>(null);
@@ -47,6 +56,7 @@ const Tracking: React.FC = () => {
 
       staffLayerRef.current = L.layerGroup().addTo(mapInstanceRef.current);
       shopLayerRef.current = L.layerGroup().addTo(mapInstanceRef.current);
+      routeLayerRef.current = L.layerGroup().addTo(mapInstanceRef.current);
     }
 
     if (mapInstanceRef.current) {
@@ -58,7 +68,7 @@ const Tracking: React.FC = () => {
     try {
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const [staffRes, tasksRes] = await Promise.all([
-        supabase.from('users').select('*').in('role', ['DELIVERY', 'STAFF', 'ADMIN']),
+        supabase.from('users').select('id, name, role, company, last_lat, last_lng, last_seen').in('role', ['DELIVERY', 'STAFF', 'ADMIN']),
         supabase.from('delivery_tasks').select('*, customers(*)').gte('created_at', today.toISOString())
       ]);
 
@@ -70,6 +80,54 @@ const Tracking: React.FC = () => {
       setLoading(false);
     }
   };
+
+  const distanceKm = (pts: any[]) => {
+    let m = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const R = 6371e3, toR = Math.PI / 180;
+      const dφ = (b.lat - a.lat) * toR, dλ = (b.lng - a.lng) * toR;
+      const h = Math.sin(dφ / 2) ** 2 + Math.cos(a.lat * toR) * Math.cos(b.lat * toR) * Math.sin(dλ / 2) ** 2;
+      m += 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    }
+    return m / 1000;
+  };
+
+  const loadRoute = async () => {
+    if (!routeUser || !routeDate) { setRouteMsg('স্টাফ আর তারিখ বেছে নিন'); return; }
+    setRouteLoading(true); setRouteMsg('');
+    try {
+      const { data, error } = await supabase
+        .from('user_location_history')
+        .select('lat, lng, recorded_at')
+        .eq('user_id', routeUser)
+        .gte('recorded_at', `${routeDate}T00:00:00+06:00`)
+        .lte('recorded_at', `${routeDate}T23:59:59.999+06:00`)
+        .order('recorded_at', { ascending: true })
+        .limit(5000);
+      if (error) throw error;
+      const pts = (data || [])
+        .map((p: any) => ({ lat: Number(p.lat), lng: Number(p.lng), at: p.recorded_at }))
+        .filter((p: any) => p.lat && p.lng);
+      setRoutePoints(pts);
+      if (pts.length === 0) setRouteMsg('এই দিনে কোনো লোকেশন পাওয়া যায়নি');
+    } catch (e: any) {
+      setRouteMsg('লোড করা যায়নি: ' + (e?.message || ''));
+    } finally { setRouteLoading(false); }
+  };
+
+  useEffect(() => {
+    if (typeof L === 'undefined' || !routeLayerRef.current) return;
+    routeLayerRef.current.clearLayers();
+    if (routePoints.length === 0) return;
+    const latlngs = routePoints.map(p => [p.lat, p.lng]);
+    L.polyline(latlngs, { color: '#38bdf8', weight: 4, opacity: 0.85 }).addTo(routeLayerRef.current);
+    const fmt = (t: string) => new Date(t).toLocaleTimeString('bn-BD', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Dhaka' });
+    const first = routePoints[0], last = routePoints[routePoints.length - 1];
+    L.circleMarker([first.lat, first.lng], { radius: 9, color: '#10b981', fillOpacity: 1 }).bindPopup(`শুরু: ${fmt(first.at)}`).addTo(routeLayerRef.current);
+    L.circleMarker([last.lat, last.lng], { radius: 9, color: '#f43f5e', fillOpacity: 1 }).bindPopup(`শেষ: ${fmt(last.at)}`).addTo(routeLayerRef.current);
+    if (mapInstanceRef.current) mapInstanceRef.current.fitBounds(L.latLngBounds(latlngs), { padding: [60, 60], maxZoom: 16 });
+  }, [routePoints]);
 
   const updateMapUI = () => {
     if (!staffLayerRef.current || !shopLayerRef.current || typeof L === 'undefined') return;
@@ -113,7 +171,7 @@ const Tracking: React.FC = () => {
       }
     });
 
-    if (hasValidLocation && mapInstanceRef.current) {
+    if (hasValidLocation && mapInstanceRef.current && routePoints.length === 0) {
       mapInstanceRef.current.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
     }
   };
@@ -135,6 +193,24 @@ const Tracking: React.FC = () => {
               </div>
             </div>
             <div className={`w-2.5 h-2.5 rounded-full ${connStatus === 'CONNECTED' ? 'bg-emerald-500 shadow-[0_0_10px_#10b981]' : 'bg-red-500'}`}></div>
+          </div>
+          <div className="space-y-2 p-4 bg-black/40 rounded-2xl">
+            <p className="text-[10px] text-sky-300 font-black">🧭 চলার পথ দেখুন</p>
+            <select value={routeUser} onChange={e => setRouteUser(e.target.value)} className="w-full p-2.5 rounded-xl bg-slate-800 text-white text-[11px] font-bold outline-none">
+              <option value="">স্টাফ বেছে নিন</option>
+              {staff.map(s => <option key={s.id} value={s.id}>{s.name} ({s.role})</option>)}
+            </select>
+            <div className="flex gap-2">
+              <input type="date" value={routeDate} max={dhakaToday()} onChange={e => setRouteDate(e.target.value)} className="flex-1 p-2.5 rounded-xl bg-slate-800 text-white text-[11px] font-bold outline-none" />
+              <button onClick={loadRoute} disabled={routeLoading} className="px-4 rounded-xl bg-sky-500 text-white text-[11px] font-black disabled:opacity-50">{routeLoading ? '...' : 'দেখুন'}</button>
+            </div>
+            {routePoints.length > 0 && (
+              <div className="flex items-center justify-between text-[10px] text-white font-bold">
+                <span>{routePoints.length} টি জায়গা · প্রায় {distanceKm(routePoints).toFixed(1)} কিমি</span>
+                <button onClick={() => { setRoutePoints([]); setRouteMsg(''); }} className="text-rose-400 font-black">মুছুন</button>
+              </div>
+            )}
+            {routeMsg && <p className="text-[10px] text-amber-300 font-bold">{routeMsg}</p>}
           </div>
           <div className="flex gap-2 p-1.5 bg-black/40 rounded-2xl">
             {['ALL', 'Transtec', 'SQ Light', 'SQ Cables'].map(co => (

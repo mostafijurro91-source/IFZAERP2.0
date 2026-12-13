@@ -23,6 +23,9 @@ const Team: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [refreshTimer, setRefreshTimer] = useState(0);
+  const [pwFor, setPwFor] = useState<any | null>(null);
+  const [newPw, setNewPw] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
   const [formData, setFormData] = useState({ username: '', password: '', name: '', role: 'STAFF' as UserRole, company: 'Transtec' as Company });
 
   useEffect(() => {
@@ -53,7 +56,7 @@ const Team: React.FC = () => {
     setLoading(true);
     try {
       const [{ data: userData }, { data: shopData }] = await Promise.all([
-        supabase.from('users').select('*').order('name'),
+        supabase.rpc('ifza_admin_users'),
         supabase.from('customers').select('*')
       ]);
       setUsers(userData || []);
@@ -70,6 +73,22 @@ const Team: React.FC = () => {
       fetchUsers();
       alert("সফলভাবে নতুন ইউজার তৈরি হয়েছে!");
     } catch (err: any) { alert("ত্রুটি: " + err.message); }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pwFor || pwSaving) return;
+    const pw = newPw.trim();
+    if (pw.length < 4) { alert("পাসওয়ার্ড অন্তত ৪ অক্ষরের হতে হবে"); return; }
+    setPwSaving(true);
+    try {
+      const { error } = await supabase.rpc('ifza_admin_set_password', { p_user: pwFor.id, p_password: pw });
+      if (error) throw error;
+      alert(`${pwFor.name}-এর নতুন পাসওয়ার্ড সেট হয়েছে। পুরনো ফোন বা কম্পিউটার থেকে সে লগ-আউট হয়ে যাবে, নতুন পাসওয়ার্ড দিয়ে আবার ঢুকতে হবে।`);
+      setPwFor(null); setNewPw('');
+      fetchUsers();
+    } catch (err: any) { alert("ত্রুটি: " + err.message); }
+    finally { setPwSaving(false); }
   };
 
   return (
@@ -136,6 +155,12 @@ const Team: React.FC = () => {
                    </p>
                 </div>
 
+                <div className="flex justify-between items-center">
+                   <span className="text-[9px] font-black text-slate-400 uppercase">Password</span>
+                   <span className="text-xs font-black text-slate-800">{u.password}</span>
+                </div>
+                <button onClick={() => { setPwFor(u); setNewPw(''); }} className="w-full mt-2 flex items-center justify-center bg-amber-500 text-white py-3.5 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl active:scale-95 transition-all">🔑 পাসওয়ার্ড বদলান</button>
+
                 {u.last_lat && (
                    <a href={`https://www.google.com/maps?q=${u.last_lat},${u.last_lng}`} target="_blank" className="w-full mt-4 flex items-center justify-center bg-slate-900 text-white py-3.5 rounded-2xl text-[9px] font-black uppercase tracking-widest shadow-xl active:scale-95 transition-all">🗺️ গুগল ম্যাপে দেখুন</a>
                 )}
@@ -144,6 +169,22 @@ const Team: React.FC = () => {
            );
         }) }
       </div>
+
+      {pwFor && (
+        <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-xl z-[1000] flex items-center justify-center p-6">
+          <div className="bg-white p-10 rounded-[3rem] w-full max-w-md shadow-2xl">
+            <h3 className="text-xl font-black text-slate-900 mb-2">🔑 {pwFor.name}-এর নতুন পাসওয়ার্ড</h3>
+            <p className="text-[11px] text-slate-500 font-bold mb-6">ইউজার আইডি: {pwFor.username}। নতুন পাসওয়ার্ড সেট করলে সে সব ফোন আর কম্পিউটার থেকে লগ-আউট হয়ে যাবে।</p>
+            <form onSubmit={handleChangePassword} className="space-y-5">
+              <input autoFocus required minLength={4} className="w-full p-5 bg-slate-50 rounded-2xl outline-none font-black" value={newPw} onChange={e => setNewPw(e.target.value)} placeholder="নতুন পাসওয়ার্ড (অন্তত ৪ অক্ষর, ৬+ হলে ভালো)" />
+              <div className="flex gap-4">
+                <button type="submit" disabled={pwSaving} className="flex-1 bg-slate-900 text-white py-5 rounded-[2rem] font-black text-xs disabled:opacity-50">{pwSaving ? 'সেভ হচ্ছে...' : 'পাসওয়ার্ড সেভ করুন'}</button>
+                <button type="button" onClick={() => setPwFor(null)} className="px-8 text-slate-400 font-black hover:text-red-500">বাতিল</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showModal && (
         <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-xl z-[1000] flex items-center justify-center p-6 animate-in fade-in duration-300">

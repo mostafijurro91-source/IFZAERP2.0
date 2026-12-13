@@ -22,50 +22,31 @@ const Login: React.FC<LoginProps> = ({ onLogin, onBack }) => {
     setError("");
     
     try {
-      if (loginType === 'STAFF') {
-        const { data, error: dbError } = await supabase
-          .from('users')
-          .select('*')
-          .eq('username', username.trim().toLowerCase())
-          .eq('password', password.trim())
-          .maybeSingle();
-
-        if (dbError) throw dbError;
-        if (!data) {
-          setError("ভুল ইউজার আইডি অথবা পাসওয়ার্ড!");
-        } else {
-          onLogin({
-            id: data.id,
-            name: data.name,
-            role: data.role.toUpperCase() as UserRole,
-            company: data.company as Company,
-            username: data.username,
-            customer_id: data.customer_id
-          });
-        }
-      } else {
-        // Customer login from 'customers' table using portal credentials
-        const { data: custData, error: custError } = await supabase
-          .from('customers')
-          .select('*')
-          .eq('portal_username', username.trim().toLowerCase())
-          .eq('portal_password', password.trim())
-          .maybeSingle();
-
-        if (custError) throw custError;
-        if (!custData) {
-          setError("ভুল কাস্টমার আইডি অথবা সিক্রেট কি!");
-        } else {
-          onLogin({
-            id: custData.id,
-            name: custData.name,
-            role: 'CUSTOMER',
-            company: 'Transtec', 
-            username: custData.portal_username || '',
-            customer_id: custData.id
-          });
-        }
+      // The password is checked on the server, never in the browser.
+      const { data, error: fnError } = await supabase.functions.invoke('ifza-login', {
+        body: { type: loginType, username: username.trim().toLowerCase(), password: password.trim() }
+      });
+      if (fnError) {
+        let msg = '';
+        try { msg = (await (fnError as any).context?.json())?.error || ''; } catch { /* not json */ }
+        setError(msg || (loginType === 'STAFF' ? "ভুল ইউজার আইডি অথবা পাসওয়ার্ড!" : "ভুল কাস্টমার আইডি অথবা সিক্রেট কি!"));
+        return;
       }
+      if (!data?.success || !data.session) {
+        setError(data?.error || "সার্ভার কানেকশন এরর!");
+        return;
+      }
+      const { error: sesError } = await supabase.auth.setSession(data.session);
+      if (sesError) throw sesError;
+      const u = data.user;
+      onLogin({
+        id: u.id,
+        name: u.name,
+        role: String(u.role).toUpperCase() as UserRole,
+        company: u.company as Company,
+        username: u.username || '',
+        customer_id: u.customer_id
+      });
     } catch (err: any) { 
         setError("সার্ভার কানেকশন এরর!"); 
     } finally { setLoading(false); }

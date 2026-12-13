@@ -96,12 +96,21 @@ const App: React.FC = () => {
         const isConnected = await checkSupabaseConnection();
         if (!isConnected) setDbError(true);
 
+        // Only a real server session counts as logged in. An old login saved in the
+        // browser without a session must log in once more.
         const saved = localStorage.getItem('ifza_user');
-        if (saved) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (saved && session) {
           const parsed = JSON.parse(saved);
-          if (parsed?.id) {
+          const meta: any = session.user?.app_metadata || {};
+          if (parsed?.id && String(meta.uid) === String(parsed.id)) {
             setUser(parsed);
+          } else {
+            localStorage.removeItem('ifza_user');
+            await supabase.auth.signOut();
           }
+        } else if (saved) {
+          localStorage.removeItem('ifza_user');
         }
 
         // Fetch Companies
@@ -124,6 +133,17 @@ const App: React.FC = () => {
     boot();
   }, []);
 
+  // If the session ends (password changed by admin, expired), go back to the login screen.
+  useEffect(() => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT' && localStorage.getItem('ifza_user')) {
+        localStorage.removeItem('ifza_user');
+        window.location.reload();
+      }
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
   useEffect(() => {
     if (user && initialized) {
       localStorage.setItem('ifza_active_tab', activeTab);
@@ -137,23 +157,22 @@ const App: React.FC = () => {
 
     const pulse = async () => {
       try {
+        // If the admin changed this person's password or role, this device is logged out.
+        const { data: myRole, error: roleErr } = await supabase.rpc('ifza_auth_role');
+        if (!roleErr && !myRole) {
+          await supabase.auth.signOut();
+          localStorage.removeItem('ifza_user');
+          window.location.reload();
+          return;
+        }
         // Request current position
         navigator.geolocation.getCurrentPosition(async (pos) => {
           const { latitude, longitude } = pos.coords;
-          await supabase
-            .from('users')
-            .update({ 
-               last_seen: new Date().toISOString(),
-               last_lat: latitude,
-               last_lng: longitude
-            })
-            .eq('id', user.id);
-        }, async (err) => {
+          // The server only lets each person update their own location.
+          await supabase.rpc('ifza_ping_location', { p_lat: latitude, p_lng: longitude });
+        }, async () => {
           // Fallback if position fails (just update last_seen)
-          await supabase
-            .from('users')
-            .update({ last_seen: new Date().toISOString() })
-            .eq('id', user.id);
+          await supabase.rpc('ifza_ping_location', {});
         }, { enableHighAccuracy: true });
       } catch (e) {}
     };
@@ -173,8 +192,10 @@ const App: React.FC = () => {
 
   const handleLogout = () => {
     if(confirm("আপনি কি নিশ্চিতভাবে লগ-আউট করতে চান?")) {
-      localStorage.clear();
-      window.location.reload();
+      supabase.auth.signOut().finally(() => {
+        localStorage.clear();
+        window.location.reload();
+      });
     }
   };
 
