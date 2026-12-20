@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from '../types';
 import { supabase } from '../lib/supabase';
+import { playChime, isSoundOn, setSoundOn } from '../lib/chime';
 
 // 💬 SR চ্যাট: অ্যাডমিন আর প্রতিটা SR/ডেলিভারি স্টাফের আলাদা কথোপকথন।
 // SR শুধু নিজের কথোপকথন দেখে (ডাটাবেসের নিয়মেই আটকানো); অ্যাডমিন সবারটা দেখে।
@@ -18,6 +19,7 @@ const SrChat: React.FC<{ user: User }> = ({ user }) => {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [sound, setSound] = useState(isSoundOn());
   const endRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -43,6 +45,7 @@ const SrChat: React.FC<{ user: User }> = ({ user }) => {
         setMsgs(prev => prev.some(x => x.id === m.id) ? prev : [...prev, m]);
         // খোলা কথোপকথনে নতুন মেসেজ এলে সাথে সাথে "পড়া হয়েছে"
         const mine = isAdmin ? !m.from_admin : m.from_admin;
+        if (m.sender_id !== user.id) playChime(); // অন্যজনের মেসেজ এলে টুং
         if (mine && activeRef.current === m.staff_id) supabase.rpc('ifza_chat_mark_read', { p_staff: m.staff_id });
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'ifza_messages' }, (p: any) => {
@@ -114,7 +117,8 @@ const SrChat: React.FC<{ user: User }> = ({ user }) => {
     <div className="bg-white rounded-2xl border border-slate-200 flex flex-col" style={{ height: 'calc(100vh - 170px)', minHeight: 420 }}>
       <div className="p-4 border-b border-slate-100 flex items-center gap-3">
         {isAdmin && <button onClick={() => setActive(null)} className="text-xl font-black text-slate-500">←</button>}
-        <h3 className="font-black text-slate-900">💬 {otherName}</h3>
+        <h3 className="font-black text-slate-900 flex-1">💬 {otherName}</h3>
+        <button onClick={() => { const v = !sound; setSound(v); setSoundOn(v); if (v) playChime(); }} className="text-xl" title="শব্দ চালু/বন্ধ">{sound ? '🔔' : '🔕'}</button>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-2 bg-slate-50">
         {thread.length === 0 && <p className="text-center text-[12px] font-bold text-slate-400 mt-10">এখনো কোনো মেসেজ নেই। নিচে লিখে পাঠান।</p>}

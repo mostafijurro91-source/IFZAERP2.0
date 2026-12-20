@@ -25,6 +25,7 @@ import Targets from './components/Targets';
 import SmartPanel from './components/SmartPanel';
 import SrOrders from './components/SrOrders';
 import SrChat from './components/SrChat';
+import { playChime } from './lib/chime';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -48,6 +49,7 @@ const App: React.FC = () => {
     }
     const notify = (title: string, message: string, tab: string) => {
       setToast({ title, message, tab });
+      playChime();
       setTimeout(() => setToast(t => (t && t.title === title ? null : t)), 10000);
       try { navigator.vibrate?.([200, 100, 200]); } catch { /* ignore */ }
       try {
