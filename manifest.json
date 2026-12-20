@@ -1,39 +1,36 @@
-
 {
-  "name": "IFZA Electronics ERP",
+  "name": "IFZA ERP",
   "short_name": "IFZA ERP",
-  "description": "Enterprise ERP for Transtec, SQ Light, and SQ Cables Group. Manage sales, inventory, and bookings efficiently.",
-  "start_url": "./index.html",
+  "description": "IFZA ডিলারশিপ ERP: মেমো, কালেকশন, স্টক, SR অর্ডার আর চ্যাট",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0a0f1d",
+  "background_color": "#f1f5f9",
   "theme_color": "#2563eb",
   "orientation": "portrait",
   "id": "com.ifzaerp.portal.v4",
-  "categories": ["business", "finance"],
+  "categories": [
+    "business",
+    "finance"
+  ],
   "icons": [
     {
-      "src": "https://r.jina.ai/i/0f7939be338446b5a32b904586927500",
+      "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "https://r.jina.ai/i/0f7939be338446b5a32b904586927500",
+      "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
-    }
-  ],
-  "shortcuts": [
-    {
-      "name": "Sales Memo",
-      "url": "./index.html?tab=sales",
-      "icons": [{ "src": "https://r.jina.ai/i/0f7939be338446b5a32b904586927500", "sizes": "192x192" }]
+      "purpose": "any"
     },
     {
-      "name": "Digital Showroom",
-      "url": "./index.html?tab=showroom",
-      "icons": [{ "src": "https://r.jina.ai/i/0f7939be338446b5a32b904586927500", "sizes": "192x192" }]
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

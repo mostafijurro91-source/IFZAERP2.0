@@ -5,6 +5,7 @@ import { supabase, db, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../
 import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import SmsSendButton from './SmsSendButton';
+import { notifyPush } from '../lib/push';
 import * as html2canvasModule from 'html2canvas';
 
 const html2canvas = (html2canvasModule as any).default || html2canvasModule;
@@ -435,6 +436,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
           .from('market_orders')
           .update({ status: 'COMPLETED' })
           .eq('id', activeProcessingOrderId);
+        notifyPush('order_done', activeProcessingOrderId);
         setActiveProcessingOrderId(null);
       }
 

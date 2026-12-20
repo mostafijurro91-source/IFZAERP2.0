@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Company, User } from '../types';
 import { supabase, mapToDbCompany } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
+import { notifyPush } from '../lib/push';
 
 // 🧾 SR অর্ডার: SR মাঠ থেকে দোকানের অর্ডার কাটে → অ্যাডমিন দেখে "মেমো বানান" চাপলে
 // সেলস মেমো পাতায় দোকান আর পণ্য বসে যায়; মেমো সেভ হলে অর্ডার "সম্পন্ন" হয়।
@@ -87,14 +88,15 @@ const SrOrders: React.FC<Props> = ({ company, user, onOpenMemo }) => {
     if (lines.length === 0 || lines.some(l => !(l.qty > 0))) return alert('অন্তত একটা পণ্য আর সঠিক সংখ্যা দিন');
     if (!confirm(`${shop.name}-এর অর্ডার (${lines.length}টা পণ্য, আনুমানিক ${tk(total)}) পাঠাবেন?`)) return;
     setSaving(true);
-    const { error } = await supabase.from('market_orders').insert([{
+    const { data: newOrder, error } = await supabase.from('market_orders').insert([{
       customer_id: shop.id, company: dbCo, status: 'PENDING',
       items: lines.map(l => ({ id: l.id, name: l.name, qty: l.qty, price: l.price, action: 'SALE' })),
       total_amount: Math.round(total), staff_id: user.id, created_by: user.name,
       delivery_note: note.trim() || null,
-    }]);
+    }]).select('id').single();
     setSaving(false);
     if (error) return alert('অর্ডার যায়নি: ' + error.message);
+    if (newOrder?.id) notifyPush('order_new', newOrder.id);
     setShop(null); setShopQ(''); setLines([]); setNote('');
     alert('অর্ডার পাঠানো হয়েছে ✅ অ্যাডমিন মেমো বানালে এখানে "মেমো হয়েছে" দেখাবে।');
     loadOrders();
@@ -112,6 +114,7 @@ const SrOrders: React.FC<Props> = ({ company, user, onOpenMemo }) => {
     if (!confirm(`${o.customers?.name || 'এই দোকানের'} অর্ডার বাতিল করবেন?`)) return;
     const { error } = await supabase.from('market_orders').update({ status: 'CANCELLED' }).eq('id', o.id).eq('status', 'PENDING');
     if (error) alert('বাতিল হয়নি: ' + error.message);
+    else notifyPush('order_done', o.id);
     loadOrders();
   };
 

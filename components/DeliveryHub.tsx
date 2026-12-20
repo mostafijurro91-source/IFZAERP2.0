@@ -1,3 +1,4 @@
+import { notifyPush } from '../lib/push';
 import React, { useState, useEffect, useMemo } from 'react';
 import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { Company, User, CompanyRecord } from '../types';
@@ -102,15 +103,16 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
       const dbCo = mapToDbCompany(memo.company);
 
       // ১. কালেকশন রিকোয়েস্টে পাঠানো (DH-MEMO ট্যাগ সহ)
-      const { error } = await supabase.from('collection_requests').insert([{
+      const { data: crData, error } = await supabase.from('collection_requests').insert([{
         customer_id: memo.customer_id,
         amount: amount,
         company: dbCo,
         status: 'PENDING',
         submitted_by: `[DH-MEMO-${memo.id}] ${user.name || 'Unknown Staff'}`
-      }]);
+      }]).select('id').single();
 
       if (error) throw error;
+      if (crData?.id) notifyPush('collection', crData.id);
 
       alert("কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! অ্যাডমিন এটি আপলোড করলে সাকসেসফুল হবে। ✅");
       setDepositAmount(prev => ({ ...prev, [memo.id]: "" }));

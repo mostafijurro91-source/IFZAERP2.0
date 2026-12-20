@@ -26,11 +26,13 @@ import SmartPanel from './components/SmartPanel';
 import SrOrders from './components/SrOrders';
 import SrChat from './components/SrChat';
 import { playChime } from './lib/chime';
+import { ensurePushSubscription } from './lib/push';
+import PushSetup from './components/PushSetup';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [showLogin, setShowLogin] = useState(false);
-  const [activeTab, setActiveTab] = useState(() => { const t = localStorage.getItem('ifza_active_tab') || 'dashboard'; return t === 'github_sync' ? 'team' : t; });
+  const [activeTab, setActiveTab] = useState(() => { const q = new URLSearchParams(window.location.search).get('tab'); const t = q || localStorage.getItem('ifza_active_tab') || 'dashboard'; if (q) { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ } } return t === 'github_sync' ? 'team' : t; });
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
@@ -44,22 +46,20 @@ const App: React.FC = () => {
   // SR-এর অর্ডার থেকে মেমো হলে বা বাতিল হলে SR জানতে পারেন। পাতার ভেতরে বার্তা + শব্দ, ফোনে অনুমতি থাকলে ফোনের নোটিফিকেশনও।
   useEffect(() => {
     if (!user || !['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role)) return;
-    if ('Notification' in window && Notification.permission === 'default') {
-      try { Notification.requestPermission(); } catch { /* কিছু ফোনে চলে না */ }
-    }
     const notify = (title: string, message: string, tab: string) => {
       setToast({ title, message, tab });
       playChime();
       setTimeout(() => setToast(t => (t && t.title === title ? null : t)), 10000);
       try { navigator.vibrate?.([200, 100, 200]); } catch { /* ignore */ }
-      try {
-        if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
-          if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(r => r.showNotification(title, { body: message, tag: 'ifza-' + Date.now() } as any));
-          else new Notification(title, { body: message });
-        }
-      } catch { /* ignore */ }
     };
     const money = (v: any) => '৳' + Math.round(Number(v) || 0).toLocaleString('en-IN');
+    // আগে অনুমতি দেওয়া থাকলে এই ফোনকে চুপচাপ নোটিফিকেশনের তালিকায় রাখি (লগইন বদলালে ঠিক মানুষের নামে যায়)
+    ensurePushSubscription(false);
+    // ফোনের নোটিফিকেশনে চাপলে সাইট খোলা থাকলে ঠিক পাতায় যাই
+    const onSwMsg = (e: MessageEvent) => {
+      if (e.data?.type === 'open-tab') { try { const t = new URL(e.data.url, window.location.href).searchParams.get('tab'); if (t) setActiveTab(t); } catch { /* ignore */ } }
+    };
+    navigator.serviceWorker?.addEventListener('message', onSwMsg);
     let ch = supabase.channel(`ifza-alerts-${user.id}`)
       // 💬 নতুন চ্যাট মেসেজ (নিজের পাঠানো নয়, আর চ্যাট পাতা খোলা না থাকলে)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ifza_messages' }, (p: any) => {
@@ -85,7 +85,7 @@ const App: React.FC = () => {
       });
     }
     ch.subscribe();
-    return () => { supabase.removeChannel(ch); };
+    return () => { supabase.removeChannel(ch); navigator.serviceWorker?.removeEventListener('message', onSwMsg); };
   }, [user?.id, user?.role]);
 
   useEffect(() => {
@@ -294,6 +294,7 @@ const App: React.FC = () => {
         <div className="flex-1 overflow-y-auto p-4 md:p-8 custom-scroll bg-[#f8fafc]">
           <div className="max-w-7xl mx-auto">
             {activeTab === 'dashboard' && user.role === 'STAFF' && <Targets user={user} mine />}
+            {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <PushSetup />}
             {activeTab === 'dashboard' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SmartPanel company={selectedCompany} user={user} onGo={setActiveTab} />}
             {activeTab === 'dashboard' && <Dashboard company={selectedCompany} role={user.role} />}
             {activeTab === 'chat' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <SrChat user={user} />}

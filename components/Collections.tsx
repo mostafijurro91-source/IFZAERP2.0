@@ -1,3 +1,4 @@
+import { notifyPush } from '../lib/push';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Company, User, Customer, CompanyRecord, formatCurrency } from '../types';
 import { supabase, mapToDbCompany, db, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
@@ -170,15 +171,16 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
       setIsSaving(true);
       try {
          const submissionTag: string = collectionType === 'BOOKING' ? `[BOOKING] ${user.name}` : user.name;
-         const { error } = await supabase.from('collection_requests').insert([{
+         const { data: crData, error } = await supabase.from('collection_requests').insert([{
             customer_id: selectedCust.id, 
             company: mapToDbCompany(targetCompany),
             amount: amountNum, 
             submitted_by: submissionTag, 
             status: 'PENDING'
             // meta ketch removed for hotfix
-         }]);
+         }]).select('id').single();
          if (error) throw error;
+         if (crData?.id) notifyPush('collection', crData.id);
          setAmount(""); alert("কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! ✅"); fetchData();
       } catch (err: any) { alert("ত্রুটি: " + err.message); } finally { setIsSaving(false); }
    };

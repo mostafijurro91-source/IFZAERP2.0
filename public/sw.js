@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'ifza-pwa-v4.8.0'; // নতুন সংস্করণে নাম বদলালে পুরনো ক্যাশ মুছে যায়
+const CACHE_NAME = 'ifza-pwa-v4.9.0'; // নতুন সংস্করণে নাম বদলালে পুরনো ক্যাশ মুছে যায়
 const ASSETS = [
   './',
   './index.html',
@@ -21,39 +21,40 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 🔔 Listen for background push events
+// 🔔 ফোনের নোটিফিকেশন: সাইট বন্ধ থাকলেও সার্ভার পাঠালে ফোনের উপরে দেখায়
 self.addEventListener('push', (event) => {
-  const data = event.data ? event.data.json() : { title: 'IFZA Electronics', message: 'নতুন একটি নোটিফিকেশন এসেছে!' };
-  
-  const options = {
-    body: data.message,
-    icon: 'https://r.jina.ai/i/0f7939be338446b5a32b904586927500',
-    badge: 'https://r.jina.ai/i/0f7939be338446b5a32b904586927500',
-    vibrate: [200, 100, 200],
-    data: { url: './index.html' },
-    actions: [
-      { action: 'open', title: 'চেক করুন ➔' }
-    ]
-  };
-
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data ? event.data.text() : '' }; }
+  const title = data.title || 'IFZA ERP';
+  const tab = data.tab || 'dashboard';
   event.waitUntil(
-    self.registration.showNotification(data.title, options)
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      // সাইট সামনে খোলা থাকলে পাতার ভেতরেই বার্তা আর টুং শব্দ হয়, তাই ফোনের নোটিফিকেশন চুপচাপ দেখায়
+      const visible = list.some((c) => c.visibilityState === 'visible');
+      return self.registration.showNotification(title, {
+        body: data.body || data.message || '',
+        icon: './icon-192.png',
+        badge: './icon-192.png',
+        tag: data.tag || ('ifza-' + Date.now()),
+        renotify: true,
+        silent: visible,
+        vibrate: visible ? [] : [200, 100, 200],
+        data: { url: './?tab=' + encodeURIComponent(tab) }
+      });
+    })
   );
 });
 
-// Handle notification click
+// নোটিফিকেশনে চাপলে সাইটের ঠিক পাতাটা খোলে
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || './';
   event.waitUntil(
-    clients.matchAll({ type: 'window' }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url === event.notification.data.url && 'focus' in client) {
-          return client.focus();
-        }
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if ('focus' in c) { c.postMessage({ type: 'open-tab', url }); return c.focus(); }
       }
-      if (clients.openWindow) {
-        return clients.openWindow(event.notification.data.url);
-      }
+      return clients.openWindow ? clients.openWindow(url) : undefined;
     })
   );
 });

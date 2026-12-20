@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from '../types';
 import { supabase } from '../lib/supabase';
 import { playChime, isSoundOn, setSoundOn } from '../lib/chime';
+import { notifyPush } from '../lib/push';
 
 // 💬 SR চ্যাট: অ্যাডমিন আর প্রতিটা SR/ডেলিভারি স্টাফের আলাদা কথোপকথন।
 // SR শুধু নিজের কথোপকথন দেখে (ডাটাবেসের নিয়মেই আটকানো); অ্যাডমিন সবারটা দেখে।
@@ -81,7 +82,7 @@ const SrChat: React.FC<{ user: User }> = ({ user }) => {
     setSending(false);
     if (error) return alert('মেসেজ যায়নি: ' + error.message);
     setText('');
-    if (data) setMsgs(prev => prev.some(x => x.id === (data as Msg).id) ? prev : [...prev, data as Msg]);
+    if (data) { setMsgs(prev => prev.some(x => x.id === (data as Msg).id) ? prev : [...prev, data as Msg]); notifyPush('chat', (data as Msg).id); }
   };
 
   if (loading) return <div className="p-6 text-sm font-bold text-slate-400">চ্যাট লোড হচ্ছে…</div>;

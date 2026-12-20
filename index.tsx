@@ -3,6 +3,13 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 
+// 📲 "হোম স্ক্রিনে বসান" বোতামের জন্য ব্রাউজারের ইনস্টল সুযোগটা ধরে রাখি
+window.addEventListener('beforeinstallprompt', (e: any) => {
+  e.preventDefault();
+  (window as any).__ifzaInstallPrompt = e;
+  window.dispatchEvent(new Event('ifza-install-ready'));
+});
+
 // 🚀 Service Worker Registration for PWA Support
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
