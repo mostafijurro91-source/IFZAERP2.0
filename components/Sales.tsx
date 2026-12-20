@@ -351,7 +351,28 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
 
   const handleFinalSave = async () => {
     if (!selectedCust || cart.length === 0) return alert("দোকান এবং পণ্য নির্বাচন করুন!");
-    if (!confirm("আপনি কি নিশ্চিতভাবে এই মেমোটি সেভ করতে চান?")) return;
+
+    // 🔍 সেভের আগে ভুল ধরা: ETP-র নিচে দাম, শূন্য দাম, একই দিনে একই দোকানে একই টাকার মেমো
+    const warnings: string[] = [];
+    cart.forEach((i: CartItem) => {
+      if (i.action !== 'SALE') return;
+      const price = Number(i.sellingPrice) || 0;
+      const etp = Number(i.etp) || 0;
+      if (price <= 0) warnings.push(`• ${i.name}: দর শূন্য`);
+      else if (etp > 0 && dbCo !== 'SQ Cables' && price < etp - 0.5) warnings.push(`• ${i.name}: দর ৳${price} — ETP ৳${etp}-এর নিচে`);
+    });
+    try {
+      const { data: sameDay } = await supabase.from('transactions').select('id, amount')
+        .eq('customer_id', selectedCust.id).eq('company', dbCo).eq('payment_type', 'DUE')
+        .gte('created_at', bdDayStart(bdToday())).lte('created_at', bdDayEnd(bdToday()));
+      if ((sameDay || []).some((t: any) => Math.abs(parseAmount(t.amount) - Number(totals.netTotal)) < 1)) {
+        warnings.push(`• আজ এই দোকানে ঠিক এই টাকার (৳${Math.round(Number(totals.netTotal))}) একটা মেমো আগেই সেভ হয়েছে — দুবার হচ্ছে না তো?`);
+      }
+    } catch { /* চেক না হলেও মেমো সেভ করা যাবে */ }
+    const askMsg = warnings.length
+      ? `⚠️ একটু দেখে নিন:\n${warnings.slice(0, 8).join('\n')}${warnings.length > 8 ? `\n…আরও ${warnings.length - 8}টা` : ''}\n\nতবুও কি মেমোটি সেভ করবেন?`
+      : "আপনি কি নিশ্চিতভাবে এই মেমোটি সেভ করতে চান?";
+    if (!confirm(askMsg)) return;
 
     setIsSaving(true);
     try {

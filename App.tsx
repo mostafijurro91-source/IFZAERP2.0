@@ -23,6 +23,8 @@ import StockAudit from './components/StockAudit';
 import MonthlyOffers from './components/MonthlyOffers';
 import CompanyRebate from './components/CompanyRebate';
 import Targets from './components/Targets';
+import SmartPanel from './components/SmartPanel';
+import SrOrders from './components/SrOrders';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -241,7 +243,9 @@ const App: React.FC = () => {
         <div className="flex-1 overflow-y-auto p-4 md:p-8 custom-scroll bg-[#f8fafc]">
           <div className="max-w-7xl mx-auto">
             {activeTab === 'dashboard' && user.role === 'STAFF' && <Targets user={user} mine />}
+            {activeTab === 'dashboard' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SmartPanel company={selectedCompany} user={user} onGo={setActiveTab} />}
             {activeTab === 'dashboard' && <Dashboard company={selectedCompany} role={user.role} />}
+            {activeTab === 'sr_orders' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SrOrders company={selectedCompany} user={user} onOpenMemo={(co) => { setSelectedCompany(co as Company); setActiveTab('sales'); }} />}
             {activeTab === 'targets' && user.role === 'ADMIN' && <Targets user={user} />}
             {activeTab === 'portal_dashboard' && <CustomerPortal type="DASHBOARD" user={user} />}
             {activeTab === 'portal_ledger' && <CustomerPortal type="LEDGER" user={user} />}
