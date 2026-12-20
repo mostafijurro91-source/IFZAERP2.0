@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 // 📝 বছর শেষের হালনাগাদ ফর্ম: দোকানে গিয়ে নাম, ফোন আর বাকি মিলিয়ে নেওয়ার কাগজ।
 // সব সময় এখনকার হিসাব থেকে নিজে তৈরি হয়। শুধু পড়ে, কিছু বদলায় না। শুধু অ্যাডমিন।
 
-type Row = { customer_id: string; name: string; phone: string | null; proprietor_phone: string | null; address: string | null; company: string | null; due: number | null; last_at: string | null; last_coll: string | null };
+type Row = { customer_id: string; name: string; phone: string | null; proprietor_phone: string | null; address: string | null; company: string | null; due: number | null; last_at: string | null; last_coll: string | null; last_coll_amt?: number | null; last_coll_at?: string | null; last_memo_amt?: number | null; last_memo_at?: string | null };
 
 const COS: [string, string][] = [['SQ Light', 'SQ Light'], ['SQ Cables', 'SQ Cables'], ['Transtec', 'Transtech']];
 const BN_DIGITS: Record<string, string> = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
@@ -21,6 +21,7 @@ const areaOf = (r: Row) => (r.address || '').trim() || 'ঠিকানা ন�
 const collector = (c?: string | null) => { const s = (c || '').trim(); return !s ? '—' : s === 'IFZA Super Admin' ? 'অফিস' : s; };
 const bdDate = (iso?: string | null) => iso ? new Date(new Date(iso).getTime() + 6 * 3600 * 1000).toISOString().slice(0, 10).split('-').reverse().join('-') : '';
 const money = (n: number) => Math.abs(n) < 0.5 ? '০ (মিলে গেছে)' : Math.abs(n) < 1 ? `৳${n.toFixed(2)}` : n < 0 ? `অগ্রিম ৳${Math.round(-n).toLocaleString('en-IN')}` : `৳${Math.round(n).toLocaleString('en-IN')}`;
+const tkPlain = (n?: number | null) => n === null || n === undefined ? '' : `৳${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const todayBn = () => new Date().toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dhaka' });
 
@@ -59,16 +60,22 @@ const YearEndForm: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       h1 { font-size: 17pt; margin: 0 0 3px 0; } h2 { font-size: 12pt; margin: 8px 0 3px 0; background: #e8f0fe; padding: 3px 6px; }
       table { border-collapse: collapse; width: 100%; } tr { page-break-inside: avoid; } thead { display: table-header-group; }
       th, td { border: 1px solid #666; padding: 3px 5px; vertical-align: top; } th { background: #eee; font-size: 10.5pt; text-align: left; }
-      td { height: 15mm; } td.n { text-align: right; white-space: nowrap; } td.w { background: #fffde7; }
+      td { height: 15mm; line-height: 1.25; } td.n { text-align: right; white-space: nowrap; } td.w { background: #fffde7; }
       .bad { color: #b00020; font-weight: bold; } .s { margin: 2px 0; font-size: 10.5pt; } small { color: #444; font-size: 9pt; }
       .sum td { height: auto; } .page { page-break-before: always; }
       @media print { td.w, th, h2 { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`;
-    const head = `<tr><th style="width:4%">ক্রম</th><th style="width:15%">দোকানের নাম (এখন)</th><th style="width:12%">ফোন (এখন)</th><th style="width:9%">ERP-তে বাকি</th><th style="width:9%">শেষ জমা নিয়েছেন</th><th style="width:15%">সঠিক নাম / মালিকের নাম</th><th style="width:12%">সঠিক ফোন</th><th style="width:9%">দোকান যত বাকি মানে</th><th style="width:15%">দোকানদারের সই / মন্তব্য</th></tr>`;
+    const head = `<tr><th style="width:4%">ক্রম</th><th style="width:14%">দোকানের নাম (এখন)</th><th style="width:11%">ফোন (এখন)</th><th style="width:9%">ERP-তে বাকি</th><th style="width:13%">শেষ জমা / শেষ মেমো</th><th style="width:14%">সঠিক নাম / মালিকের নাম</th><th style="width:12%">সঠিক ফোন</th><th style="width:9%">দোকান যত বাকি মানে</th><th style="width:14%">দোকানদারের সই / মন্তব্য</th></tr>`;
     const phoneCell = (r: Row) => {
       let h = esc((r.phone || '').trim()) || '—';
       if (r.proprietor_phone && norm(r.proprietor_phone) && norm(r.proprietor_phone) !== norm(r.phone)) h += `<br><small>মালিক: ${esc(r.proprietor_phone)}</small>`;
       const f = issue(r); if (f) h += `<br><span class="bad">⚠ ${esc(f)}</span>`;
       return h;
+    };
+    const lastCell = (r: Row) => {
+      const d = (iso?: string | null) => { const x = bdDate(iso); return x ? x.slice(0, 6) + x.slice(8) : ''; };
+      const coll = r.last_coll_at ? `${esc(collector(r.last_coll))} <b>${tkPlain(r.last_coll_amt)}</b><br><small>জমা ${d(r.last_coll_at)}</small>` : `<small>কোনো জমা নেই</small>`;
+      const memo = r.last_memo_at ? `<br><small>মেমো ${tkPlain(r.last_memo_amt)} · ${d(r.last_memo_at)}</small>` : '';
+      return coll + memo;
     };
     const P: string[] = [`<html><head><meta charset="utf-8"><title>হালনাগাদ ফর্ম ${todayBn()}</title>
       <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet"><style>${css}</style></head><body>`];
@@ -90,7 +97,7 @@ const YearEndForm: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           area = a;
         }
         i++;
-        P.push(`<tr><td class="n">${i}</td><td>${esc(r.name)}</td><td>${phoneCell(r)}</td><td class="n">${money(Number(r.due) || 0)}</td><td>${esc(collector(r.last_coll))}<br><small>শেষ লেনদেন ${bdDate(r.last_at)}</small></td><td class="w"></td><td class="w"></td><td class="w"></td><td class="w"></td></tr>`);
+        P.push(`<tr><td class="n">${i}</td><td>${esc(r.name)}</td><td>${phoneCell(r)}</td><td class="n">${money(Number(r.due) || 0)}</td><td>${lastCell(r)}</td><td class="w"></td><td class="w"></td><td class="w"></td><td class="w"></td></tr>`);
       });
       if (area) P.push('</table>');
       P.push('</div>');
@@ -117,15 +124,15 @@ const YearEndForm: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const downloadExcel = async () => {
     const XLSX: any = await import('xlsx');
     const wb = XLSX.utils.book_new();
-    const hdr = ['ক্রম', 'এলাকা', 'দোকানের নাম (এখন)', 'ফোন (এখন)', 'মালিকের ফোন (এখন)', 'ফোনে সমস্যা', 'ERP-তে বাকি (৳, মাইনাস = অগ্রিম)', 'শেষ জমা নিয়েছেন', 'শেষ লেনদেন', 'সঠিক নাম / মালিকের নাম', 'সঠিক ফোন', 'দোকান যত বাকি মানে (৳)', 'মন্তব্য', 'দোকানের আইডি (বদলাবেন না)'];
+    const hdr = ['ক্রম', 'এলাকা', 'দোকানের নাম (এখন)', 'ফোন (এখন)', 'মালিকের ফোন (এখন)', 'ফোনে সমস্যা', 'ERP-তে বাকি (৳, মাইনাস = অগ্রিম)', 'শেষ জমা নিয়েছেন', 'শেষ জমার টাকা (৳)', 'শেষ জমার তারিখ', 'শেষ মেমোর টাকা (৳)', 'শেষ মেমোর তারিখ', 'সঠিক নাম / মালিকের নাম', 'সঠিক ফোন', 'দোকান যত বাকি মানে (৳)', 'মন্তব্য', 'দোকানের আইডি (বদলাবেন না)'];
     const sum = [['কোম্পানি', 'দোকান', 'মোট বাকি (৳)', 'অগ্রিম (৳)', 'ফোন নেই', 'ফোন সন্দেহজনক'],
       ...sections.map(s => [s.label, s.list.length, Math.round(s.due), Math.round(s.adv), s.noPhone, s.bad])];
     if (withNone) sum.push(['লেনদেন নেই এমন দোকান', none.length, '', '', none.filter(r => phoneIssue(r.phone) === 'নেই').length, none.filter(r => { const f = issue(r); return f && f !== 'নেই'; }).length]);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[`বছর শেষের হালনাগাদ — ${todayBn()}`], [], ...sum]), 'সারসংক্ষেপ');
     const sheet = (list: Row[], withDue: boolean) => {
       const ws = XLSX.utils.aoa_to_sheet([hdr, ...list.map((r, i) => [i + 1, (r.address || '').trim(), r.name, (r.phone || '').trim(), (r.proprietor_phone || '').trim(), issue(r),
-        withDue ? Number(r.due) || 0 : '', withDue ? collector(r.last_coll) : '', withDue ? bdDate(r.last_at) : '', '', '', '', '', r.customer_id])]);
-      ws['!cols'] = [6, 14, 26, 15, 15, 18, 16, 14, 12, 26, 16, 14, 20, 38].map(wch => ({ wch }));
+        withDue ? Number(r.due) || 0 : '', withDue ? collector(r.last_coll) : '', withDue && r.last_coll_amt != null ? Number(r.last_coll_amt) : '', withDue ? bdDate(r.last_coll_at) : '', withDue && r.last_memo_amt != null ? Number(r.last_memo_amt) : '', withDue ? bdDate(r.last_memo_at) : '', '', '', '', '', r.customer_id])]);
+      ws['!cols'] = [6, 14, 26, 15, 15, 18, 16, 14, 13, 12, 13, 12, 26, 16, 14, 20, 38].map(wch => ({ wch }));
       return ws;
     };
     sections.forEach(s => XLSX.utils.book_append_sheet(wb, sheet(s.list, true), s.label));
