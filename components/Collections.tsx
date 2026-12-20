@@ -210,7 +210,8 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
          // দোকান কত টাকা কম দিয়েছে (মকুব) — অ্যাডমিন নিজে হ্যাঁ বললে তবেই লেখা হয়
          const shortNum: number = isBooking ? 0 : requestShort(req);
          let doWaive: boolean = shortNum > 0;
-         if (doWaive) {
+         const ownEntry: boolean = !!cleanSubmittedBy && cleanSubmittedBy === user.name;   // অ্যাডমিন নিজে জমা লিখেছেন: জমার সময়ই হ্যাঁ বলেছেন, আবার জিজ্ঞেস নয়
+         if (doWaive && !ownEntry) {
             const max = await getWaiverMax(true);
             const msg = shortNum > max
                ? `⚠️ ${cleanSubmittedBy} লিখেছেন দোকান ৳${shortNum} কম দিয়েছে, যা সীমা ৳${max}-এর বেশি।\nOK = মকুব হিসেবে লিখবেন, Cancel = শুধু ৳${parseAmount(req.amount)} জমা হবে, কম অংশটা বাকিতে থাকবে।`
