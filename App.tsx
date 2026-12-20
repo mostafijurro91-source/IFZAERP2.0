@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
 import Sales from './components/Sales';
@@ -24,11 +24,14 @@ import CompanyRebate from './components/CompanyRebate';
 import Targets from './components/Targets';
 import SmartPanel from './components/SmartPanel';
 import SrOrders from './components/SrOrders';
+import SrChat from './components/SrChat';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [showLogin, setShowLogin] = useState(false);
   const [activeTab, setActiveTab] = useState(() => { const t = localStorage.getItem('ifza_active_tab') || 'dashboard'; return t === 'github_sync' ? 'team' : t; });
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<Company>(() => (localStorage.getItem('ifza_company') as Company) || 'Transtec');
   const [initialized, setInitialized] = useState(false);
@@ -39,7 +42,7 @@ const App: React.FC = () => {
   // 🔔 নোটিফিকেশন: নতুন কালেকশন জমা আর নতুন SR অর্ডার এলে অ্যাডমিন সাথে সাথে জানতে পারেন;
   // SR-এর অর্ডার থেকে মেমো হলে বা বাতিল হলে SR জানতে পারেন। পাতার ভেতরে বার্তা + শব্দ, ফোনে অনুমতি থাকলে ফোনের নোটিফিকেশনও।
   useEffect(() => {
-    if (!user || (user.role !== 'ADMIN' && user.role !== 'STAFF')) return;
+    if (!user || !['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role)) return;
     if ('Notification' in window && Notification.permission === 'default') {
       try { Notification.requestPermission(); } catch { /* কিছু ফোনে চলে না */ }
     }
@@ -55,7 +58,13 @@ const App: React.FC = () => {
       } catch { /* ignore */ }
     };
     const money = (v: any) => '৳' + Math.round(Number(v) || 0).toLocaleString('en-IN');
-    let ch = supabase.channel(`ifza-alerts-${user.id}`);
+    let ch = supabase.channel(`ifza-alerts-${user.id}`)
+      // 💬 নতুন চ্যাট মেসেজ (নিজের পাঠানো নয়, আর চ্যাট পাতা খোলা না থাকলে)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ifza_messages' }, (p: any) => {
+        const m = p.new || {};
+        if (m.sender_id === user.id || activeTabRef.current === 'chat') return;
+        notify(`💬 ${m.sender_name || 'নতুন মেসেজ'}`, String(m.body || '').slice(0, 140), 'chat');
+      });
     if (user.role === 'ADMIN') {
       ch = ch
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'collection_requests' }, (p: any) => {
@@ -66,7 +75,7 @@ const App: React.FC = () => {
           const r = p.new || {};
           notify('🧾 নতুন SR অর্ডার', `${r.created_by || 'SR'} একটা অর্ডার পাঠিয়েছেন, আনুমানিক ${money(r.total_amount)} (${r.company || ''})।`, 'sr_orders');
         });
-    } else {
+    } else if (user.role === 'STAFF') {
       ch = ch.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'market_orders', filter: `staff_id=eq.${user.id}` }, (p: any) => {
         const r = p.new || {};
         if (r.status === 'COMPLETED') notify('✅ অর্ডারের মেমো হয়েছে', `আপনার ${money(r.total_amount)}-এর অর্ডারের মেমো তৈরি হয়েছে।`, 'sr_orders');
@@ -285,6 +294,7 @@ const App: React.FC = () => {
             {activeTab === 'dashboard' && user.role === 'STAFF' && <Targets user={user} mine />}
             {activeTab === 'dashboard' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SmartPanel company={selectedCompany} user={user} onGo={setActiveTab} />}
             {activeTab === 'dashboard' && <Dashboard company={selectedCompany} role={user.role} />}
+            {activeTab === 'chat' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <SrChat user={user} />}
             {activeTab === 'sr_orders' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SrOrders company={selectedCompany} user={user} onOpenMemo={(co) => { setSelectedCompany(co as Company); setActiveTab('sales'); }} />}
             {activeTab === 'targets' && user.role === 'ADMIN' && <Targets user={user} />}
             {activeTab === 'portal_dashboard' && <CustomerPortal type="DASHBOARD" user={user} />}
