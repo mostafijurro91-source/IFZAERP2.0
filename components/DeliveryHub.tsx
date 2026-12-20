@@ -2,6 +2,7 @@ import { notifyPush } from '../lib/push';
 import React, { useState, useEffect, useMemo } from 'react';
 import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { Company, User, CompanyRecord } from '../types';
+import { getWaiverMax, requestShort } from '../lib/waiver';
 
 interface DeliveryHubProps {
   company: Company;
@@ -13,6 +14,10 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
   const [tasks, setTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [depositAmount, setDepositAmount] = useState<Record<string, string>>({});
+  const [shortAmount, setShortAmount] = useState<Record<string, string>>({});   // দোকান কত টাকা কম দিল (মকুব)
+  const [waiverMax, setWaiverMax] = useState<number>(20);
+  const isAdmin = user.role === 'ADMIN';
+  useEffect(() => { getWaiverMax().then(setWaiverMax); }, []);
   const [isSaving, setIsSaving] = useState(false);
   
   const [selectedDate, setSelectedDate] = useState(bdToday());
@@ -55,6 +60,10 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
         memoIds.length ? supabase.from('transactions').select('amount, meta').eq('payment_type', 'COLLECTION').in('meta->>dh_memo_id', memoIds.map(String)) : Promise.resolve({ data: [] as any[] }),
         supabase.from('collection_requests').select('*').eq('status', 'PENDING').in('customer_id', data?.map(m => m.customer_id) || [])
       ]);
+      // এই মেমোগুলোর মকুব (অ্যাডমিন অনুমোদিত, meta.memo_ref দিয়ে যুক্ত)
+      const { data: waivers } = memoIds.length
+        ? await supabase.from('transactions').select('amount, meta').eq('payment_type', 'COLLECTION').in('meta->>memo_ref', memoIds.map(String))
+        : { data: [] as any[] };
 
       const mergedData = data?.map(memo => {
         const memoIdStr = String(memo.id).toLowerCase();
@@ -73,6 +82,8 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
         // If dLog says COMPLETED, then it's finished. Otherwise check if it's pending approval.
         const approvedAmt = (approvedColl || []).filter((t: any) => String(t.meta?.dh_memo_id || '').toLowerCase() === memoIdStr)
           .reduce((s: number, t: any) => s + Number(t.amount || 0), 0);
+        const waivedAmt = (waivers || []).filter((t: any) => t.meta?.waiver && String(t.meta?.memo_ref || '').toLowerCase() === memoIdStr)
+          .reduce((s: number, t: any) => s + Number(t.amount || 0), 0);
         let status = 'PENDING';
         if (dLog?.status === 'COMPLETED' || approvedAmt > 0) status = 'COMPLETED';
         else if (hasPending) status = 'PENDING_APPROVAL';
@@ -82,6 +93,8 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
           status,
           collected: approvedAmt || dLog?.collected_amount || 0,
           pendingAmount: pendingReq?.amount || 0,
+          pendingShort: requestShort(pendingReq),
+          waived: waivedAmt,
           collectorName: collectorName
         };
       });
@@ -97,6 +110,11 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
   const handleDeposit = async (memo: any) => {
     const amount = parseFloat(depositAmount[memo.id] || "0");
     if (amount <= 0) { alert("সঠিক টাকা লিখুন"); return; }
+    const shortRaw = (shortAmount[memo.id] || "").trim();
+    const short = shortRaw ? parseFloat(shortRaw) : 0;
+    if (isNaN(short) || short < 0) { alert("'কত টাকা কম দিল' ঘরে সঠিক অঙ্ক দিন, না হলে খালি রাখুন"); return; }
+    if (short > 0 && !isAdmin && short > waiverMax) { alert(`এক বারে সর্বোচ্চ ৳${waiverMax} কম লেখা যায়। এর বেশি হলে কম অংশটা দোকানের বাকিতে থাকবে।`); return; }
+    if (short > 0 && !confirm(`জমা ৳${amount} আর দোকান কম দিয়েছে ৳${short}।\nঅ্যাডমিন অনুমোদন করলে এই ৳${short} মকুব হিসেবে আলাদা লেখা থাকবে। ঠিক আছে?`)) return;
 
     try {
       setIsSaving(true);
@@ -108,7 +126,8 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
         amount: amount,
         company: dbCo,
         status: 'PENDING',
-        submitted_by: `[DH-MEMO-${memo.id}] ${user.name || 'Unknown Staff'}`
+        submitted_by: `[DH-MEMO-${memo.id}] ${user.name || 'Unknown Staff'}`,
+        meta: short > 0 ? { short: Math.round(short * 100) / 100 } : null,
       }]).select('id').single();
 
       if (error) throw error;
@@ -116,6 +135,7 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
 
       alert("কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! অ্যাডমিন এটি আপলোড করলে সাকসেসফুল হবে। ✅");
       setDepositAmount(prev => ({ ...prev, [memo.id]: "" }));
+      setShortAmount(prev => ({ ...prev, [memo.id]: "" }));
       fetchReportStyleData();
     } catch (err: any) {
       alert(err.message);
@@ -279,7 +299,7 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
                         </td>
                         <td className="p-5">
                           {memo.status === 'PENDING' ? (
-                            <div className="flex flex-col sm:flex-row gap-2 bg-slate-100 p-2 rounded-2xl border-2 border-slate-200">
+                            <div className="flex flex-col gap-2 bg-slate-100 p-2 rounded-2xl border-2 border-slate-200">
                               <input 
                                 type="number" 
                                 placeholder="টাকা লিখুন" 
@@ -287,6 +307,25 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
                                 value={depositAmount[memo.id] || ""}
                                 onChange={(e) => setDepositAmount({...depositAmount, [memo.id]: e.target.value})}
                               />
+                              <input
+                                type="number"
+                                min="0"
+                                placeholder="🤝 কত টাকা কম দিল? (না দিলে খালি)"
+                                className="w-full p-3 bg-amber-50 border border-amber-200 rounded-xl font-black text-xs text-amber-700 outline-none focus:border-amber-500"
+                                value={shortAmount[memo.id] || ""}
+                                onChange={(e) => setShortAmount({...shortAmount, [memo.id]: e.target.value})}
+                              />
+                              {(() => {
+                                const paid = parseFloat(depositAmount[memo.id] || "0");
+                                const gap = Math.round((Number(memo.amount) - paid) * 100) / 100;
+                                if (!(paid > 0) || gap <= 0 || shortAmount[memo.id]) return null;
+                                if (!isAdmin && gap > waiverMax) return <span className="text-[9px] font-bold text-slate-500 px-1">মেমো থেকে ৳{gap} কম। এটা বাকিতে থাকবে।</span>;
+                                return (
+                                  <button type="button" onClick={() => setShortAmount({...shortAmount, [memo.id]: String(gap)})} className="text-[10px] font-black text-amber-700 bg-amber-100 rounded-lg px-3 py-2 text-left">
+                                    মেমো থেকে ৳{gap} কম। এটা মকুব হিসেবে লিখতে চাপুন
+                                  </button>
+                                );
+                              })()}
                               <button 
                                 onClick={() => handleDeposit(memo)}
                                 disabled={isSaving}
@@ -300,6 +339,7 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
                               <div className="flex flex-col">
                                 <span className="text-[9px] font-black text-amber-600 uppercase tracking-widest italic animate-pulse">Pending Approval</span>
                                 <span className="text-[8px] font-bold text-slate-400 mt-1 uppercase">Collector: {memo.collectorName || 'Staff'}</span>
+                                {memo.pendingShort > 0 && <span className="text-[9px] font-black text-amber-600 mt-1">🤝 কম দিয়েছে ৳{memo.pendingShort}</span>}
                               </div>
                               <span className="w-8 h-8 rounded-full bg-amber-200 flex items-center justify-center text-amber-700 animate-spin-slow">⏳</span>
                             </div>

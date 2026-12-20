@@ -6,6 +6,7 @@ import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import SmsSendButton from './SmsSendButton';
 import { notifyPush } from '../lib/push';
+import { getWaiverMax, recordWaiver } from '../lib/waiver';
 import * as html2canvasModule from 'html2canvas';
 
 const html2canvas = (html2canvasModule as any).default || html2canvasModule;
@@ -40,6 +41,9 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
 
   const [globalCommission, setGlobalCommission] = useState<number>(0);
   const [cashReceived, setCashReceived] = useState<number>(0);
+  const [memoShort, setMemoShort] = useState<number>(0);   // দোকান কত টাকা কম দিল (মকুব) — শুধু অ্যাডমিন
+  const [waiverMax, setWaiverMax] = useState<number>(20);
+  useEffect(() => { getWaiverMax().then(setWaiverMax); }, []);
   const [prevDue, setPrevDue] = useState<number>(0);
   const [lastPaymentFromDb, setLastPaymentFromDb] = useState<number>(0);
   const [loading, setLoading] = useState(true);
@@ -345,10 +349,10 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
 
     const totalCommission = itemCommissionTotal + globalCommissionAmount;
     const netTotal = subtotalBeforeCommission - totalCommission;
-    const finalTotalBalance = prevDue + netTotal - cashReceived;
+    const finalTotalBalance = prevDue + netTotal - cashReceived - (memoShort || 0);
 
     return { subtotal: subtotalBeforeCommission, totalCommission, netTotal, finalTotalBalance };
-  }, [cart, globalCommission, cashReceived, prevDue]);
+  }, [cart, globalCommission, cashReceived, prevDue, memoShort]);
 
   const handleFinalSave = async () => {
     if (!selectedCust || cart.length === 0) return alert("দোকান এবং পণ্য নির্বাচন করুন!");
@@ -370,6 +374,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
         warnings.push(`• আজ এই দোকানে ঠিক এই টাকার (৳${Math.round(Number(totals.netTotal))}) একটা মেমো আগেই সেভ হয়েছে — দুবার হচ্ছে না তো?`);
       }
     } catch { /* চেক না হলেও মেমো সেভ করা যাবে */ }
+    if (memoShort > 0) warnings.push(memoShort > waiverMax ? `• দোকান কম দিয়েছে ৳${memoShort}, যা মকুবের সীমা ৳${waiverMax}-এর বেশি` : `• দোকান কম দিয়েছে ৳${memoShort} — মকুব হিসেবে আলাদা লেখা হবে`);
     const askMsg = warnings.length
       ? `⚠️ একটু দেখে নিন:\n${warnings.slice(0, 8).join('\n')}${warnings.length > 8 ? `\n…আরও ${warnings.length - 8}টা` : ''}\n\nতবুও কি মেমোটি সেভ করবেন?`
       : "আপনি কি নিশ্চিতভাবে এই মেমোটি সেভ করতে চান?";
@@ -422,6 +427,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
           previous_due: prevDue,
           last_collection: lastPaymentFromDb,
           cash_received: cashReceived,
+          ...(memoShort > 0 ? { waiver_amount: memoShort } : {}),
           final_balance: totals.finalTotalBalance,
           daily_serial: nextSerial,
           stock_v: 2
@@ -449,6 +455,15 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
           submitted_by: user.name,
           meta: { memo_tx_id: txData.id }
         }]);
+      }
+
+      // দোকান কম দিলে সেই অংশ "মকুব" হিসেবে আলাদা রেকর্ড (বাকিতে জমে না, লাভ থেকে বাদ যায়)
+      if (memoShort > 0 && user.role === 'ADMIN') {
+        try {
+          await recordWaiver({ customerId: selectedCust.id, company: dbCo, amount: memoShort, note: `মেমো ${memoNo}-এ কম দিয়েছে`, memo: String(txData.id), requestedBy: user.name });
+        } catch (wErr: any) {
+          alert(`মেমো সেভ হয়েছে, কিন্তু ৳${memoShort} মকুব লেখা যায়নি: ${wErr.message}`);
+        }
       }
 
       // মেমোর গিফট নিজে থেকে কালেকশন পাতার "গিফট" খরচে ওঠে (দোকানের নামসহ); মেমো মুছলে এটাও মোছে
@@ -481,6 +496,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
       setSelectedCust(null);
       setGlobalCommission(0);
       setCashReceived(0);
+      setMemoShort(0);
       setGiftAmount(0);
       setShowGift(false);
       loadData();
@@ -704,7 +720,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                   {showGift ? '🎁 গিফট চালু' : '🎁 গিফট'}
                 </button>
               </div>
-              <button onClick={() => { setCart([]); setGlobalCommission(0); setCashReceived(0); setShowGift(false); setGiftAmount(0); }} className="text-[9px] font-black uppercase text-rose-400">রিসেট</button>
+              <button onClick={() => { setCart([]); setGlobalCommission(0); setCashReceived(0); setMemoShort(0); setShowGift(false); setGiftAmount(0); }} className="text-[9px] font-black uppercase text-rose-400">রিসেট</button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2 custom-scroll">
@@ -824,6 +840,12 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                   <label className="text-[7px] font-black text-emerald-500 uppercase ml-2 italic">আজকের জমা (নগদ)</label>
                   <input type="number" placeholder="0" className="w-full bg-white/5 p-2 rounded-xl text-center font-black text-emerald-400 text-base shadow-inner" value={cashReceived || ""} onChange={e => setCashReceived(Number(e.target.value))} />
                 </div>
+                {user.role === 'ADMIN' && (
+                  <div className="space-y-0.5">
+                    <label className="text-[7px] font-black text-amber-400 uppercase ml-2 italic">🤝 কত টাকা কম দিল (মকুব)</label>
+                    <input type="number" min="0" placeholder="0" className="w-full bg-white/5 p-2 rounded-xl text-center font-black text-amber-400 text-base shadow-inner" value={memoShort || ""} onChange={e => setMemoShort(Math.max(0, Number(e.target.value) || 0))} />
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-between items-center pt-2 border-t border-white/5">
@@ -958,6 +980,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
             const archiveFinalTotal = isArchive ? (viewingArchiveMemo.meta?.final_balance ?? null) : totals.finalTotalBalance;
             const archiveLastColl = isArchive ? (viewingArchiveMemo.meta?.last_collection ?? 0) : lastPaymentFromDb;
             const archiveCashReceived = isArchive ? (viewingArchiveMemo.meta?.cash_received ?? 0) : cashReceived;
+            const archiveWaiver = isArchive ? Number(viewingArchiveMemo.meta?.waiver_amount ?? 0) : (memoShort || 0);
 
             const previewMemoNo = () => {
               if (isArchive) return getMemoNo(viewingArchiveMemo.id, viewingArchiveMemo.created_at, viewingArchiveMemo.meta);
@@ -1055,6 +1078,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
                             <p className="flex justify-between font-bold text-[14px] border-t border-slate-400 mt-1 pt-1"><span>আজকের বিল</span><span>{money(archiveNetTotal)}</span></p>
                             <p className="flex justify-between"><span>পূর্বের বাকি</span><span>{archivePrevDue !== null ? money(archivePrevDue) : 'N/A'}</span></p>
                             {archiveCashReceived > 0 && <p className="flex justify-between"><span>আজকের জমা</span><span>-৳{Math.round(archiveCashReceived).toLocaleString()}</span></p>}
+                            {archiveWaiver > 0 && <p className="flex justify-between"><span>ছাড় (মকুব)</span><span>-৳{Math.round(archiveWaiver).toLocaleString()}</span></p>}
                           </div>
                           <p className="flex justify-between font-bold text-[15px] border-t-2 border-slate-800 px-2 py-1"><span>মোট বাকি</span><span>{archiveFinalTotal !== null ? money(archiveFinalTotal) : 'N/A'}</span></p>
                         </div>

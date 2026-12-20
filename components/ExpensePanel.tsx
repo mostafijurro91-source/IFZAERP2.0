@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { getWaiverMax, setWaiverMax as saveWaiverMax } from '../lib/waiver';
 import { Company, User } from '../types';
 import { supabase, mapToDbCompany, bdToday } from '../lib/supabase';
 
 // 🚚🎁 খরচ: ভ্যান/ডেলিভারি ভাড়া, গিফট (দোকানভিত্তিক), অন্যান্য।
 // স্টাফ আদায়ের টাকা থেকে খরচ করে বাকিটা জমা দেয় — তাই অফিসে কত নগদ আসার কথা = আদায় − খরচ।
-const KIND: Record<string, string> = { VAN: 'ভ্যান / ডেলিভারি ভাড়া', GIFT: 'গিফট', OTHER: 'অন্যান্য খরচ' };
+const KIND: Record<string, string> = { VAN: 'ভ্যান / ডেলিভারি ভাড়া', GIFT: 'গিফট', OTHER: 'অন্যান্য খরচ', WAIVER: 'মকুব / ছাড়' };
 const tk = (n: number) => '৳' + Math.round(Number(n) || 0).toLocaleString('bn-BD');
 const cleanName = (s: string) => String(s || '').replace(/\[DH-MEMO-[^\]]+\]/g, '').replace('[BOOKING]', '').trim();
 
@@ -19,6 +20,16 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
   const [rows, setRows] = useState<any[]>([]);
   const [pendingColl, setPendingColl] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
+  const [wMax, setWMax] = useState<number>(20);
+  const [wMaxInput, setWMaxInput] = useState<string>('');
+  const [showAllWaivers, setShowAllWaivers] = useState(false);
+  useEffect(() => { getWaiverMax(true).then(n => { setWMax(n); setWMaxInput(String(n)); }); }, []);
+  const saveMax = async () => {
+    const n = Number(wMaxInput);
+    if (!Number.isFinite(n) || n < 0 || n > 1000) return alert('০ থেকে ১০০০-এর মধ্যে একটা অঙ্ক দিন');
+    try { await saveWaiverMax(n); setWMax(n); alert(`এখন থেকে SR/ডেলিভারি এক বারে সর্বোচ্চ ৳${n} কম লিখতে পারবেন ✅`); }
+    catch (e: any) { alert('সেভ হয়নি: ' + e.message); }
+  };
   const monthStart = bdToday().slice(0, 8) + '01';
 
   const load = async () => {
@@ -75,13 +86,25 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
       if (!r.from || d < r.from) r.from = d;
     });
     // শুধু দেখানোর জন্য: আদায় জমা থাকা সময়ের মধ্যে স্টাফের খরচ (অপেক্ষায় বা অনুমোদিত) বাদ দিয়ে কত নগদ আসার কথা
-    rows.filter(e => e.status !== 'REJECTED').forEach(e => {
+    rows.filter(e => e.status !== 'REJECTED' && e.kind !== 'WAIVER').forEach(e => {   // মকুব নগদ খরচ নয়
       const n = e.submitted_by || '—'; const r = m[n];
       if (e.status === 'PENDING') { (m[n] = m[n] || { coll: 0, exp: 0 }).exp += Number(e.amount || 0); return; }
       if (r && r.from && e.exp_date >= r.from) r.exp += Number(e.amount || 0);
     });
     return Object.entries(m).filter(([n]) => isAdmin || n === user.name);
   }, [pendingColl, rows]);
+  // মকুব: এই মাসে কোন দোকানে কত, কার অনুরোধে কত (প্রতিটা আলাদা রেকর্ড)
+  const waivers = useMemo(() => month.filter(r => r.kind === 'WAIVER'), [rows]);
+  const waiverByShop = useMemo(() => {
+    const m: Record<string, { amt: number; n: number }> = {};
+    waivers.forEach(r => { const k = r.customers?.name || '—'; const v = (m[k] = m[k] || { amt: 0, n: 0 }); v.amt += Number(r.amount); v.n += 1; });
+    return Object.entries(m).sort((a, b) => b[1].amt - a[1].amt);
+  }, [waivers]);
+  const waiverByStaff = useMemo(() => {
+    const m: Record<string, { amt: number; n: number }> = {};
+    waivers.forEach(r => { const k = r.submitted_by || '—'; const v = (m[k] = m[k] || { amt: 0, n: 0 }); v.amt += Number(r.amount); v.n += 1; });
+    return Object.entries(m).sort((a, b) => b[1].amt - a[1].amt);
+  }, [waivers]);
   const custList = customers.filter(c => !custQ || (c.name + ' ' + (c.address || '')).toLowerCase().includes(custQ.toLowerCase())).slice(0, 8);
 
   return (
@@ -138,6 +161,43 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
               </div>))}
           </div>
         )}
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-black text-amber-800">🤝 এই মাসের মকুব (দোকান কম দিয়েছে)</p>
+            <p className="text-lg font-black text-amber-700">{tk(waivers.reduce((s, r) => s + Number(r.amount), 0))}</p>
+          </div>
+          <p className="text-[11px] font-bold text-amber-700">এটা নগদ আদায়ে ধরা হয় না, দোকানের বাকিতেও জমে না। লাভ-ক্ষতিতে "অন্যান্য খরচ"-এর সাথে বাদ যায়।{!isAdmin && ` এক বারে সর্বোচ্চ ৳${wMax} লেখা যায়।`}</p>
+          {waivers.length === 0 ? <p className="text-xs text-amber-600">এই মাসে কোনো মকুব নেই।</p> : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <p className="text-[11px] font-black text-amber-700 mb-1">দোকান অনুযায়ী</p>
+                  {waiverByShop.slice(0, 8).map(([n, v]) => <div key={n} className="flex justify-between text-xs border-t border-amber-100 py-1"><span className="truncate pr-2">{n} <span className="text-amber-500">({v.n} বার)</span></span><b>{tk(v.amt)}</b></div>)}
+                </div>
+                <div>
+                  <p className="text-[11px] font-black text-amber-700 mb-1">কার জমায় (SR / ডেলিভারি)</p>
+                  {waiverByStaff.map(([n, v]) => <div key={n} className="flex justify-between text-xs border-t border-amber-100 py-1"><span className="truncate pr-2">{n} <span className="text-amber-500">({v.n} বার)</span></span><b>{tk(v.amt)}</b></div>)}
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] font-black text-amber-700 mb-1">প্রতিটা মকুব আলাদা</p>
+                {(showAllWaivers ? waivers : waivers.slice(0, 8)).map(r => (
+                  <div key={r.id} className={`text-xs border-t border-amber-100 py-1 ${r.status === 'REJECTED' ? 'line-through opacity-50' : ''}`}>
+                    <b>{tk(r.amount)}</b> · {r.customers?.name || '—'} · {r.exp_date} · জমা দিয়েছেন {r.submitted_by || '—'}{r.approved_by ? ` · অনুমোদন ${r.approved_by}` : ''}{r.note ? ` · ${r.note}` : ''}
+                  </div>
+                ))}
+                {waivers.length > 8 && <button onClick={() => setShowAllWaivers(v => !v)} className="text-[11px] font-black text-amber-700 mt-1">{showAllWaivers ? 'কম দেখান' : `সব ${waivers.length}টা দেখুন`}</button>}
+              </div>
+            </>
+          )}
+          {isAdmin && (
+            <div className="flex items-center gap-2 pt-2 border-t border-amber-200">
+              <span className="text-[11px] font-black text-amber-800 shrink-0">SR এক বারে সর্বোচ্চ কত কম লিখতে পারবে: ৳</span>
+              <input type="number" min="0" className="w-20 p-2 rounded-lg border border-amber-300 text-sm font-black" value={wMaxInput} onChange={e => setWMaxInput(e.target.value)} />
+              <button onClick={saveMax} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-black">সেভ</button>
+            </div>
+          )}
+        </div>
         {giftByShop.length > 0 && (
           <div>
             <p className="text-xs font-black text-slate-500 mb-2">এই মাসে কোন দোকানে কত টাকার গিফট</p>

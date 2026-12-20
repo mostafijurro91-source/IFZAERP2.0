@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { isWaiverTx } from '../lib/waiver';
 import { Company, UserRole, formatCurrency } from '../types';
 import { supabase, mapToDbCompany } from '../lib/supabase';
 
@@ -157,12 +158,13 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
         // if (isBooking) return;
 
         const isOpening = tx.payment_type === 'DUE' && String(tx.items?.[0]?.note || '').includes('Opening Balance');
-        if (tx.payment_type === 'COLLECTION' && cid && !isBooking && (!lastPayAt[cid] || txDate > lastPayAt[cid])) lastPayAt[cid] = txDate;
+        const isWaiver = isWaiverTx(tx);   // মকুব: বাকি কমে, কিন্তু নগদ আদায় বা "শেষ জমা" নয়
+        if (tx.payment_type === 'COLLECTION' && cid && !isBooking && !isWaiver && (!lastPayAt[cid] || txDate > lastPayAt[cid])) lastPayAt[cid] = txDate;
 
         if (tx.payment_type === 'COLLECTION') {
-          if (txDateStr === todayStr) t_coll += amt;
+          if (txDateStr === todayStr && !isWaiver) t_coll += amt;
           if (cid) customerStatsMap[cid].due -= amt;
-          if (monthlyMap[txMonth]) monthlyMap[txMonth].collection += amt;
+          if (monthlyMap[txMonth] && !isWaiver) monthlyMap[txMonth].collection += amt;
         } else if (tx.payment_type === 'DUE') {
           if (txDateStr === todayStr) t_sales += amt;
           if (cid) customerStatsMap[cid].due += amt;

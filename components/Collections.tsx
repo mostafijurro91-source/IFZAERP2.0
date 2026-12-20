@@ -5,6 +5,7 @@ import { supabase, mapToDbCompany, db, bdToday, bdDayStart, bdDayEnd } from '../
 import ExpensePanel from './ExpensePanel';
 import { parseAmount, toLocale } from '../lib/utils';
 import SmsSendButton from './SmsSendButton';
+import { getWaiverMax, isWaiverTx, requestShort, recordWaiver } from '../lib/waiver';
 
 interface CollectionsProps {
    company: Company;
@@ -28,6 +29,8 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
    const [selectedCust, setSelectedCust] = useState<Customer | null>(null);
    const [targetCompany, setTargetCompany] = useState<Company>(company);
    const [amount, setAmount] = useState<string>("");
+   const [shortAmt, setShortAmt] = useState<string>("");   // দোকান কত টাকা কম দিল (মকুব)
+   const [waiverMax, setWaiverMax] = useState<number>(20);
    const [collectionType, setCollectionType] = useState<'REGULAR' | 'BOOKING'>('REGULAR');
    const [showAreaDropdown, setShowAreaDropdown] = useState<boolean>(false);
    const [areaSearch, setAreaSearch] = useState<string>("");
@@ -51,6 +54,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
    const isStaff: boolean = user.role === 'STAFF';
 
    useEffect(() => { fetchData(); }, [user.company, company]);
+   useEffect(() => { getWaiverMax().then(setWaiverMax); }, []);
    useEffect(() => {
       if (isAdmin) setTargetCompany(company);
    }, [company, isAdmin]);
@@ -125,6 +129,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
             if (!coTotals[co]) coTotals[co] = { collected: 0, sales: 0 };
 
             if (tx.payment_type === 'COLLECTION') {
+               if (isWaiverTx(tx)) return;   // মকুব নগদ আদায় নয়
                coTotals[co].collected += amt;
                totalCollection += amt;
             } else if (tx.payment_type === 'DUE') {
@@ -168,6 +173,11 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
    const handleManualSubmit = async () => {
       const amountNum: number = parseFloat(amount);
       if (!selectedCust || isNaN(amountNum) || amountNum <= 0) return alert("দোকান এবং সঠিক অ্যামাউন্ট দিন!");
+      const shortNum: number = shortAmt.trim() ? parseFloat(shortAmt) : 0;
+      if (isNaN(shortNum) || shortNum < 0) return alert("'কত টাকা কম দিল' ঘরে সঠিক অঙ্ক দিন, না হলে খালি রাখুন।");
+      if (shortNum > 0 && collectionType === 'BOOKING') return alert("বুকিং অগ্রিমে কম দেওয়া (মকুব) লেখা যায় না।");
+      if (shortNum > 0 && !isAdmin && shortNum > waiverMax) return alert(`এক বারে সর্বোচ্চ ৳${waiverMax} কম লেখা যায়। এর বেশি হলে পুরোটা বাকি থাকবে, অথবা অ্যাডমিনকে বলুন।`);
+      if (shortNum > 0 && !confirm(`জমা ৳${amountNum} আর দোকান কম দিয়েছে ৳${shortNum}।\nঅ্যাডমিন অনুমোদন করলে এই ৳${shortNum} মকুব হিসেবে আলাদা লেখা থাকবে, দোকানের বাকিতে যোগ হবে না। ঠিক আছে?`)) return;
       setIsSaving(true);
       try {
          const submissionTag: string = collectionType === 'BOOKING' ? `[BOOKING] ${user.name}` : user.name;
@@ -176,12 +186,12 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
             company: mapToDbCompany(targetCompany),
             amount: amountNum, 
             submitted_by: submissionTag, 
-            status: 'PENDING'
-            // meta ketch removed for hotfix
+            status: 'PENDING',
+            meta: shortNum > 0 ? { short: Math.round(shortNum * 100) / 100 } : null,
          }]).select('id').single();
          if (error) throw error;
          if (crData?.id) notifyPush('collection', crData.id);
-         setAmount(""); alert("কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! ✅"); fetchData();
+         setAmount(""); setShortAmt(""); alert("কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! ✅"); fetchData();
       } catch (err: any) { alert("ত্রুটি: " + err.message); } finally { setIsSaving(false); }
    };
 
@@ -197,6 +207,17 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
          if (memoIdMatch) cleanSubmittedBy = cleanSubmittedBy.replace(memoIdMatch[0], '').trim();
          cleanSubmittedBy = cleanSubmittedBy.replace('[BOOKING]', '').trim();
 
+         // দোকান কত টাকা কম দিয়েছে (মকুব) — অ্যাডমিন নিজে হ্যাঁ বললে তবেই লেখা হয়
+         const shortNum: number = isBooking ? 0 : requestShort(req);
+         let doWaive: boolean = shortNum > 0;
+         if (doWaive) {
+            const max = await getWaiverMax(true);
+            const msg = shortNum > max
+               ? `⚠️ ${cleanSubmittedBy} লিখেছেন দোকান ৳${shortNum} কম দিয়েছে, যা সীমা ৳${max}-এর বেশি।\nOK = মকুব হিসেবে লিখবেন, Cancel = শুধু ৳${parseAmount(req.amount)} জমা হবে, কম অংশটা বাকিতে থাকবে।`
+               : `${cleanSubmittedBy} লিখেছেন দোকান ৳${shortNum} কম দিয়েছে।\nOK = মকুব হিসেবে আলাদা লেখা হবে, Cancel = কম অংশটা বাকিতে থাকবে।`;
+            doWaive = confirm(msg);
+         }
+
          const { data: txData, error: txErr } = await supabase.from('transactions').insert([{
             customer_id: req.customer_id, 
             company: req.company, 
@@ -207,6 +228,14 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
             meta: memoId ? { dh_memo_id: memoId } : {},   // ডেলিভারি হাবের কোন মেমোর টাকা, সেটা লেনদেনের সাথেই লেখা থাকে
          }]).select().single();
          if (txErr) throw txErr;
+
+         if (doWaive) {
+            try {
+               await recordWaiver({ customerId: req.customer_id, company: req.company, amount: shortNum, note: `জমা ৳${parseAmount(req.amount)}-এর সাথে কম দিয়েছে`, memo: memoId || String(txData.id), requestedBy: cleanSubmittedBy });
+            } catch (wErr: any) {
+               alert(`জমা ৳${parseAmount(req.amount)} ঠিকমতো হয়েছে, কিন্তু ৳${shortNum} মকুব লেখা যায়নি: ${wErr.message}\nড্যাশবোর্ডে দোকানের পাশে 🤝 বোতাম দিয়ে পরে লিখতে পারেন।`);
+            }
+         }
 
          // ১. ডেলিভারি হাব মেমো লিংক আপডেট
          
@@ -279,7 +308,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
       [...pendingRequests, ...confirmedToday].forEach((item: any) => {
          const rawName: string = item.submitted_by || '';
          const cleanName: string = rawName.replace(/\[DH-MEMO-[^\]]+\]/g, '').replace('[BOOKING]', '').trim();
-         if (!cleanName) return;
+         if (!cleanName || isWaiverTx(item)) return;   // মকুব নগদ নয়
          summary[cleanName] = (summary[cleanName] || 0) + parseAmount(item.amount);
       });
       return Object.entries(summary).sort((a: [string, number], b: [string, number]) => b[1] - a[1]);
@@ -404,6 +433,14 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                      <div className="absolute left-10 top-1/2 -translate-y-1/2 text-4xl font-black text-blue-200">৳</div>
                   </div>
 
+                  {collectionType === 'REGULAR' && (
+                     <div className="bg-amber-50 border-2 border-amber-100 rounded-[2rem] p-5 space-y-2">
+                        <label className="block text-[11px] font-black text-amber-700">🤝 দোকান কত টাকা কম দিল? (না দিলে খালি রাখুন)</label>
+                        <input type="number" min="0" className="w-full p-4 bg-white border border-amber-200 rounded-2xl text-center text-2xl font-black text-amber-700 outline-none" placeholder="যেমন ৫" value={shortAmt} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setShortAmt(e.target.value)} />
+                        <p className="text-[10px] font-bold text-amber-600 leading-relaxed">মেমোর চেয়ে অল্প কম দিলে এখানে লিখুন। অ্যাডমিন অনুমোদন করলে এটা "মকুব" হিসেবে আলাদা লেখা থাকবে, বাকিতে জমবে না।{!isAdmin && ` এক বারে সর্বোচ্চ ৳${waiverMax}।`}</p>
+                     </div>
+                  )}
+
                   <button disabled={isSaving || !amount || !selectedCust} onClick={handleManualSubmit} className="w-full bg-blue-600 text-white py-8 rounded-[3rem] font-black uppercase text-xs tracking-[0.4em] shadow-2xl transition-all disabled:opacity-20">
                      {isSaving ? 'SYNCING...' : 'সেভ করুন ➔'}
                   </button>
@@ -429,7 +466,10 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                               </p>
                            </div>
                            <div className="flex items-center gap-3">
-                              <p className="text-xl font-black italic tracking-tighter text-slate-900">৳{safeFormat(req.amount)}</p>
+                              <div className="text-right">
+                                 <p className="text-xl font-black italic tracking-tighter text-slate-900">৳{safeFormat(req.amount)}</p>
+                                 {requestShort(req) > 0 && <p className="text-[10px] font-black text-amber-600">🤝 কম দিয়েছে ৳{safeFormat(requestShort(req))}</p>}
+                              </div>
                               {isAdmin && (
                                  <button onClick={() => handleApprove(req)} className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-black text-[9px] uppercase shadow-md">APPROVE</button>
                               )}
@@ -454,7 +494,8 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                                  <p className="text-[8px] font-bold text-slate-400 uppercase">{tx.company} • {tx.submitted_by}</p>
                               </div>
                               <div className="flex items-center gap-4">
-                                 <p className="text-lg font-black italic text-emerald-700">৳{safeFormat(tx.amount)}</p>
+                                 <p className={`text-lg font-black italic ${isWaiverTx(tx) ? 'text-amber-600' : 'text-emerald-700'}`}>{isWaiverTx(tx) ? '🤝 মকুব ' : ''}৳{safeFormat(tx.amount)}</p>
+                                 {!isWaiverTx(tx) && (<>
                                  <button
                                     onClick={() => {
                                        if (!tx.customers?.phone) { alert('কাস্টমারের ফোন নাম্বার পাওয়া যায়নি!'); return; }
@@ -480,7 +521,8 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                                  >
                                     💬
                                  </button>
-                                 {(isAdmin || (isStaff && tx.submitted_by === user.name)) && (
+                                 </>)}
+                                 {(isAdmin || (isStaff && tx.submitted_by === user.name && !isWaiverTx(tx))) && (
                                     <button onClick={() => handleDeleteTransaction(tx)} className="text-rose-300 hover:text-rose-600 opacity-0 group-hover:opacity-100 transition-all">🗑️</button>
                                  )}
                               </div>

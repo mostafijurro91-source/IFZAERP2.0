@@ -1,5 +1,6 @@
 
 import ProfitLossReport from './ProfitLossReport';
+import { isWaiverTx } from '../lib/waiver';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Company, formatCurrency, UserRole, Product, Customer } from '../types';
 import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
@@ -156,7 +157,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
           .gte('created_at', start)
           .lte('created_at', end)
           .order('created_at', { ascending: false });
-        setReportData(data || []);
+        setReportData((data || []).filter((t: any) => !isWaiverTx(t)));   // নগদ আদায়ের তালিকা; মকুব আলাদা (খরচের পাতায় "মকুব")
       }
       else if (type === 'BOOKING_LOG') {
         // পুরোনো বুকিং টেবিল আর নেই; বুকিং এখন আলাদা বুকিং খাতায়
@@ -309,6 +310,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
           const amt = parseAmount(tx.amount || 0);
           
           if (tx.payment_type === 'COLLECTION') {
+            if (isWaiverTx(tx)) return;   // মকুব নগদ আদায় নয় (বাকির হিসাবে ঠিকই ধরা আছে)
             collectionMap[co] = (collectionMap[co] || 0) + amt;
             totalCollAll += amt;
           } else {

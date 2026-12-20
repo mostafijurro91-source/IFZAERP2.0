@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { isWaiverTx, recordWaiver } from '../lib/waiver';
 import { Company, User } from '../types';
 import { supabase, mapToDbCompany } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
@@ -38,6 +39,10 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
   const [pendingColl, setPendingColl] = useState({ n: 0, amt: 0 });
   const [showAll, setShowAll] = useState(false);
   const [smsState, setSmsState] = useState<Record<string, 'sending' | 'sent' | 'error'>>({});
+  // ৫০ টাকা পর্যন্ত ছোট বাকি — অ্যাডমিন চাইলে নিজে এক এক করে মকুব লিখতে পারেন (নিজে থেকে কিছু হয় না)
+  const [small, setSmall] = useState<{ id: string; name: string; address: string; due: number }[]>([]);
+  const [showSmall, setShowSmall] = useState(false);
+  const [waiving, setWaiving] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -46,7 +51,7 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
       let tx: any[] = [];
       for (let page = 0; ; page++) {
         const { data } = await supabase.from('transactions')
-          .select('customer_id, amount, payment_type, created_at')
+          .select('customer_id, amount, payment_type, created_at, meta')
           .eq('company', dbCo).range(page * 1000, page * 1000 + 999);
         tx = tx.concat(data || []);
         if (!data || data.length < 1000) break;
@@ -68,7 +73,7 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
         const a = acc[id] || (acc[id] = { due: 0, lastPay: null, lastAny: 0 });
         const amt = parseAmount(t.amount);
         const at = new Date(t.created_at).getTime();
-        if (t.payment_type === 'COLLECTION') { a.due -= amt; if (!a.lastPay || at > a.lastPay) a.lastPay = at; }
+        if (t.payment_type === 'COLLECTION') { a.due -= amt; if (!isWaiverTx(t) && (!a.lastPay || at > a.lastPay)) a.lastPay = at; }
         else a.due += amt;
         if (at > a.lastAny) a.lastAny = at;
       });
@@ -85,6 +90,10 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
         // পুরোনো বাকি আগে; একই রকম পুরোনো হলে বড় বাকি আগে
         .sort((x, y) => (y.days >= 30 ? 1 : 0) - (x.days >= 30 ? 1 : 0) || y.days - x.days || y.due - x.due);
       setRows(list);
+      setSmall(Object.entries(acc)
+        .filter(([id, a]) => a.due >= 1 && a.due <= 50 && custMap[id])
+        .map(([id, a]) => ({ id, name: custMap[id].name, address: custMap[id].address || '', due: Math.round(a.due * 100) / 100 }))
+        .sort((x, y) => x.due - y.due));
 
       // ২. রিপ্লেস
       let inHand = 0, old30 = 0, shopSaid = 0;
@@ -165,6 +174,20 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
     setBulk(null);
   };
 
+  const waiveSmall = async (r: { id: string; name: string; due: number }) => {
+    const v = prompt(`${r.name}-এর বাকি ${tk(r.due)}।\nকত টাকা মকুব লিখবেন? (আলাদা রেকর্ড থাকবে, কিছু মোছা হবে না)`, String(r.due));
+    if (v === null) return;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0 || n > r.due) { alert('সঠিক অঙ্ক দিন (বাকির চেয়ে বেশি নয়)।'); return; }
+    if (!confirm(`${r.name}: ৳${n} মকুব হিসেবে লেখা হবে। বাকি থেকে কমবে, লাভ-ক্ষতিতে "মকুব" খরচ হিসেবে দেখাবে। ঠিক আছে?`)) return;
+    setWaiving(r.id);
+    try {
+      await recordWaiver({ customerId: r.id, company: dbCo, amount: n, note: 'পুরোনো ছোট বাকি', requestedBy: user.name });
+      await load();
+    } catch (e: any) { alert('মকুব লেখা যায়নি: ' + e.message); }
+    finally { setWaiving(null); }
+  };
+
   const remind = async (r: DueRow) => {
     if (!r.phone) return;
     const msg = reminderText(r);
@@ -210,6 +233,34 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
           <p className="text-[11px] font-bold text-slate-400">{pendingColl.n}টা জমা</p>
         </button>
       </div>
+
+      {isAdmin && small.length > 0 && (
+        <div className="bg-amber-50 rounded-2xl border border-amber-200 overflow-hidden">
+          <button onClick={() => setShowSmall(v => !v)} className="w-full p-4 text-left flex items-center justify-between gap-2">
+            <div>
+              <p className="font-black text-amber-800 text-sm">🤝 ছোট বাকি (৫০ টাকা পর্যন্ত): {small.length}টা দোকান, মোট {tk(small.reduce((s, r) => s + r.due, 0))}</p>
+              <p className="text-[11px] font-bold text-amber-600">অনেক সময় দোকান অল্প কম দিয়ে ধরে নেয় মকুব। চাইলে এক এক করে মকুব লিখুন, প্রতিটা আলাদা রেকর্ড থাকবে।</p>
+            </div>
+            <span className="text-amber-700 font-black shrink-0">{showSmall ? '▲' : '▼'}</span>
+          </button>
+          {showSmall && (
+            <div className="divide-y divide-amber-100 bg-white">
+              {small.map(r => (
+                <div key={r.id} className="p-3 flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-black text-[13px] text-slate-900 truncate">{r.name}</p>
+                    {r.address && <p className="text-[11px] font-bold text-slate-400 truncate">{r.address}</p>}
+                  </div>
+                  <p className="font-black text-[13px] text-rose-600 shrink-0">{tk(r.due)}</p>
+                  <button onClick={() => waiveSmall(r)} disabled={!!waiving} className="text-[11px] font-black px-2 py-1 rounded-lg bg-amber-100 text-amber-800 shrink-0 disabled:opacity-60">
+                    {waiving === r.id ? '…' : '🤝 মকুব'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* আজকের আদায় তালিকা */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
