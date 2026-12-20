@@ -35,61 +35,6 @@ const App: React.FC = () => {
   const [dbError, setDbError] = useState(false);
   const [toast, setToast] = useState<{title: string, message: string} | null>(null);
 
-  // 🔔 Background & Real-time Notification Engine
-  useEffect(() => {
-    if (user && user.customer_id) {
-      // 1. Request Browser Permission on Login
-      if ("Notification" in window) {
-        if (Notification.permission === "default") {
-          Notification.requestPermission();
-        }
-      }
-
-      // 2. Persistent Real-time Listener
-      const channel = supabase
-        .channel(`cust_alerts_v2_${user.customer_id}`)
-        .on(
-          'postgres_changes',
-          { 
-            event: 'INSERT', 
-            schema: 'public', 
-            table: 'notifications', 
-            filter: `customer_id=eq.${user.customer_id}` 
-          },
-          (payload: any) => {
-            const { title, message } = payload.new;
-            
-            // Play sound if possible
-            try { new Audio('https://assets.mixkit.co/active_storage/sfx/2358/2358-preview.mp3').play(); } catch(e){}
-
-            // Show In-App Toast
-            setToast({ title, message });
-            setTimeout(() => setToast(null), 8000);
-
-            // Show Browser Push Notification (Works in background/PWA)
-            if (Notification.permission === "granted") {
-               if ('serviceWorker' in navigator) {
-                  navigator.serviceWorker.ready.then(registration => {
-                    registration.showNotification(title, {
-                      body: message,
-                      icon: 'https://r.jina.ai/i/0f7939be338446b5a32b904586927500',
-                      vibrate: [200, 100, 200],
-                      badge: 'https://r.jina.ai/i/0f7939be338446b5a32b904586927500',
-                      tag: 'ifza-alert-' + Date.now()
-                    } as any);
-                  });
-               } else {
-                  new Notification(title, { body: message });
-               }
-            }
-          }
-        )
-        .subscribe();
-
-      return () => { supabase.removeChannel(channel); };
-    }
-  }, [user]);
-
   useEffect(() => {
     const boot = async () => {
       try {

@@ -211,11 +211,6 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
          // (আগে এখানে delivery_tasks-এ লেখার চেষ্টা হতো, কিন্তু ডেটাবেস সেটা সবসময় ফিরিয়ে দিত; এখন উপরের meta.dh_memo_id দিয়েই চলে)
 
          const txIdShort: string = String(txData.id).slice(-6).toUpperCase();
-                  await supabase.from('notifications').insert([{
-            customer_id: req.customer_id, title: isBooking ? `বুকিং জমা #${txIdShort}` : `কালেকশন জমা #${txIdShort}`,
-                  message: `৳${toLocale(req.amount)} ${isBooking ? 'বুকিং জমা' : 'হিসেবে গ্রহণ'} হয়েছে। (${req.company})`,
-            type: 'PAYMENT'
-         }]);
          await supabase.from('collection_requests').delete().eq('id', req.id);
 
          // --- ম্যানুয়াল মেসেজ টার্মিনাল ওপেন করা ---
@@ -267,7 +262,6 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
       if (!confirm(`আপনি কি নিশ্চিত এই জমার এন্ট্রিটি (#${txIdShort}) ডিলিট করতে চান?`)) return;
       setIsSaving(true);
       try {
-         await supabase.from('notifications').delete().eq('customer_id', tx.customer_id).ilike('message', `%#${txIdShort}%`);
          const { error } = await supabase.rpc('ifza_delete_transaction', { p_id: tx.id, p_by: user?.name || null });
          if (error) throw error;
          fetchData();

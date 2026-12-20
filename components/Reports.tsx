@@ -61,9 +61,6 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'collection_requests' }, () => {
         if (activeReport !== 'MAIN' && activeReport !== 'CUSTOMER_LEDGER') fetchReport(activeReport);
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
-        if (activeReport !== 'MAIN' && activeReport !== 'CUSTOMER_LEDGER') fetchReport(activeReport);
-      })
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
@@ -86,7 +83,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
           supabase.from('company_ledger').select('items_json').eq('company', dbCompany).eq('type', 'PURCHASE'),
           supabase.from('transactions').select('items, payment_type').eq('company', dbCompany),
           supabase.from('replacements').select('product_id, product_name, qty').eq('company', dbCompany),
-          supabase.from('bookings').select('items').eq('company', dbCompany)
+          Promise.resolve({ data: [] as any[] })
         ]);
 
         const productsList = prodRes.data || [];
@@ -162,11 +159,8 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
         setReportData(data || []);
       }
       else if (type === 'BOOKING_LOG') {
-        const { data } = await supabase
-          .from('bookings')
-          .select('*, customers(name, address, phone)')
-          .eq('company', dbCompany)
-          .order('created_at', { ascending: false });
+        // পুরোনো বুকিং টেবিল আর নেই; বুকিং এখন আলাদা বুকিং খাতায়
+        const data: any[] = [];
 
         const flattened: any[] = [];
         data?.forEach((b: any) => {
@@ -363,7 +357,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
         const [prodRes, txRes, bookRes, replRes] = await Promise.all([
           supabase.from('products').select('*').eq('company', dbCompany).order('name'),
           supabase.from('transactions').select('items, payment_type, created_at').eq('company', dbCompany),
-          supabase.from('bookings').select('items, created_at').eq('company', dbCompany),
+          Promise.resolve({ data: [] as any[] }),
           supabase.from('replacements').select('product_id, qty, created_at').eq('company', dbCompany)
         ]);
 

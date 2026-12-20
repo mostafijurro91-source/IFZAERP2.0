@@ -53,7 +53,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
       const [prodRes, custRes, bkRes, expRes, rebRes] = await Promise.all([
         supabase.from('products').select('id, db_price, tp, stock').eq('company', dbCompany),
         supabase.from('customers').select('id'),
-        supabase.from('bookings').select('customer_id, advance_amount, status').eq('company', dbCompany).neq('status', 'COMPLETED'),
+        Promise.resolve({ data: [] as any[] }), // পুরোনো বুকিং টেবিল আর ব্যবহার হয় না (বুকিং এখন আলাদা বুকিং খাতায়)
         // অনুমোদিত খরচ (ভ্যান ভাড়া, গিফট, অন্যান্য) — বেছে নেওয়া বছরের
         supabase.from('ifza_expenses').select('amount, exp_date').eq('company', dbCompany).eq('status', 'APPROVED').gte('exp_date', `${year}-01-01`).lte('exp_date', `${year}-12-31`),
         // কোম্পানির কমিশন (বিক্রির মাসে ধরা হয়; পরে পাওয়া টাকা সেই মাসেই বসে)

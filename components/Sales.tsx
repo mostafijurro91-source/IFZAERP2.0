@@ -468,18 +468,11 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
   const handleDeleteMemo = async (memo: any) => {
     if (!user.role.includes('ADMIN') && !user.role.includes('STAFF')) return;
     const memoNo = getMemoNo(memo.id, memo.created_at, memo.meta);
-    const confirmMsg = `আপনি কি নিশ্চিত এই মেমোটি (${memoNo}) ডিলিট করতে চান? এটি ডিলিট করলে মাল স্টকে ফেরত যাবে এবং নোটিফিকেশন মুছে যাবে।`;
+    const confirmMsg = `আপনি কি নিশ্চিত এই মেমোটি (${memoNo}) ডিলিট করতে চান? এটি ডিলিট করলে মাল স্টকে ফেরত যাবে।`;
     if (!confirm(confirmMsg)) return;
 
     setLoading(true);
     try {
-      // 2. 🔔 Delete associated notifications from customer inbox
-      await supabase
-        .from('notifications')
-        .delete()
-        .eq('customer_id', memo.customer_id)
-        .ilike('message', `%${memoNo}%`);
-
       // 3. মেমো মুছুন — ডেটাবেস নিজেই স্টক, মেমোর নগদ জমা আর রিপ্লেস ফেরত নেয়
       const { error } = await supabase.rpc('ifza_delete_transaction', { p_id: memo.id, p_by: user.name });
       if (error) throw error;

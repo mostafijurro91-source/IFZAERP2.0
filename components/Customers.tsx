@@ -359,8 +359,6 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
 
     setIsSaving(true);
     try {
-      // Delete notification first if exists
-      await supabase.from('notifications').delete().eq('customer_id', tx.customer_id).ilike('message', `%#${txIdShort}%`);
       // মেমো হলে ডেটাবেস নিজেই স্টক, মেমোর নগদ জমা আর রিপ্লেস ফেরত নেয়
       const { error } = await supabase.rpc('ifza_delete_transaction', { p_id: tx.id, p_by: userName });
       if (error) throw error;
