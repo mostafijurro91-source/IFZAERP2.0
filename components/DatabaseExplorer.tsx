@@ -12,7 +12,6 @@ const DatabaseExplorer: React.FC = () => {
    // আনুমানিক ডেটা ওজন (Bytes per row)
    const tableWeights: Record<string, number> = {
       'advertisements': 51200,      // ৫০ কেবি (ছবির জন্য)
-      'bookings': 1500,             // ১.৫ কেবি (আইটেম লিস্টের জন্য)
       'collection_requests': 800,   // ০.৮ কেবি
       'company_ledger': 1200,       // ১.২ কেবি
       'customers': 500,             // ০.৫ কেবি
@@ -26,12 +25,11 @@ const DatabaseExplorer: React.FC = () => {
 
    const tableList = [
       { name: 'advertisements', icon: '📢', desc: 'ক্যাটালগ ও বিজ্ঞাপন' },
-      { name: 'bookings', icon: '📅', desc: 'বুকিং অর্ডারসমূহ' },
       { name: 'collection_requests', icon: '💰', desc: 'টাকা জমার রিকোয়েস্ট' },
       { name: 'company_ledger', icon: '📒', desc: 'কোম্পানি পারচেজ ও খরচ' },
       { name: 'customers', icon: '👥', desc: 'দোকান ও কাস্টমার প্রোফাইল' },
       { name: 'delivery_tasks', icon: '🚚', desc: 'ডেলিভারি ও ট্র্যাকিং জব' },
-      { name: 'market_orders', icon: '🛍️', desc: 'কাস্টমারদের মার্কেট অর্ডার' },
+      { name: 'market_orders', icon: '🛍️', desc: 'SR-দের অর্ডার' },
       { name: 'products', icon: '📦', desc: 'ইনভেন্টরি পণ্য তালিকা' },
       { name: 'replacements', icon: '🔄', desc: 'রিপ্লেসমেন্ট ক্লেইম' },
       { name: 'transactions', icon: '📄', desc: 'লেনদেন ও সেলস মেমো' },

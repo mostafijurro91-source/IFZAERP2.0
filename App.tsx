@@ -14,7 +14,6 @@ import DeliveryHub from './components/DeliveryHub';
 import Login from './components/Login';
 import MarketingPage from './components/MarketingPage';
 import CustomerPortal from './components/CustomerPortal';
-import Tracking from './components/Tracking';
 import DatabaseExplorer from './components/DatabaseExplorer';
 import { User, Company, CompanyRecord } from './types';
 import { supabase, checkSupabaseConnection, db } from './lib/supabase';
@@ -29,13 +28,54 @@ import SrOrders from './components/SrOrders';
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [showLogin, setShowLogin] = useState(false);
-  const [activeTab, setActiveTab] = useState(() => localStorage.getItem('ifza_active_tab') || 'dashboard');
+  const [activeTab, setActiveTab] = useState(() => { const t = localStorage.getItem('ifza_active_tab') || 'dashboard'; return t === 'github_sync' ? 'team' : t; });
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<Company>(() => (localStorage.getItem('ifza_company') as Company) || 'Transtec');
   const [initialized, setInitialized] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [dbError, setDbError] = useState(false);
-  const [toast, setToast] = useState<{title: string, message: string} | null>(null);
+  const [toast, setToast] = useState<{title: string, message: string, tab?: string} | null>(null);
+
+  // 🔔 নোটিফিকেশন: নতুন কালেকশন জমা আর নতুন SR অর্ডার এলে অ্যাডমিন সাথে সাথে জানতে পারেন;
+  // SR-এর অর্ডার থেকে মেমো হলে বা বাতিল হলে SR জানতে পারেন। পাতার ভেতরে বার্তা + শব্দ, ফোনে অনুমতি থাকলে ফোনের নোটিফিকেশনও।
+  useEffect(() => {
+    if (!user || (user.role !== 'ADMIN' && user.role !== 'STAFF')) return;
+    if ('Notification' in window && Notification.permission === 'default') {
+      try { Notification.requestPermission(); } catch { /* কিছু ফোনে চলে না */ }
+    }
+    const notify = (title: string, message: string, tab: string) => {
+      setToast({ title, message, tab });
+      setTimeout(() => setToast(t => (t && t.title === title ? null : t)), 10000);
+      try { navigator.vibrate?.([200, 100, 200]); } catch { /* ignore */ }
+      try {
+        if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+          if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(r => r.showNotification(title, { body: message, tag: 'ifza-' + Date.now() } as any));
+          else new Notification(title, { body: message });
+        }
+      } catch { /* ignore */ }
+    };
+    const money = (v: any) => '৳' + Math.round(Number(v) || 0).toLocaleString('en-IN');
+    let ch = supabase.channel(`ifza-alerts-${user.id}`);
+    if (user.role === 'ADMIN') {
+      ch = ch
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'collection_requests' }, (p: any) => {
+          const r = p.new || {};
+          notify('💰 নতুন কালেকশন জমা', `${r.submitted_by || 'স্টাফ'} ${money(r.amount)} জমা দিয়েছেন (${r.company || ''})। অনুমোদন করুন।`, 'collections');
+        })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'market_orders' }, (p: any) => {
+          const r = p.new || {};
+          notify('🧾 নতুন SR অর্ডার', `${r.created_by || 'SR'} একটা অর্ডার পাঠিয়েছেন, আনুমানিক ${money(r.total_amount)} (${r.company || ''})।`, 'sr_orders');
+        });
+    } else {
+      ch = ch.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'market_orders', filter: `staff_id=eq.${user.id}` }, (p: any) => {
+        const r = p.new || {};
+        if (r.status === 'COMPLETED') notify('✅ অর্ডারের মেমো হয়েছে', `আপনার ${money(r.total_amount)}-এর অর্ডারের মেমো তৈরি হয়েছে।`, 'sr_orders');
+        if (r.status === 'CANCELLED') notify('❌ অর্ডার বাতিল', `আপনার ${money(r.total_amount)}-এর একটা অর্ডার বাতিল হয়েছে।`, 'sr_orders');
+      });
+    }
+    ch.subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [user?.id, user?.role]);
 
   useEffect(() => {
     const boot = async () => {
@@ -194,7 +234,7 @@ const App: React.FC = () => {
               <h4 className="font-black text-slate-900 uppercase italic text-sm tracking-tighter">{toast.title}</h4>
               <p className="text-[11px] font-bold text-slate-500 mt-2 leading-relaxed">{toast.message}</p>
               <div className="mt-4 flex gap-2">
-                 <button onClick={() => { setActiveTab(user.role === 'CUSTOMER' ? 'portal_ledger' : 'collections'); setToast(null); }} className="bg-slate-900 text-white px-4 py-2 rounded-xl text-[9px] font-black uppercase">দেখুন ➔</button>
+                 <button onClick={() => { setActiveTab(toast.tab || (user.role === 'CUSTOMER' ? 'portal_ledger' : 'collections')); setToast(null); }} className="bg-slate-900 text-white px-4 py-2 rounded-xl text-[9px] font-black uppercase">দেখুন ➔</button>
                  <button onClick={() => setToast(null)} className="text-slate-400 font-bold text-[9px] uppercase px-4 py-2">পরে</button>
               </div>
            </div>
@@ -268,7 +308,6 @@ const App: React.FC = () => {
             {activeTab === 'reports' && <Reports company={selectedCompany} userRole={user.role} userName={user.name} />}
             {activeTab === 'team' && <Team />}
             {activeTab === 'db_explorer' && <DatabaseExplorer />}
-            {activeTab === 'github_sync' && <Tracking />}
             {activeTab === 'company_settings' && <CompanySettings onUpdate={() => db.getCompanies().then(setCompanies)} />}
           </div>
         </div>

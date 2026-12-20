@@ -144,9 +144,30 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
     return { oldCount: old.length, oldAmt: old.reduce((s, r) => s + r.due, 0) };
   }, [rows]);
 
+  const reminderText = (r: DueRow) => `সম্মানিত গ্রাহক ${r.name}, ${company}-এর হিসাবে আপনার বাকি ${tk(r.due)}। সুবিধামতো সময়ে পরিশোধ করার অনুরোধ রইল। ধন্যবাদ, IFZA।`;
+
+  // ৩০ দিনের বেশি টাকা না দেওয়া সব দোকানে একসাথে মনে করানো (একবার নিশ্চিত করলে একে একে যায়)
+  const [bulk, setBulk] = useState<{ done: number; total: number; failed: number } | null>(null);
+  const remindAllOld = async () => {
+    const targets = rows.filter(r => r.days >= 30 && r.phone && smsState[r.id] !== 'sent');
+    if (targets.length === 0) return alert('৩০ দিনের বেশি পুরোনো বাকির কোনো দোকানে নম্বর নেই, বা সবাইকে আগেই পাঠানো হয়েছে।');
+    if (!confirm(`${targets.length}টা দোকানে বাকির এসএমএস যাবে (প্রতিটায় নিজের বাকির অঙ্ক)। নমুনা:\n\n${reminderText(targets[0])}\n\nপাঠাবেন?`)) return;
+    let done = 0, failed = 0;
+    setBulk({ done, total: targets.length, failed });
+    for (const r of targets) {
+      setSmsState(st => ({ ...st, [r.id]: 'sending' }));
+      const res = await sendSMS(r.phone, reminderText(r), r.id);
+      setSmsState(st => ({ ...st, [r.id]: res.success ? 'sent' : 'error' }));
+      done++; if (!res.success) failed++;
+      setBulk({ done, total: targets.length, failed });
+    }
+    alert(`${done - failed}টা এসএমএস গেছে${failed ? `, ${failed}টা যায়নি` : ''}।`);
+    setBulk(null);
+  };
+
   const remind = async (r: DueRow) => {
     if (!r.phone) return;
-    const msg = `সম্মানিত গ্রাহক ${r.name}, ${company}-এর হিসাবে আপনার বাকি ${tk(r.due)}। সুবিধামতো সময়ে পরিশোধ করার অনুরোধ রইল। ধন্যবাদ, IFZA।`;
+    const msg = reminderText(r);
     if (!confirm(`${r.name}-কে (${r.phone}) এই এসএমএস যাবে:\n\n${msg}\n\nপাঠাবেন?`)) return;
     setSmsState(s => ({ ...s, [r.id]: 'sending' }));
     const res = await sendSMS(r.phone, msg, r.id);
@@ -197,7 +218,14 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
             <h3 className="font-black text-slate-900 text-sm">💰 আজ যেসব দোকানে টাকা তুলতে যাবেন — {company}</h3>
             <p className="text-[11px] font-bold text-slate-400">পুরোনো বাকি আগে। A = ৩০ দিনের মধ্যে টাকা দিয়েছে, B = ৩১-৬০ দিন, C = ৬০ দিনের বেশি।</p>
           </div>
-          <button onClick={load} className="text-[11px] font-black text-cyan-700 shrink-0">↻ আবার হিসাব</button>
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <button onClick={load} className="text-[11px] font-black text-cyan-700">↻ আবার হিসাব</button>
+            {isAdmin && (
+              <button onClick={remindAllOld} disabled={!!bulk} className="text-[11px] font-black px-2 py-1 rounded-lg bg-blue-600 text-white disabled:opacity-60">
+                {bulk ? `পাঠানো হচ্ছে ${bulk.done}/${bulk.total}` : '📨 ৩০ দিনের পুরোনো সবাইকে মনে করান'}
+              </button>
+            )}
+          </div>
         </div>
         {rows.length === 0 ? (
           <p className="p-4 text-sm font-bold text-slate-400">এই কোম্পানিতে ৫০০ টাকার বেশি বাকি কারো নেই।</p>

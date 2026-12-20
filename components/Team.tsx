@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Company, UserRole } from '../types';
 import { supabase } from '../lib/supabase';
+import Tracking from './Tracking';
 
 const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
   if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
@@ -26,6 +27,7 @@ const Team: React.FC = () => {
   const [pwFor, setPwFor] = useState<any | null>(null);
   const [newPw, setNewPw] = useState('');
   const [pwSaving, setPwSaving] = useState(false);
+  const [view, setView] = useState<'team' | 'map'>('team');
   const [formData, setFormData] = useState({ username: '', password: '', name: '', role: 'STAFF' as UserRole, company: 'Transtec' as Company });
 
   useEffect(() => {
@@ -91,8 +93,18 @@ const Team: React.FC = () => {
     finally { setPwSaving(false); }
   };
 
+  const switcher = (
+    <div className="flex gap-2 mb-6">
+      <button onClick={() => setView('team')} className={`flex-1 py-3 rounded-2xl text-[12px] font-black ${view === 'team' ? 'bg-slate-900 text-white' : 'bg-white text-slate-500 border border-slate-200'}`}>👥 টিম ও পাসওয়ার্ড</button>
+      <button onClick={() => setView('map')} className={`flex-1 py-3 rounded-2xl text-[12px] font-black ${view === 'map' ? 'bg-slate-900 text-white' : 'bg-white text-slate-500 border border-slate-200'}`}>📍 লাইভ ম্যাপ ও চলার পথ</button>
+    </div>
+  );
+
+  if (view === 'map') return <div>{switcher}<Tracking /></div>;
+
   return (
     <div className="space-y-8 pb-32">
+      {switcher}
       <div className="bg-slate-900 p-8 rounded-[3.5rem] flex flex-col md:flex-row justify-between items-center gap-6 shadow-2xl border border-white/5">
         <div className="flex items-center gap-6">
            <div className="w-16 h-16 bg-blue-600 rounded-3xl flex items-center justify-center text-3xl shadow-xl italic font-black text-white transition-transform hover:rotate-3">T</div>

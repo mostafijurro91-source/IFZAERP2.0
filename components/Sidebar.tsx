@@ -119,8 +119,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'db_explorer', label: '🗄️ ডেটাবেজ এক্সপ্লোরার', roles: ['ADMIN'] },
     { id: 'company_settings', label: '⚙️ কোম্পানি সেটিংস', roles: ['ADMIN'] },
     { id: 'reports', label: '📁 অল রিপোর্টস', roles: ['ADMIN', 'STAFF'] },
-    { id: 'team', label: '🛡️ টিম মনিটরিং', roles: ['ADMIN'] },
-    { id: 'github_sync', label: '📍 লাইভ ম্যাপ ও চলার পথ', roles: ['ADMIN'] }
+    { id: 'team', label: '🛡️ টিম ও লাইভ ম্যাপ', roles: ['ADMIN'] }
   ].filter(m => m.roles.includes(user.role));
 
   return (
