@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f766e">
+<title>আপনার হিসাব | IFZA</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* দোকানদারের জন্য সহজ পাতা: পাসওয়ার্ড নেই, শুধু নিজের বাকি, শেষ মেমো আর শেষ জমা */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #f1f5f9; color: #0f172a; }
+  body { font-family: 'Hind Siliguri', 'Noto Sans Bengali', 'Nirmala UI', sans-serif; font-size: 19px; line-height: 1.5; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 16px 14px 40px; }
+  .shop { font-size: 22px; font-weight: 700; margin: 4px 4px 12px; }
+  .card { background: #fff; border-radius: 22px; padding: 18px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(15,23,42,.06); }
+  .due { background: #b91c1c; color: #fff; text-align: center; padding: 26px 16px; }
+  .due.ok { background: #047857; }
+  .due.adv { background: #0369a1; }
+  .due .lbl { font-size: 22px; font-weight: 600; opacity: .95; }
+  .due .amt { font-size: 52px; font-weight: 700; line-height: 1.15; margin-top: 6px; }
+  .cos { margin-top: 14px; border-top: 1px solid rgba(255,255,255,.35); padding-top: 10px; }
+  .cos div { display: flex; justify-content: space-between; font-size: 19px; padding: 3px 4px; }
+  h2 { font-size: 21px; margin: 0 0 8px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 11px 2px; border-bottom: 1px solid #e2e8f0; gap: 10px; }
+  .row:last-child { border-bottom: 0; }
+  .row .d { font-size: 18px; }
+  .row .c { font-size: 15px; color: #64748b; }
+  .row .a { font-size: 21px; font-weight: 700; white-space: nowrap; }
+  .memo .a { color: #b91c1c; }
+  .dep .a { color: #047857; }
+  .tag { display: inline-block; font-size: 14px; background: #fef3c7; color: #92400e; border-radius: 8px; padding: 0 8px; margin-left: 4px; }
+  .empty { color: #64748b; font-size: 17px; padding: 6px 2px; }
+  .foot { text-align: center; color: #64748b; font-size: 15px; margin-top: 8px; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 16px; background: #0f172a; color: #fff; font: inherit; font-weight: 700; font-size: 19px; padding: 14px; margin-top: 10px; }
+  .msg { text-align: center; padding: 40px 18px; font-size: 21px; }
+  .spin { width: 42px; height: 42px; border: 5px solid #cbd5e1; border-top-color: #0f766e; border-radius: 50%; margin: 60px auto 14px; animation: s 0.9s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="spin"></div><p class="msg" style="padding-top:0">হিসাব আনা হচ্ছে…</p></div>
+<script>
+(function () {
+  var SB = 'https://vtlsluworsdcluuruneo.supabase.co';
+  var KEY = 'sb_publishable_jW3_lTufbsuNDax_0OIgGQ__U09OUtb';
+  var app = document.getElementById('app');
+
+  function token() {
+    var m = location.pathname.match(/\/s\/([A-Za-z0-9]{8,16})/);
+    if (m) return m[1];
+    var q = new URLSearchParams(location.search).get('t');
+    return q && /^[A-Za-z0-9]{8,16}$/.test(q) ? q : '';
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function tk(n) { return '৳' + Math.round(Math.abs(Number(n) || 0)).toLocaleString('bn-BD'); }
+  function day(iso) {
+    try { return new Date(iso).toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'long', year: 'numeric' }); }
+    catch (e) { return String(iso).slice(0, 10); }
+  }
+  function time(iso) {
+    try { return new Date(iso).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+  function message(text, retry) {
+    app.innerHTML = '<div class="card msg">' + text + (retry ? '<button class="btn" id="again">আবার চেষ্টা করুন</button>' : '') + '</div>';
+    if (retry) document.getElementById('again').onclick = load;
+  }
+
+  function render(d) {
+    var total = Number(d.total) || 0;
+    var cls = total >= 1 ? '' : (total <= -1 ? ' adv' : ' ok');
+    var lbl = total >= 1 ? 'আপনার বাকি' : (total <= -1 ? 'আপনার অগ্রিম জমা আছে' : 'আপনার কোনো বাকি নেই');
+    var h = '<div class="shop">' + esc(d.name) + '</div>';
+    h += '<div class="card due' + cls + '"><div class="lbl">' + lbl + '</div>';
+    if (Math.abs(total) >= 1) h += '<div class="amt">' + tk(total) + '</div>';
+    else h += '<div class="amt">✅</div>';
+    var cos = d.companies || [];
+    if (cos.length > 1) {
+      h += '<div class="cos">';
+      cos.forEach(function (c) { h += '<div><span>' + esc(c.company) + '</span><b>' + (c.due < 0 ? 'অগ্রিম ' : '') + tk(c.due) + '</b></div>'; });
+      h += '</div>';
+    } else if (cos.length === 1) {
+      h += '<p style="margin:10px 0 0;font-size:18px;opacity:.9">' + esc(cos[0].company) + '</p>';
+    }
+    h += '</div>';
+
+    h += '<div class="card memo"><h2>🧾 শেষ মেমো</h2>';
+    if (!(d.memos || []).length) h += '<div class="empty">কোনো মেমো নেই</div>';
+    (d.memos || []).forEach(function (m) {
+      var ret = Number(m.amount) < 0;
+      h += '<div class="row"><div><div class="d">' + day(m.at) + '</div><div class="c">' + esc(m.company) + (ret ? ' · মাল ফেরত' : '') + '</div></div><div class="a">' + (ret ? '−' : '') + tk(m.amount) + '</div></div>';
+    });
+    h += '</div>';
+
+    h += '<div class="card dep"><h2>💰 শেষ জমা</h2>';
+    if (!(d.deposits || []).length) h += '<div class="empty">কোনো জমা নেই</div>';
+    (d.deposits || []).forEach(function (p) {
+      h += '<div class="row"><div><div class="d">' + day(p.at) + '</div><div class="c">' + esc(p.company) + (p.waiver ? ' <span class="tag">ছাড়</span>' : '') + '</div></div><div class="a">' + tk(p.amount) + '</div></div>';
+    });
+    h += '</div>';
+
+    h += '<button class="btn" id="again">🔄 আবার দেখুন</button>';
+    h += '<p class="foot">' + (d.as_of ? 'হিসাব দেখা হলো: ' + time(d.as_of) + '<br>' : '') + 'হিসাবে কিছু ভুল মনে হলে ডিলারকে জানান · IFZA</p>';
+    app.innerHTML = h;
+    document.getElementById('again').onclick = load;
+  }
+
+  function load() {
+    var t = token();
+    if (!t) { message('লিংকটা ঠিক নেই। SMS-এর পুরো লিংকটা চাপুন।', false); return; }
+    app.innerHTML = '<div class="spin"></div><p class="msg" style="padding-top:0">হিসাব আনা হচ্ছে…</p>';
+    fetch(SB + '/rest/v1/rpc/ifza_shop_view', {
+      method: 'POST',
+      headers: { 'apikey': KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_token: t })
+    }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (d) {
+        if (!d || d.error === 'not_found') message('এই লিংকটা আর চালু নেই।<br>নতুন লিংকের জন্য ডিলারকে জানান।', false);
+        else if (d.error) message('এখন একটু ব্যস্ত। কিছুক্ষণ পরে আবার চেষ্টা করুন।', true);
+        else render(d);
+      })
+      .catch(function () { message('ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।', true); });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

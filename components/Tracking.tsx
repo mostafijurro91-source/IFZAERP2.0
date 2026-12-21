@@ -69,7 +69,7 @@ const Tracking: React.FC = () => {
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const [staffRes, tasksRes] = await Promise.all([
         supabase.from('users').select('id, name, role, company, last_lat, last_lng, last_seen').in('role', ['DELIVERY', 'STAFF', 'ADMIN']),
-        supabase.from('delivery_tasks').select('*, customers(*)').gte('created_at', today.toISOString())
+        supabase.from('delivery_tasks').select('*, customers(id, name, phone, address, lat, lng)').gte('created_at', today.toISOString())
       ]);
 
       setStaff(staffRes.data || []);

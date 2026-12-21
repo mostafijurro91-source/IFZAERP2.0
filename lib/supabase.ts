@@ -6,6 +6,9 @@ const SUPABASE_KEY = "sb_publishable_jW3_lTufbsuNDax_0OIgGQ__U09OUtb";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
+// দোকানের যে ঘরগুলো স্টাফ পড়তে পারে (পোর্টালের পাসওয়ার্ড বাদ; সেটা শুধু অ্যাডমিন ifza_customer_portal_secrets দিয়ে দেখেন)
+export const CUSTOMER_COLS = 'id, name, phone, address, created_at, lat, lng, proprietor_phone, portal_username, portal_session_version';
+
 /**
  * Normalizes company names.
  * In the new dynamic system, it mostly cleans up whitespace.
@@ -24,7 +27,7 @@ export const checkSupabaseConnection = async (): Promise<boolean> => {
 
 export const db = {
   async getCustomers() {
-    const { data, error } = await supabase.from('customers').select('*').order('name');
+    const { data, error } = await supabase.from('customers').select(CUSTOMER_COLS).order('name');
     if (error) throw error;
     return data || [];
   },

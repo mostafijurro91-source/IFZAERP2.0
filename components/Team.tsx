@@ -59,7 +59,7 @@ const Team: React.FC = () => {
     try {
       const [{ data: userData }, { data: shopData }] = await Promise.all([
         supabase.rpc('ifza_admin_users'),
-        supabase.from('customers').select('*')
+        supabase.from('customers').select('id, name, address, lat, lng')
       ]);
       setUsers(userData || []);
       setShops(shopData || []);

@@ -5,6 +5,7 @@ import { supabase, mapToDbCompany, db, bdToday, bdDayStart, bdDayEnd } from '../
 import ExpensePanel from './ExpensePanel';
 import { parseAmount, toLocale } from '../lib/utils';
 import SmsSendButton from './SmsSendButton';
+import { withShopLink } from '../lib/shopLink';
 import { getWaiverMax, isWaiverTx, requestShort, recordWaiver } from '../lib/waiver';
 
 interface CollectionsProps {
@@ -106,7 +107,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
          const [custRes, reqRes, txRes] = await Promise.all([
             db.getCustomers(),
             supabase.from('collection_requests').select('*, customers(name, address, phone)').eq('status', 'PENDING').order('created_at', { ascending: false }),
-            supabase.from('transactions').select('*, customers(name)').gte('created_at', bdDayStart(today)).order('created_at', { ascending: false })
+            supabase.from('transactions').select('*, customers(name, phone)').gte('created_at', bdDayStart(today)).order('created_at', { ascending: false })
          ]);
 
          setCustomers(custRes || []);
@@ -264,7 +265,8 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                   else if (tx.payment_type === 'COLLECTION') totalDue -= a;
                });
 
-               const msg = `প্রিয় কাস্টমার, আপনার ${req.company} কোম্পানির ${isBooking ? 'বুকিং বাবদ' : 'বকেয়া বাবদ'} ৳${toLocale(req.amount)} জমা গ্রহণ করা হয়েছে। আপনার বর্তমান মোট বকেয়া ৳${totalDue.toLocaleString()}। ধন্যবাদ - ইফজা ইআরপি`;
+               // শেষে দোকানের নিজের লিংক: চাপলেই পাসওয়ার্ড ছাড়া নিজের বাকি, মেমো আর জমা দেখবে
+               const msg = await withShopLink(`প্রিয় কাস্টমার, আপনার ${req.company} কোম্পানির ${isBooking ? 'বুকিং বাবদ' : 'বকেয়া বাবদ'} ৳${toLocale(req.amount)} জমা গ্রহণ করা হয়েছে। আপনার বর্তমান মোট বকেয়া ৳${totalDue.toLocaleString()}। ধন্যবাদ - ইফজা ইআরপি`, req.customer_id);
                
                // Set notification and show modal manually (No automatic API call as requested)
                setPendingNotification({ phone: req.customers.phone, msg: msg });
@@ -498,9 +500,9 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                                  <p className={`text-lg font-black italic ${isWaiverTx(tx) ? 'text-amber-600' : 'text-emerald-700'}`}>{isWaiverTx(tx) ? '🤝 মকুব ' : ''}৳{safeFormat(tx.amount)}</p>
                                  {!isWaiverTx(tx) && (<>
                                  <button
-                                    onClick={() => {
+                                    onClick={async () => {
                                        if (!tx.customers?.phone) { alert('কাস্টমারের ফোন নাম্বার পাওয়া যায়নি!'); return; }
-                                       setPendingNotification({ phone: tx.customers.phone, msg: `প্রিয় কাস্টমার, আপনার ${tx.company} কোম্পানির বকেয়া বাবদ ৳${toLocale(tx.amount)} জমা গ্রহণ করা হয়েছে। ধন্যবাদ - ইফজা ইআরপি` });
+                                       setPendingNotification({ phone: tx.customers.phone, msg: await withShopLink(`প্রিয় কাস্টমার, আপনার ${tx.company} কোম্পানির বকেয়া বাবদ ৳${toLocale(tx.amount)} জমা গ্রহণ করা হয়েছে। ধন্যবাদ - ইফজা ইআরপি` , tx.customer_id) });
                                        setShowNotificationModal(true);
                                     }}
                                     className="text-blue-500 hover:text-blue-700 transition-all text-sm"

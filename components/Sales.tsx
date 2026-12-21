@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Company, UserRole, User, Product, formatCurrency } from '../types';
-import { supabase, db, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
+import { supabase, CUSTOMER_COLS, db, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import SmsSendButton from './SmsSendButton';
@@ -147,7 +147,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
     try {
       const [pRes, cRes] = await Promise.all([
         supabase.from('products').select('*').eq('company', dbCo).order('name'),
-        supabase.from('customers').select('*').order('name')
+        supabase.from('customers').select(CUSTOMER_COLS).order('name')
       ]);
       setProducts(pRes.data || []);
       setCustomers(cRes.data || []);

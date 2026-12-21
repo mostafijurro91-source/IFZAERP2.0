@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Company, UserRole, formatCurrency, Transaction, Customer, CustomerFinancials } from '../types';
-import { supabase, mapToDbCompany } from '../lib/supabase';
+import { supabase, mapToDbCompany, CUSTOMER_COLS } from '../lib/supabase';
+import ShopLinkModal from './ShopLinkModal';
 // import removed to fix vercel build error
 import { jsPDF } from 'jspdf';
 import * as html2canvasModule from 'html2canvas';
@@ -76,6 +77,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
   });
 
   const isAdmin = role.toUpperCase() === 'ADMIN';
+  const [linkFor, setLinkFor] = useState<any>(null);   // কোন দোকানের হিসাবের লিংক খোলা
 
   const getStaffContacts = (co: Company) => {
     switch (co) {
@@ -105,7 +107,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
   const fetchCustomers = async () => {
     try {
       setLoading(true);
-      const { data: custData, error: ce } = await supabase.from('customers').select('*').order('name');
+      const { data: custData, error: ce } = await supabase.from('customers').select(CUSTOMER_COLS).order('name');
       if (ce) console.error("Customer fetch error:", ce);
 
       let allTx: any[] = [];
@@ -149,20 +151,22 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
     if (isSaving || !isAdmin) return;
     setIsSaving(true);
     try {
-      const payload = {
+      const payload: any = {
         name: formData.name.trim(),
         phone: formData.phone.trim(),
         address: formData.address.trim(),
         portal_username: formData.portal_username.toLowerCase().trim(),
-        portal_password: formData.portal_password.trim() || '123'
       };
+      // পাসওয়ার্ড: নতুন দোকানে আগের মতো; পুরোনো দোকানে শুধু ঘরে কিছু লিখলে তবেই বদলায় (খালি থাকলে আগেরটাই থাকে)
+      if (!editingCustomer) payload.portal_password = formData.portal_password.trim() || '123';
+      else if (formData.portal_password.trim()) payload.portal_password = formData.portal_password.trim();
 
       let customerId = editingCustomer?.id;
       if (editingCustomer) {
         const { error: upError } = await supabase.from('customers').update(payload).eq('id', editingCustomer.id);
         if (upError) throw upError;
       } else {
-        const { data, error: inError } = await supabase.from('customers').insert([payload]).select();
+        const { data, error: inError } = await supabase.from('customers').insert([payload]).select('id');
         if (inError) throw inError;
         if (!data || data.length === 0) {
           throw new Error("সার্ভার থেকে কোনো ডাটা ফেরত আসেনি। অনুগ্রহ করে চেক করুন আপনার ইনসার্ট পারমিশন আছে কিনা।");
@@ -565,12 +569,16 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
                   <span className={!isCompact ? `text-2xl tracking-tighter ${regBal > 1 ? 'text-rose-600' : 'text-emerald-600'}` : ""}>{regBal.toLocaleString()}৳</span>
                 </div>
                 <div className={isCompact ? "col-span-3 flex justify-end gap-2" : "mt-8 flex gap-3 relative z-10"}>
+                  <button onClick={() => setLinkFor(c)} className="w-10 h-10 bg-teal-600 text-white rounded-xl flex items-center justify-center text-xs shadow-xl active:scale-90 hover:bg-teal-700" title="দোকানের হিসাবের লিংক (পাসওয়ার্ড ছাড়া)">🔗</button>
                   <button onClick={() => fetchCustomerLedger(c)} className="w-10 h-10 bg-slate-900 text-white rounded-xl flex items-center justify-center text-xs shadow-xl active:scale-90 hover:bg-indigo-600" title="লেজার দেখুন">📑</button>
                   {isAdmin && (
                     <>
                       <button onClick={async () => {
                         const dbCo = mapToDbCompany(company);
                         const { data: tx } = await supabase.from('transactions').select('amount').eq('customer_id', c.id).eq('company', dbCo).ilike('items->0->note', '%পূর্বের বকেয়া%').maybeSingle();
+                        // পাসওয়ার্ড টেবিলে স্টাফ আর পড়তে পারে না; অ্যাডমিন আলাদাভাবে আনেন
+                        let pw = '';
+                        try { const { data: sec } = await supabase.rpc('ifza_customer_portal_secrets'); pw = (sec || []).find((x: any) => x.id === c.id)?.portal_password || ''; } catch { /* খালি থাকলে আগেরটাই থাকে */ }
                         setEditingCustomer(c);
                         setFormData({
                           name: c.name,
@@ -578,7 +586,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
                           address: c.address || '',
                           money_amount: tx ? tx.amount.toString() : '',
                           portal_username: c.portal_username || '',
-                          portal_password: c.portal_password || ''
+                          portal_password: pw
                         });
                         setShowModal(true);
                       }} className="w-10 h-10 bg-blue-600 text-white rounded-xl flex items-center justify-center text-xs shadow-xl hover:bg-blue-700" title="তথ্য এডিট">📝</button>
@@ -592,6 +600,8 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
           })}
         </div>
       )}
+
+      {linkFor && <ShopLinkModal customer={linkFor} isAdmin={isAdmin} onClose={() => setLinkFor(null)} />}
 
       {/* 📝 ADD/EDIT CUSTOMER MODAL */}
       {showModal && (
@@ -634,7 +644,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
                     <label className="text-[9px] font-black text-slate-500 uppercase ml-2 italic">পাসওয়ার্ড</label>
                     <input
                       type="text"
-                      placeholder="password"
+                      placeholder={editingCustomer ? "খালি রাখলে আগেরটাই থাকবে" : "password"}
                       className="w-full p-4 bg-white/5 border border-white/10 rounded-xl outline-none text-white font-black italic text-sm focus:border-blue-500 transition-all"
                       value={formData.portal_password}
                       onChange={e => setFormData({ ...formData, portal_password: e.target.value })}

@@ -1,6 +1,9 @@
-
 {
   "rewrites": [
+    {
+      "source": "/s/:token",
+      "destination": "/shop.html"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"

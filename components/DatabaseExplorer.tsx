@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, CUSTOMER_COLS } from '../lib/supabase';
 
 const DatabaseExplorer: React.FC = () => {
    const [tables, setTables] = useState<any[]>([]);
@@ -44,7 +44,7 @@ const DatabaseExplorer: React.FC = () => {
       setLoading(true);
       try {
          const counts = await Promise.all(tableList.map(async (t) => {
-            const { count } = await supabase.from(t.name).select('*', { count: 'exact', head: true });
+            const { count } = await supabase.from(t.name).select(t.name === 'customers' ? 'id' : '*', { count: 'exact', head: true });
             const rowCount = count || 0;
             const weight = tableWeights[t.name] || 500;
             const estimatedSizeKB = (rowCount * weight) / 1024;
@@ -67,7 +67,7 @@ const DatabaseExplorer: React.FC = () => {
       setSelectedTable(tableName);
       setFetchingData(true);
       try {
-         const { data } = await supabase.from(tableName).select('*').order('created_at', { ascending: false }).limit(20);
+         const { data } = await supabase.from(tableName).select(tableName === 'customers' ? CUSTOMER_COLS : '*').order('created_at', { ascending: false }).limit(20);   // দোকানের পাসওয়ার্ড এখানে দেখায় না
          setTableData(data || []);
       } catch (err) {
          setTableData([]);

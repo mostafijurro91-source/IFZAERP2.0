@@ -38,7 +38,7 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
         .from('transactions')
         .select(`
           *,
-          customers!inner (*)
+          customers!inner (id, name, phone, address, lat, lng)
         `)
         .eq('payment_type', 'DUE') 
         .gte('created_at', startOfDay)

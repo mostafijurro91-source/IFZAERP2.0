@@ -4,6 +4,7 @@ import { Company, User } from '../types';
 import { supabase, mapToDbCompany } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 import { sendSMS } from '../lib/sms';
+import { withShopLink } from '../lib/shopLink';
 
 // 🧠 স্মার্ট সহকারী: আজ কোন দোকানে টাকা তুলতে যাবেন, কোন রিপ্লেস পড়ে আছে, কোন মাল ফুরিয়ে আসছে।
 // শুধু পড়ে হিসাব করে, ডেটাবেসে কিছু লেখে না (এসএমএস বোতাম চাপলে শুধু সেই এসএমএস যায়)।
@@ -160,12 +161,13 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
   const remindAllOld = async () => {
     const targets = rows.filter(r => r.days >= 30 && r.phone && smsState[r.id] !== 'sent');
     if (targets.length === 0) return alert('৩০ দিনের বেশি পুরোনো বাকির কোনো দোকানে নম্বর নেই, বা সবাইকে আগেই পাঠানো হয়েছে।');
-    if (!confirm(`${targets.length}টা দোকানে বাকির এসএমএস যাবে (প্রতিটায় নিজের বাকির অঙ্ক)। নমুনা:\n\n${reminderText(targets[0])}\n\nপাঠাবেন?`)) return;
+    const sample = await withShopLink(reminderText(targets[0]), targets[0].id);
+    if (!confirm(`${targets.length}টা দোকানে বাকির এসএমএস যাবে (প্রতিটায় নিজের বাকির অঙ্ক আর নিজের হিসাবের লিংক)। নমুনা:\n\n${sample}\n\nপাঠাবেন?`)) return;
     let done = 0, failed = 0;
     setBulk({ done, total: targets.length, failed });
     for (const r of targets) {
       setSmsState(st => ({ ...st, [r.id]: 'sending' }));
-      const res = await sendSMS(r.phone, reminderText(r), r.id);
+      const res = await sendSMS(r.phone, await withShopLink(reminderText(r), r.id), r.id);
       setSmsState(st => ({ ...st, [r.id]: res.success ? 'sent' : 'error' }));
       done++; if (!res.success) failed++;
       setBulk({ done, total: targets.length, failed });
@@ -190,7 +192,7 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
 
   const remind = async (r: DueRow) => {
     if (!r.phone) return;
-    const msg = reminderText(r);
+    const msg = await withShopLink(reminderText(r), r.id);   // শেষে দোকানের নিজের হিসাবের লিংক
     if (!confirm(`${r.name}-কে (${r.phone}) এই এসএমএস যাবে:\n\n${msg}\n\nপাঠাবেন?`)) return;
     setSmsState(s => ({ ...s, [r.id]: 'sending' }));
     const res = await sendSMS(r.phone, msg, r.id);

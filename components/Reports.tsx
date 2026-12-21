@@ -4,7 +4,7 @@ import YearEndForm from './YearEndForm';
 import { isWaiverTx } from '../lib/waiver';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Company, formatCurrency, UserRole, Product, Customer } from '../types';
-import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
+import { supabase, CUSTOMER_COLS, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import * as html2canvasModule from 'html2canvas';
@@ -214,7 +214,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
         setReportData(data || []);
       }
       else if (type === 'CUSTOMER_DUES') {
-        const { data: custs } = await supabase.from('customers').select('*').order('name');
+        const { data: custs } = await supabase.from('customers').select(CUSTOMER_COLS).order('name');
         
         let allTx: any[] = [];
         let page = 0;
@@ -430,7 +430,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
         }).filter(p => p.total_sold !== 0 || p.repl_total !== 0));
       }
       else if (type === 'TOP_CUSTOMERS') {
-        const { data: custs } = await supabase.from('customers').select('*');
+        const { data: custs } = await supabase.from('customers').select(CUSTOMER_COLS);
         let allTx: any[] = [];
         let page = 0;
         while (true) {
