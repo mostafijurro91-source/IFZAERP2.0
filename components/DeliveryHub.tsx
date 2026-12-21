@@ -54,7 +54,9 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
 
       // আজকের ডেলিভারি টাস্ক এবং কালকেশন রিকোয়েস্ট ফিল্টার করে আনা
       const memoIds = data?.map(m => m.id) || [];
-      const [{ data: deliveryLog }, { data: collectionRequests }, { data: approvedColl }] = await Promise.all([
+      // ক্রম মিলিয়ে নেওয়া: ১) delivery_tasks ২) অনুমোদিত আদায় ৩) অপেক্ষমাণ জমার অনুরোধ
+      // (আগে ২ আর ৩ উল্টে যেত, তাই জমা দিলেও মেমো 'অনুমোদনের অপেক্ষায়' বা 'সম্পন্ন' দেখাত না)
+      const [{ data: deliveryLog }, { data: approvedColl }, { data: collectionRequests }] = await Promise.all([
         supabase.from('delivery_tasks').select('*').in('order_id', memoIds),
         // অনুমোদিত আদায়: কালেকশন লেনদেনের meta.dh_memo_id দিয়ে মেমোর সাথে যুক্ত
         memoIds.length ? supabase.from('transactions').select('amount, meta').eq('payment_type', 'COLLECTION').in('meta->>dh_memo_id', memoIds.map(String)) : Promise.resolve({ data: [] as any[] }),
