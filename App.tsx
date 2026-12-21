@@ -17,6 +17,12 @@ import CustomerPortal from './components/CustomerPortal';
 import DatabaseExplorer from './components/DatabaseExplorer';
 import { User, Company, CompanyRecord } from './types';
 import { supabase, checkSupabaseConnection, db } from './lib/supabase';
+
+// বুকিং খাতা (booking.html) এই পাতার ভিতরে খোলে; সে এখান থেকে সবসময় তাজা লগইন-চাবি নেয়,
+// যাতে মেয়াদ ফুরানো চাবির কারণে খাতা খুলতে বা সেভ করতে সমস্যা না হয়।
+(window as any).ifzaFreshToken = async () => {
+  try { const { data } = await supabase.auth.getSession(); return data.session?.access_token || null; } catch { return null; }
+};
 import CompanySettings from './components/CompanySettings';
 import StockAudit from './components/StockAudit';
 import MonthlyOffers from './components/MonthlyOffers';

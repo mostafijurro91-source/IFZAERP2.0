@@ -80,20 +80,20 @@ main{animation:in .2s ease}@keyframes in{from{opacity:0;transform:translateY(6px
 const SB='https://vtlsluworsdcluuruneo.supabase.co',KEY='sb_publishable_jW3_lTufbsuNDax_0OIgGQ__U09OUtb';
 // The ERP's login session (if any) is sent so the server knows who is asking. Read fresh on every request,
 // because the ERP renews the session every hour.
-const H=()=>{const h={apikey:KEY,'Content-Type':'application/json'};try{const t=JSON.parse(localStorage.getItem('sb-vtlsluworsdcluuruneo-auth-token')||'null');if(t&&t.access_token&&(!t.expires_at||t.expires_at*1000>Date.now()+5000))h.Authorization='Bearer '+t.access_token}catch{}return h};
+const H=async()=>{const h={apikey:KEY,'Content-Type':'application/json'};let tok=null;try{if(window.parent&&window.parent!==window&&window.parent.ifzaFreshToken)tok=await window.parent.ifzaFreshToken()}catch{}if(!tok){try{const t=JSON.parse(localStorage.getItem('sb-vtlsluworsdcluuruneo-auth-token')||'null');if(t&&t.access_token&&(!t.expires_at||t.expires_at*1000>Date.now()+5000))tok=t.access_token}catch{}}if(tok)h.Authorization='Bearer '+tok;return h};
 let VER=0,PRODUCTS=null,CUSTOMERS=null;
 const USER=(()=>{try{return JSON.parse(localStorage.getItem('ifza_user')||'null')}catch{return null}})();
 const RO=!USER||USER.role!=='ADMIN';
 function printHtml(html){return new Promise(res=>{const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);const d=f.contentWindow.document;d.open();d.write(html);d.close();const go=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(x){}setTimeout(()=>f.remove(),120000);res({ok:true})};const fr=d.fonts&&d.fonts.ready?d.fonts.ready:Promise.resolve();Promise.race([fr,new Promise(r=>setTimeout(r,2500))]).then(()=>setTimeout(go,400))})}
 const api={
-  async load(){const r=await fetch(SB+'/rest/v1/booking_khata?id=eq.main&select=data,version',{headers:H(),cache:'no-store'});if(!r.ok)throw new Error('net');const j=await r.json();VER=j[0].version;return j[0].data},
-  async save(data){if(RO)throw new Error('ro');const r=await fetch(SB+'/rest/v1/rpc/booking_khata_save',{method:'POST',headers:H(),body:JSON.stringify({p_data:data,p_version:VER,p_by:(USER&&USER.name)||''})});if(!r.ok){const t=await r.text();throw new Error(t.includes('VERSION_CONFLICT')?'conflict':'net')}VER=await r.json();return true},
+  async load(){const r=await fetch(SB+'/rest/v1/booking_khata?id=eq.main&select=data,version',{headers:await H(),cache:'no-store'});if(!r.ok)throw new Error('net');const j=await r.json();VER=j[0].version;return j[0].data},
+  async save(data){if(RO)throw new Error('ro');const r=await fetch(SB+'/rest/v1/rpc/booking_khata_save',{method:'POST',headers:await H(),body:JSON.stringify({p_data:data,p_version:VER,p_by:(USER&&USER.name)||''})});if(!r.ok){const t=await r.text();throw new Error(t.includes('VERSION_CONFLICT')?'conflict':'net')}VER=await r.json();return true},
   print:o=>printHtml(o.html),
   pdf:o=>{alert('প্রিন্টের জানালায় প্রিন্টারের জায়গায় “Save as PDF” বেছে নিন।');return printHtml(o.html)},
   async saveText({name,text}){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);return{ok:true}},
   openBackup(){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return res(null);const rd=new FileReader();rd.onload=()=>{try{res(JSON.parse(rd.result))}catch{alert('ফাইলটা পড়া যায়নি');res(null)}};rd.readAsText(f)};i.click()})},
-  async customers(){if(CUSTOMERS)return CUSTOMERS;try{const r=await fetch(SB+'/rest/v1/customers?select=id,name,phone,address&order=name',{headers:H()});CUSTOMERS=r.ok?await r.json():[]}catch{CUSTOMERS=[]}return CUSTOMERS},
-  async products(){if(PRODUCTS)return PRODUCTS;try{const r=await fetch(SB+'/rest/v1/products?select=name,company&order=company,name',{headers:H()});PRODUCTS=r.ok?await r.json():[]}catch{PRODUCTS=[]}return PRODUCTS}
+  async customers(){if(CUSTOMERS)return CUSTOMERS;try{const r=await fetch(SB+'/rest/v1/customers?select=id,name,phone,address&order=name',{headers:await H()});CUSTOMERS=r.ok?await r.json():[]}catch{CUSTOMERS=[]}return CUSTOMERS},
+  async products(){if(PRODUCTS)return PRODUCTS;try{const r=await fetch(SB+'/rest/v1/products?select=name,company&order=company,name',{headers:await H()});PRODUCTS=r.ok?await r.json():[]}catch{PRODUCTS=[]}return PRODUCTS}
 };
 if(RO)document.body.classList.add('ro');
 </script>

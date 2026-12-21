@@ -16,8 +16,9 @@ export const mapToDbCompany = (company: string): string => {
 
 export const checkSupabaseConnection = async (): Promise<boolean> => {
   try {
-    const { error } = await supabase.from('users').select('id', { count: 'exact', head: true }).limit(1);
-    return !error;
+    // লগইনের আগেও কাজ করে: শুধু সার্ভার চালু আছে কি না দেখে, কোনো ডেটা পড়ে না
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/health`, { headers: { apikey: SUPABASE_KEY } });
+    return r.ok;
   } catch { return false; }
 };
 
