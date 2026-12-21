@@ -271,9 +271,10 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
                   </tr>
                 </thead>
                 <tbody className="text-[12px] font-bold italic">
-                  {tasks.filter(t => t.status !== 'COMPLETED').length > 0 ? (
-                    tasks.filter(t => t.status !== 'COMPLETED').map((memo, idx) => (
-                      <tr key={memo.id} className="border-b border-slate-100 hover:bg-slate-50 transition-all">
+                  {/* অনুমোদন হয়ে যাওয়া মেমোও তালিকায় থাকে, সবুজ "Complete" লেখা দেখায় */}
+                  {tasks.length > 0 ? (
+                    tasks.map((memo, idx) => (
+                      <tr key={memo.id} className={`border-b border-slate-100 transition-all ${memo.status === 'COMPLETED' ? 'bg-emerald-50/60' : 'hover:bg-slate-50'}`}>
                         <td className="p-5 text-center font-black border-r border-slate-100">
                           {(idx + 1).toString().padStart(2, '0')}
                         </td>
@@ -344,6 +345,14 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
                                 {memo.pendingShort > 0 && <span className="text-[9px] font-black text-amber-600 mt-1">🤝 কম দিয়েছে ৳{memo.pendingShort}</span>}
                               </div>
                               <span className="w-8 h-8 rounded-full bg-amber-200 flex items-center justify-center text-amber-700 animate-spin-slow">⏳</span>
+                            </div>
+                          ) : memo.status === 'COMPLETED' ? (
+                            <div className="flex items-center justify-between px-4 py-3 bg-emerald-100 border-2 border-emerald-400 rounded-2xl">
+                              <div className="flex flex-col">
+                                <span className="text-sm font-black text-emerald-700 uppercase tracking-widest">✅ Complete</span>
+                                <span className="text-[10px] font-bold text-emerald-700 mt-1">আদায় ৳{Number(memo.collected || 0).toLocaleString()}{Number(memo.waived || 0) > 0 ? ` • মকুব ৳${Number(memo.waived).toLocaleString()}` : ''}</span>
+                              </div>
+                              <span className="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-white font-black">✓</span>
                             </div>
                           ) : null}
                         </td>
