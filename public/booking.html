@@ -67,6 +67,7 @@ main{animation:in .2s ease}@keyframes in{from{opacity:0;transform:translateY(6px
     <button class="pri w" data-act="new">+ নতুন বুকিং</button>
     <button data-act="home">খাতা</button>
     <button class="w" data-act="settings">দাম ও সেটিংস</button>
+    <button data-act="company">কোম্পানির মাল</button>
     <button data-act="van">ভ্যান ভাড়া</button>
     <button data-act="backup">ব্যাকআপ / আমদানি</button>
   </div>
@@ -108,7 +109,7 @@ const DEF_PRICES={'56-premium-yes':3455,'56-premium-no':3405,'48-premium-yes':32
 '56-platinum-yes':3575,'56-platinum-no':3525,'48-platinum-yes':3390,'48-platinum-no':3340,'56-titanium-yes':3980,'56-titanium-no':3930,'56-bldc-yes':5050,'56-bldc-no':5050};
 const DEF_MRP={'56-premium':4238,'48-premium':4030,'36-premium':3484,'56-platinum':4388,'48-platinum':4155,'56-titanium':4750,'56-bldc':6350};
 const REGS={yes:'রেগুলেটর সহ',no:'রেগুলেটর ছাড়া'};
-const DEF={dealer:{name:'',address:'',phone:''},prices:{},mrp:{},qtyDisc:[{min:1000,per:15},{min:3000,per:20},{min:5000,per:25}],deliveryBy:'2027-04-30',sched:[{date:'2026-11-30',pct:50},{date:'2026-12-31',pct:100}],nextMemo:1,copies:2,vanLog:[]};
+const DEF={dealer:{name:'',address:'',phone:''},prices:{},mrp:{},qtyDisc:[{min:1000,per:15},{min:3000,per:20},{min:5000,per:25}],deliveryBy:'2027-04-30',sched:[{date:'2026-11-30',pct:50},{date:'2026-12-31',pct:100}],nextMemo:1,copies:2,vanLog:[],companyIn:[],doneLog:[]};
 // পিসের হিসাবে অতিরিক্ত ছাড়: দোকানের মোট ফ্যান ১০০০+ হলে প্রতি পিসে ১৫, ৩০০০+ হলে ২০, ৫০০০+ হলে ২৫ টাকা
 function slabOf(items){const pcs=(items||[]).filter(i=>i.kind!=='other').reduce((a,i)=>a+(+i.qty||0),0);let per=0;(S.cfg.qtyDisc||[]).forEach(q=>{if(pcs>=(+q.min||0)&&+q.min>0)per=Math.max(per,+q.per||0)});return{pcs,per,amt:pcs*per}}
 const slabRow=(b,cols)=>{const sl=slabOf(b.items);return sl.amt?`<tr><td colspan="${cols}">অতিরিক্ত ছাড় (${bn(sl.pcs)} পিস × ${tk(sl.per)})</td><td class="n">− ${tk(sl.amt)}</td></tr>`:''};
@@ -136,7 +137,7 @@ async function persist(){
     else toast('সেভ হয়নি! ইন্টারনেট দেখে আবার চেষ্টা করুন');
     return false}
 }
-async function reload(force){if(!force&&(S.view==='form'||document.getElementById('modalRoot').innerHTML))return;try{applyData(await api.load());closeModal();if(S.view==='form'){S.view=S.sel?'detail':'home';S.draft=null}render()}catch{}}
+async function reload(force){if(!force&&(S.view==='form'||S.view==='cform'||document.getElementById('modalRoot').innerHTML))return;try{applyData(await api.load());closeModal();if(S.view==='form'){S.view=S.sel?'detail':'home';S.draft=null}if(S.view==='cform'){S.view='company';S.cdraft=null}render()}catch{}}
 function modal(html){document.getElementById('modalRoot').innerHTML=`<div class="modal"><div>${html}</div></div>`}
 function closeModal(){document.getElementById('modalRoot').innerHTML=''}
 
@@ -167,7 +168,7 @@ function statusTag(c){return c.status==='full'?'<span class="tag ok">পুর�
 function render(){
   document.getElementById('dealerLine').textContent=S.cfg.dealer.name||'বুকিং সিজন — দোকানভিত্তিক হিসাব';
   document.querySelectorAll('header [data-act]').forEach(b=>b.classList.toggle('on',b.dataset.act===S.view));
-  ({home,detail,form,settings,backup,van})[S.view]();
+  ({home,detail,form,settings,backup,van,company,cform})[S.view]();
 }
 
 function home(){
@@ -186,6 +187,7 @@ function home(){
     <div class="stat click" data-hf="halfno" title="অর্ধেক দেয়নি এমন দোকান দেখুন"><span>অর্ধেক টাকা দেয়নি</span><b style="color:var(--red)">${bn(T.hn)}টি দোকান</b><span>অর্ধেক পূরণে আরও ${tk(T.ha)} লাগবে</span></div>
     <div class="stat click" data-hf="halfyes" title="অর্ধেক দিয়েছে এমন দোকান দেখুন"><span>অর্ধেক বা বেশি দিয়েছে</span><b style="color:var(--ok)">${bn(T.hy)}টি দোকান</b></div>
     <div class="stat"><span>বুকিং মাল · দিতে বাকি</span><b>${bn(T.q)}টি · ${bn(T.q-T.g)}টি</b></div>
+    ${(()=>{const C=coSum();return`<div class="stat click" data-act="company" title="কোম্পানি থেকে পাওয়া মালের হিসাব দেখুন"><span>কোম্পানি থেকে পেয়েছি</span><b>${bn(C.rq)}টি · ${tk(C.ra)}</b><span>${C.owe>0?`কোম্পানির কাছে আরও ${bn(C.owe)}টি পাওনা`:'বুকিংয়ের সব মাল পেয়ে গেছি'}</span></div>`})()}
   </div>
   ${T.l?`<p class="note" style="color:var(--red)">কিস্তির মেয়াদ পার হয়েছে ${bn(T.l)}টি দোকানের।</p>`:''}
   ${chips?`<div class="note">কোম্পানিকে অর্ডারের জন্য মালভিত্তিক মোট:</div><div class="chips">${chips}</div>`:''}
@@ -364,6 +366,99 @@ function van(){
   </tbody></table>`:'<p class="note">এখনো কোনো ভ্যান ভাড়া নেই।</p>'}<div style="height:40px"></div>`;
 }
 
+// ===== কোম্পানি থেকে পাওয়া মাল (শুধু বুকিংয়ের জন্য) — সাধারণ স্টক, বকেয়া বা কোম্পানির লেজারের সাথে কোনো সংযোগ নেই =====
+// প্রতিটি চালান S.cfg.companyIn-এ থাকে। ভুল হলে মোছা হয় না, “বাতিল” চিহ্ন পড়ে — হিসাবে ধরা হয় না কিন্তু খাতায় থেকে যায়।
+const coLive=()=>S.cfg.companyIn.filter(x=>!x.cancelled);
+const coLotTotal=l=>(l.items||[]).reduce((a,i)=>a+(+i.qty||0)*(+i.rate||0),0)-(+l.discount||0);
+const coLotPcs=l=>(l.items||[]).reduce((a,i)=>a+(+i.qty||0),0);
+function coSum(){
+  const m={};const add=k=>{if(!m[k])m[k]={key:k,booked:0,recv:0,recvAmt:0,given:0};return m[k]};
+  S.bookings.forEach(b=>fanStatus(b).forEach(v=>{const r=add(v.key);r.booked+=v.booked;r.given+=v.given}));
+  S.cfg.doneLog.forEach(d=>(d.items||[]).forEach(v=>{const r=add(v.key);r.booked+=+v.booked||0;r.given+=+v.given||0}));
+  coLive().forEach(l=>(l.items||[]).forEach(i=>{const r=add(ikey(i));r.recv+=+i.qty||0;r.recvAmt+=(+i.qty||0)*(+i.rate||0)}));
+  const fanOrder=SIZES.flatMap(s=>Object.keys(TYPES).flatMap(t=>['yes','no'].map(r=>vkey(s,t,r))));
+  const rows=[...fanOrder.filter(k=>m[k]),...Object.keys(m).filter(k=>!fanOrder.includes(k)).sort()].map(k=>{const v=m[k];return{...v,owe:Math.max(v.booked-v.recv,0),extra:Math.max(v.recv-v.booked,0),hand:Math.max(v.recv-v.given,0)}});
+  const L=coLive();
+  return{rows,lots:L.length,rq:L.reduce((a,l)=>a+coLotPcs(l),0),ra:L.reduce((a,l)=>a+coLotTotal(l),0),
+    bq:rows.reduce((a,r)=>a+r.booked,0),owe:rows.reduce((a,r)=>a+r.owe,0),gq:rows.reduce((a,r)=>a+r.given,0),hand:rows.reduce((a,r)=>a+r.hand,0)};
+}
+function coTable(C){
+  return`<table><thead><tr><th>মাল</th><th class="n">দোকানের বুকিং</th><th class="n">কোম্পানি দিয়েছে</th><th class="n">কোম্পানির কাছে আর পাওনা</th><th class="n">দোকানে দিয়েছি</th><th class="n">হাতে আছে</th></tr></thead><tbody>
+  ${C.rows.map(r=>`<tr><td>${e(kname(r.key))}</td><td class="n">${bn(r.booked)}</td><td class="n">${bn(r.recv)}${r.extra?`<div class="note">বুকিংয়ের চেয়ে ${bn(r.extra)}টি বেশি</div>`:''}</td><td class="n">${r.owe?`<b>${bn(r.owe)}</b>`:'—'}</td><td class="n">${bn(r.given)}</td><td class="n">${bn(r.hand)}</td></tr>`).join('')}
+  <tr><td><b>মোট</b></td><td class="n"><b>${bn(C.bq)}</b></td><td class="n"><b>${bn(C.rq)}</b></td><td class="n"><b>${bn(C.owe)}</b></td><td class="n"><b>${bn(C.gq)}</b></td><td class="n"><b>${bn(C.hand)}</b></td></tr></tbody></table>`;
+}
+function company(){
+  const C=coSum();
+  const all=[...S.cfg.companyIn].sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.at||'').localeCompare(String(a.at||'')));
+  app.innerHTML=`<h2 style="margin-top:22px">কোম্পানি থেকে পাওয়া মাল (বুকিংয়ের জন্য)</h2>
+  <p class="note">কোম্পানি বুকিংয়ের যে মাল পাঠায়, প্রতিটি চালান এখানে লিখুন। এই হিসাব শুধু বুকিং খাতার — সাধারণ স্টক, দোকানের বকেয়া বা কোম্পানির লেজারে কিছু যোগ হয় না।</p>
+  <div class="stats">
+    <div class="stat"><span>কোম্পানি দিয়েছে (${bn(C.lots)}টি চালানে)</span><b>${bn(C.rq)}টি</b></div>
+    <div class="stat due"><span>মোট কত টাকার মাল</span><br><b>${tk(C.ra)}</b></div>
+    <div class="stat"><span>দোকানের মোট বুকিং</span><b>${bn(C.bq)}টি</b></div>
+    <div class="stat"><span>কোম্পানির কাছে আর পাওনা</span><b style="color:${C.owe?'var(--red)':'var(--ok)'}">${bn(C.owe)}টি</b></div>
+    <div class="stat"><span>দোকানে দিয়েছি · হাতে আছে</span><b>${bn(C.gq)}টি · ${bn(C.hand)}টি</b></div>
+  </div>
+  <div class="row" style="margin-bottom:6px"><button class="pri w" data-act="conew">+ কোম্পানির নতুন চালান লিখুন</button><button data-act="coprint">এই হিসাব প্রিন্ট (A4)</button></div>
+  <h3>মালভিত্তিক মিলানো</h3>
+  ${C.rows.length?`<div class="tblwrap">${coTable(C)}</div><p class="note">“কোম্পানির কাছে আর পাওনা” = দোকানের বুকিং − কোম্পানি দিয়েছে। “হাতে আছে” = কোম্পানি দিয়েছে − দোকানে দিয়েছি।</p>`:'<p class="note">এখনো কোনো বুকিং বা চালান নেই।</p>'}
+  <h3>চালানের তালিকা</h3>
+  ${all.length?`<div class="tblwrap"><table><thead><tr><th>তারিখ</th><th>চালান / মেমো নং</th><th>মাল</th><th class="n">পিস</th><th class="n">টাকা</th><th></th></tr></thead><tbody>
+  ${all.map(l=>`<tr${l.cancelled?' style="opacity:.55"':''}><td>${fd(l.date)}${l.by?`<div class="note">লিখেছেন: ${e(l.by)}</div>`:''}</td><td>${e(l.challan||'—')}${l.note?`<div class="note">${e(l.note)}</div>`:''}</td><td${l.cancelled?' style="text-decoration:line-through"':''}>${(l.items||[]).map(i=>`${e(iname(i))}: ${bn(i.qty)}টি × ${tk(i.rate)}`).join('<br>')}${+l.discount?`<br>ছাড়: − ${tk(l.discount)}`:''}</td><td class="n">${bn(coLotPcs(l))}</td><td class="n"><b>${tk(coLotTotal(l))}</b></td><td class="n">${l.cancelled?`<span class="tag late">বাতিল</span><div class="note">${e(l.cancelled.why||'')}</div>`:`<button class="w" data-cocancel="${e(l.id)}" style="min-height:36px;padding:2px 10px">বাতিল</button>`}</td></tr>`).join('')}
+  </tbody></table></div><p class="note">ভুল চালান মোছা হয় না — “বাতিল” চাপলে হিসাব থেকে বাদ যায় কিন্তু খাতায় দাগ কাটা অবস্থায় থেকে যায়। তারপর ঠিক চালানটা আবার লিখুন।</p>`:'<p class="note">এখনো কোম্পানির কোনো চালান লেখা হয়নি।</p>'}
+  <div style="height:40px"></div>`;
+}
+// কোম্পানির দর: এই মালের শেষ চালানের দর, না থাকলে “দাম ও সেটিংস”-এর নীট দর
+function coRate(i){const k=ikey(i);const L=[...coLive()].reverse();for(const l of L)for(const x of (l.items||[]))if(ikey(x)===k&&+x.rate)return +x.rate;return i.kind==='other'?0:(+S.cfg.prices[ikey(i)]||0)}
+function coBlank(){const i={size:'56',type:'premium',reg:'no',qty:'',rate:0};i.rate=coRate(i);return i}
+function cform(){
+  const d=S.cdraft;const tot=coLotTotal(d),pcs=coLotPcs(d);
+  app.innerHTML=`<button class="back" data-act="company">← বাতিল</button>
+  <h2>কোম্পানির নতুন চালান</h2>
+  <div class="grid" style="margin-top:14px">
+    <div><label for="c_date">মাল পাওয়ার তারিখ</label><input id="c_date" type="date" data-cf="date" value="${e(d.date)}"></div>
+    <div><label for="c_ch">চালান / মেমো নং (ঐচ্ছিক)</label><input id="c_ch" data-cf="challan" value="${e(d.challan)}"></div>
+    <div><label for="c_note">বিবরণ (ঐচ্ছিক)</label><input id="c_note" data-cf="note" value="${e(d.note)}" placeholder="যেমন: ট্রাকে এসেছে"></div>
+  </div>
+  <h3>মাল</h3>
+  <datalist id="plist">${(PRODUCTS||[]).map(p=>`<option value="${e(p.company+' · '+p.name)}">`).join('')}</datalist>
+  ${d.items.map((i,ix)=>i.kind==='other'?`<div class="itemrow">
+    <div class="span3"><label>মালের নাম</label><input list="plist" data-ci="${ix}" data-ck="name" value="${e(i.name)}"></div>
+    <div><label>পিস</label><input type="number" min="1" data-ci="${ix}" data-ck="qty" value="${e(i.qty)}"></div>
+    <div><label>দর (প্রতি পিস)</label><input type="number" min="0" data-ci="${ix}" data-ck="rate" value="${e(i.rate)}"></div>
+    <button data-codel="${ix}" title="সারি মুছুন" ${d.items.length<2?'disabled':''}>✕</button></div>`:`<div class="itemrow">
+    <div><label>সিরিজ</label><select data-ci="${ix}" data-ck="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${i.type===k?' selected':''}>${v}</option>`).join('')}</select></div>
+    <div><label>সাইজ</label><select data-ci="${ix}" data-ck="size">${(SERIES_SIZES[i.type]||SIZES).map(s=>`<option value="${s}"${i.size===s?' selected':''}>${bn(s)} ইঞ্চি</option>`).join('')}</select></div>
+    <div><label>রেগুলেটর</label><select data-ci="${ix}" data-ck="reg">${Object.entries(REGS).map(([k,v])=>`<option value="${k}"${i.reg===k?' selected':''}>${v}</option>`).join('')}</select></div>
+    <div><label>পিস</label><input type="number" min="1" data-ci="${ix}" data-ck="qty" value="${e(i.qty)}"></div>
+    <div><label>দর (প্রতি পিস)</label><input type="number" min="0" data-ci="${ix}" data-ck="rate" value="${e(i.rate)}"></div>
+    <button data-codel="${ix}" title="সারি মুছুন" ${d.items.length<2?'disabled':''}>✕</button></div>`).join('')}
+  <div class="row"><button data-act="coadd">+ ফ্যান যোগ করুন</button><button data-act="coaddo">+ অন্য মাল যোগ করুন</button></div>
+  <p class="note" style="margin-top:8px">দর নিজে থেকে বসে: এই মালের আগের চালানের দর, না থাকলে “দাম ও সেটিংস”-এর নীট দর। চালানে অন্য দর থাকলে বদলে দিন।</p>
+  <div class="grid" style="margin-top:12px">
+    <div><label for="c_disc">চালানে ছাড় / কম (টাকা, ঐচ্ছিক)</label><input id="c_disc" type="number" min="0" data-cf="discount" value="${e(d.discount||'')}"></div>
+    <div><label>মোট</label><div class="big" id="ctotal">${bn(pcs)}টি · ${tk(tot)}</div></div>
+  </div>
+  <div class="row" style="margin:20px 0 40px"><button class="pri" data-act="cosave">সংরক্ষণ করুন</button><button data-act="company">বাতিল</button></div>`;
+}
+function readCDraft(){
+  const d=S.cdraft;if(!d)return;
+  app.querySelectorAll('[data-cf]').forEach(i=>d[i.dataset.cf]=i.value);
+  app.querySelectorAll('[data-ci]').forEach(i=>{const it=d.items[+i.dataset.ci];const k=i.dataset.ck;it[k]=(k==='qty'||k==='rate')?(+i.value||0):i.value});
+}
+function coDoc(){
+  const C=coSum(),D=S.cfg.dealer,L=[...coLive()].sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  return{html:`<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>কোম্পানির মাল</title><style>${FONTCSS}
+  @page{size:A4;margin:12mm}body{font:13px/1.45 "Hind Siliguri",sans-serif;color:#000}h1{font-size:20px;margin:0}h2{font-size:16px;margin:16px 0 6px}
+  table{width:100%;border-collapse:collapse;margin-bottom:8px}th,td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}.n{text-align:right;white-space:nowrap}.note{color:#555;font-size:11px}</style></head><body>
+  <h1>${e(D.name||'বুকিং খাতা')}</h1><div>কোম্পানি থেকে পাওয়া বুকিংয়ের মাল · প্রিন্ট: ${fd(today())}</div>
+  <p>মোট পেয়েছি <b>${bn(C.rq)} পিস</b>, <b>${tk(C.ra)}</b> টাকার মাল (${bn(C.lots)}টি চালান)। দোকানের মোট বুকিং ${bn(C.bq)} পিস, কোম্পানির কাছে আর পাওনা <b>${bn(C.owe)} পিস</b>।</p>
+  <h2>মালভিত্তিক মিলানো</h2>${coTable(C)}
+  <h2>চালানের তালিকা</h2><table><tr><th>তারিখ</th><th>চালান নং</th><th>মাল</th><th class="n">পিস</th><th class="n">টাকা</th></tr>
+  ${L.map(l=>`<tr><td>${fd(l.date)}</td><td>${e(l.challan||'')}</td><td>${(l.items||[]).map(i=>`${e(iname(i))}: ${bn(i.qty)} × ${tk(i.rate)}`).join('<br>')}${+l.discount?`<br>ছাড়: − ${tk(l.discount)}`:''}</td><td class="n">${bn(coLotPcs(l))}</td><td class="n">${tk(coLotTotal(l))}</td></tr>`).join('')||'<tr><td colspan="5">—</td></tr>'}
+  <tr><td colspan="3"><b>মোট</b></td><td class="n"><b>${bn(C.rq)}</b></td><td class="n"><b>${tk(C.ra)}</b></td></tr></table></body></html>`};
+}
+
 function backup(){
   app.innerHTML=`
   <h2 style="margin-top:22px">ব্যাকআপ ও আমদানি</h2>
@@ -488,11 +583,11 @@ function csvText(){
 function applyData(d){
   S.bookings=Array.isArray(d&&d.bookings)?d.bookings:[];
   const c=(d&&d.cfg)||{};
-  S.cfg={...clone(DEF),...c,dealer:{...DEF.dealer,...(c.dealer||{})},prices:{...DEF_PRICES,...(c.prices||{})},mrp:{...DEF_MRP,...(c.mrp||{})},qtyDisc:Array.isArray(c.qtyDisc)&&c.qtyDisc.length?c.qtyDisc:clone(DEF.qtyDisc),sched:Array.isArray(c.sched)&&c.sched.length?c.sched:clone(DEF.sched),vanLog:Array.isArray(c.vanLog)?c.vanLog:[]};
+  S.cfg={...clone(DEF),...c,dealer:{...DEF.dealer,...(c.dealer||{})},prices:{...DEF_PRICES,...(c.prices||{})},mrp:{...DEF_MRP,...(c.mrp||{})},qtyDisc:Array.isArray(c.qtyDisc)&&c.qtyDisc.length?c.qtyDisc:clone(DEF.qtyDisc),sched:Array.isArray(c.sched)&&c.sched.length?c.sched:clone(DEF.sched),vanLog:Array.isArray(c.vanLog)?c.vanLog:[],companyIn:Array.isArray(c.companyIn)?c.companyIn:[],doneLog:Array.isArray(c.doneLog)?c.doneLog:[]};
 }
 
 document.addEventListener('click',async ev=>{
-  const t=ev.target.closest('[data-act],[data-open],[data-delitem],[data-delpay],[data-pdel],[data-ddel],[data-delvan]');if(!t)return;
+  const t=ev.target.closest('[data-act],[data-open],[data-delitem],[data-delpay],[data-pdel],[data-ddel],[data-delvan],[data-codel],[data-cocancel]');if(!t)return;
   if(t.dataset.open){S.sel=t.dataset.open;S.view='detail';render();scrollTo(0,0);return}
   if(t.dataset.delitem){readDraft();S.draft.items.splice(+t.dataset.delitem,1);render();return}
   const b=S.bookings.find(x=>x.id===S.sel);
@@ -500,8 +595,10 @@ document.addEventListener('click',async ev=>{
   if(t.dataset.pdel){S.dIx=+t.dataset.pdel;modal(challanChoice(b,S.dIx,false));return}
   if(t.dataset.delvan){S.cfg.vanLog=S.cfg.vanLog.filter(v=>v.id!==t.dataset.delvan);if(await persist()){toast('মুছে ফেলা হয়েছে');render()}return}
   if(t.dataset.ddel){S.dIx=+t.dataset.ddel;modal(`<h2>এই ডেলিভারি মুছবেন?</h2><p>${fd(b.deliveries[S.dIx].date)} তারিখের ডেলিভারি মুছে গেলে সেই ফ্যানগুলো আবার “দিতে বাকি” হিসেবে দেখাবে।</p><div class="row"><button class="danger" data-act="dodeldel">হ্যাঁ, মুছুন</button><button data-act="closem">বাতিল</button></div>`);return}
+  if(t.dataset.codel){readCDraft();S.cdraft.items.splice(+t.dataset.codel,1);render();return}
+  if(t.dataset.cocancel){S.coX=t.dataset.cocancel;const l=S.cfg.companyIn.find(x=>x.id===S.coX);if(!l)return;modal(`<h2>এই চালান বাতিল করবেন?</h2><p>${fd(l.date)} · ${bn(coLotPcs(l))}টি · ${tk(coLotTotal(l))}</p><p class="note">চালানটা মোছা হবে না, দাগ কাটা অবস্থায় থাকবে কিন্তু হিসাবে ধরা হবে না।</p><label for="coWhy">কেন বাতিল (ঐচ্ছিক)</label><input id="coWhy" placeholder="যেমন: ভুল সংখ্যা লেখা হয়েছিল"><div class="row" style="margin-top:14px"><button class="danger" data-act="docancel">হ্যাঁ, বাতিল করুন</button><button data-act="closem">না</button></div>`);return}
   const a=t.dataset.act;
-  if(['home','settings','backup','van'].includes(a)){S.view=a;S.draft=null;render();scrollTo(0,0)}
+  if(['home','settings','backup','van','company'].includes(a)){S.view=a;S.draft=null;render();scrollTo(0,0)}
   else if(a==='new'){await api.customers();S.pickArea='';S.pickQ='';S.draft={shop:'',owner:'',phone:'',address:'',date:today(),items:[blankItem()],discount:'',advance:''};S.view='form';render();scrollTo(0,0)}
   else if(a==='edit'){await api.products();await api.customers();S.draft=clone({id:b.id,shop:b.shop,owner:b.owner,phone:b.phone,address:b.address,date:b.date,items:b.items,discount:b.discount});S.view='form';render()}
   else if(a==='cancel'){S.draft=null;S.view=S.sel&&S.bookings.some(x=>x.id===S.sel)?'detail':'home';render()}
@@ -541,7 +638,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='wrongdel'){const c=calc(b);modal(`<h2>${e(b.shop)} (${e(b.memo)}) মুছবেন?</h2>${c.paid>0?`<p>এই বুকিংয়ে <span class="dueAmt">${tk(c.paid)}</span> জমা লেখা আছে। মুছলে এই জমার হিসাবও খাতা থেকে চলে যাবে।</p>`:''}<p class="note">শুধু ভুল এন্ট্রির জন্য। ঠিক বুকিং শেষ হলে “পেইড ও ডেলিভারি সম্পন্ন” ব্যবহার করুন।</p><div class="row" style="margin-top:14px"><button class="danger" data-act="dowrongdel">হ্যাঁ, মুছে ফেলুন</button><button data-act="closem">বাতিল</button></div>`)}
   else if(a==='dowrongdel'){S.bookings=S.bookings.filter(x=>x.id!==b.id);if(await persist()){closeModal();S.view='home';S.sel=null;toast(b.shop+' — বুকিং মুছে ফেলা হয়েছে');render()}}
   else if(a==='closem')closeModal();
-  else if(a==='confirmdel'){S.bookings=S.bookings.filter(x=>x.id!==b.id);if(await persist()){closeModal();S.view='home';S.sel=null;toast(b.shop+' — ডেলিভারি সম্পন্ন, হিসাব মুছে গেছে');render()}}
+  else if(a==='confirmdel'){S.cfg.doneLog.push({id:b.id,memo:b.memo,shop:b.shop,date:today(),items:fanStatus(b).map(v=>({key:v.key,booked:v.booked,given:v.given}))});S.bookings=S.bookings.filter(x=>x.id!==b.id);if(await persist()){closeModal();S.view='home';S.sel=null;toast(b.shop+' — ডেলিভারি সম্পন্ন, হিসাব মুছে গেছে');render()}}
   else if(a==='savecfg'){
     const c=S.cfg;
     c.dealer={name:document.getElementById('s_dn').value.trim(),address:document.getElementById('s_da').value.trim(),phone:document.getElementById('s_dp').value.trim()};
@@ -559,6 +656,20 @@ document.addEventListener('click',async ev=>{
   else if(a==='addvan'){const amt=+document.getElementById('vAmt').value||0;if(!(amt>0))return toast('ভাড়ার টাকা লিখুন');
     S.cfg.vanLog.push({id:uid(),date:document.getElementById('vDate').value||today(),note:document.getElementById('vNote').value.trim(),amount:amt,manual:true});
     if(await persist()){toast('ভ্যান ভাড়া যোগ হয়েছে');render()}}
+  else if(a==='conew'){if(RO)return toast('আপনি শুধু দেখতে পারবেন, বদলাতে পারবেন না');S.cdraft={date:today(),challan:'',note:'',discount:'',items:[coBlank()]};S.view='cform';render();scrollTo(0,0)}
+  else if(a==='coadd'){readCDraft();S.cdraft.items.push(coBlank());render()}
+  else if(a==='coaddo'){readCDraft();S.cdraft.items.push({kind:'other',name:'',qty:'',rate:0});await api.products();render()}
+  else if(a==='cosave'){readCDraft();const d=S.cdraft;
+    d.items.forEach(i=>{if(i.kind==='other')i.name=String(i.name||'').trim()});
+    if(d.items.some(i=>i.kind==='other'&&i.qty>0&&!i.name))return toast('অন্য মালের নাম লিখুন');
+    const items=d.items.filter(i=>+i.qty>0).map(i=>i.kind==='other'?{kind:'other',name:i.name,qty:+i.qty,rate:+i.rate||0}:{size:i.size,type:i.type,reg:i.reg,qty:+i.qty,rate:+i.rate||0});
+    if(!items.length)return toast('অন্তত একটা মালের পিস লিখুন');
+    if(items.some(i=>!(i.rate>0))&&!S.coZeroOk){S.coZeroOk=true;return toast('কোনো সারিতে দর ০ আছে। ঠিক থাকলে আবার “সংরক্ষণ” চাপুন')}
+    S.coZeroOk=false;t.disabled=true;
+    S.cfg.companyIn.push({id:uid(),date:d.date||today(),challan:String(d.challan||'').trim(),note:String(d.note||'').trim(),discount:Math.max(0,+d.discount||0),items,by:(USER&&USER.name)||'',at:new Date().toISOString()});
+    if(await persist()){S.cdraft=null;S.view='company';toast('চালান সংরক্ষণ হয়েছে');render();scrollTo(0,0)}else{S.cfg.companyIn.pop();t.disabled=false}}
+  else if(a==='docancel'){const l=S.cfg.companyIn.find(x=>x.id===S.coX);if(!l)return closeModal();l.cancelled={at:new Date().toISOString(),by:(USER&&USER.name)||'',why:(document.getElementById('coWhy').value||'').trim()};if(await persist()){closeModal();toast('চালান বাতিল হয়েছে');render()}}
+  else if(a==='coprint'){await api.print(coDoc())}
   else if(a==='halfprint'){await api.print(halfListDoc())}
   else if(a==='csv'){const r=await api.saveText({name:'fan-booking-'+today()+'.csv',text:csvText(),ext:'csv',label:'CSV'});if(r.ok)toast('CSV সেভ হয়েছে')}
     else if(a==='importjson'){
@@ -567,14 +678,15 @@ document.addEventListener('click',async ev=>{
     S.pending=d;
     modal(`<h2>এই হিসাব খাতায় বসাবেন?</h2><p>ফাইলে ${bn(d.bookings.length)}টি দোকানের হিসাব আছে। এখন খাতায় আছে ${bn(S.bookings.length)}টি দোকান — সেগুলো সরে গিয়ে এগুলো বসবে।</p><div class="row"><button class="pri" data-act="doimport">হ্যাঁ, ফেরত আনুন</button><button data-act="closem">বাতিল</button></div>`);
   }
-  else if(a==='doimport'){applyData(S.pending);S.pending=null;if(await persist()){closeModal();S.view='home';toast('ব্যাকআপ থেকে হিসাব ফেরত এসেছে');render()}}
+  else if(a==='doimport'){const keepIn=S.cfg.companyIn,keepDone=S.cfg.doneLog;applyData(S.pending);if(!(S.pending.cfg&&Array.isArray(S.pending.cfg.companyIn)))S.cfg.companyIn=keepIn;if(!(S.pending.cfg&&Array.isArray(S.pending.cfg.doneLog)))S.cfg.doneLog=keepDone;S.pending=null;if(await persist()){closeModal();S.view='home';toast('ব্যাকআপ থেকে হিসাব ফেরত এসেছে');render()}}
 });
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.dataset&&ev.target.dataset.open)ev.target.click();if(ev.key==='Escape')closeModal()});
 document.addEventListener('change',ev=>{
-  const i=ev.target;if(S.view!=='form'||!i.dataset.k||!['size','type','reg'].includes(i.dataset.k))return;
+  const i=ev.target;
+  if(S.view==='cform'&&i.dataset.ck&&['size','type','reg'].includes(i.dataset.ck)){readCDraft();const it=S.cdraft.items[+i.dataset.ci];if(!okCombo(it.size,it.type))it.size=SERIES_SIZES[it.type][0];const r=coRate(it);if(r)it.rate=r;render();return}if(S.view!=='form'||!i.dataset.k||!['size','type','reg'].includes(i.dataset.k))return;
   readDraft();const it=S.draft.items[+i.dataset.i];if(!okCombo(it.size,it.type))it.size=SERIES_SIZES[it.type][0];const p=S.cfg.prices[vkey(it.size,it.type,it.reg)];if(p)it.rate=p;render();
 });
-document.addEventListener('input',ev=>{if(S.view!=='form'||!(ev.target.dataset.k||ev.target.dataset.f))return;readDraft();const fs2=document.getElementById('fslab');if(fs2){const sl=slabOf(S.draft.items);fs2.textContent=sl.amt?`মোট ${bn(sl.pcs)} পিস ফ্যান — প্রতি পিসে ${tk(sl.per)} অতিরিক্ত ছাড় = ${tk(sl.amt)} নিজে থেকে বাদ যাবে।`:`মোট ${bn(sl.pcs)} পিস ফ্যান। ১০০০+ পিসে প্রতি পিসে ৳১৫, ৩০০০+ পিসে ৳২০, ৫০০০+ পিসে ৳২৫ অতিরিক্ত ছাড় নিজে থেকে বসবে।`}const f=document.getElementById('ftotal');if(f)f.textContent=tk(draftTotal(S.draft))});
+document.addEventListener('input',ev=>{if(S.view==='cform'&&(ev.target.dataset.ck||ev.target.dataset.cf)){readCDraft();const c=document.getElementById('ctotal');if(c)c.textContent=bn(coLotPcs(S.cdraft))+'টি · '+tk(coLotTotal(S.cdraft));return}if(S.view!=='form'||!(ev.target.dataset.k||ev.target.dataset.f))return;readDraft();const fs2=document.getElementById('fslab');if(fs2){const sl=slabOf(S.draft.items);fs2.textContent=sl.amt?`মোট ${bn(sl.pcs)} পিস ফ্যান — প্রতি পিসে ${tk(sl.per)} অতিরিক্ত ছাড় = ${tk(sl.amt)} নিজে থেকে বাদ যাবে।`:`মোট ${bn(sl.pcs)} পিস ফ্যান। ১০০০+ পিসে প্রতি পিসে ৳১৫, ৩০০০+ পিসে ৳২০, ৫০০০+ পিসে ৳২৫ অতিরিক্ত ছাড় নিজে থেকে বসবে।`}const f=document.getElementById('ftotal');if(f)f.textContent=tk(draftTotal(S.draft))});
 
 if(!USER||USER.role==='CUSTOMER'){document.querySelector('header .row').style.display='none';app.innerHTML='<div class="empty">বুকিং খাতা দেখতে আগে <a href="/">ifzaerp.com</a>-এ স্টাফ বা অ্যাডমিন হিসেবে লগইন করুন।</div>'}
 else{
