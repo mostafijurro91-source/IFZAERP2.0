@@ -30,6 +30,7 @@ header button.on{background:#ffffff22}
 .stat{background:var(--soft);border-radius:12px;padding:14px 16px}
 .stat b{display:block;font-size:28px;line-height:1.15;white-space:nowrap}
 .stat span{color:var(--mut);font-size:14px}
+.stat.click{cursor:pointer}.stat.click:hover{outline:2px solid var(--line)}
 .stat.due b{background:var(--yel);display:inline-block;padding:0 6px;border-radius:4px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 18px}
 .chip{background:var(--soft);border-radius:999px;padding:4px 12px;font-size:14px;white-space:nowrap}
@@ -147,7 +148,8 @@ function calc(b){
   const given=(b.deliveries||[]).reduce((a,d)=>a+(d.items||[]).reduce((x,y)=>x+(+y.qty||0),0),0);
   const t=today();let late=0,next=null;
   for(const s of S.cfg.sched){const need=total*s.pct/100;if(paid<need-0.5){if(s.date<t)late=Math.max(late,need-paid);else if(!next)next={date:s.date,amt:need-paid}}}
-  return{total,paid,due,qty,given,left:qty-given,late,next,status:due<=0.5?'full':late>0?'late':'wait'};
+  const half=total/2,halfNeed=Math.max(half-paid,0),halfOk=total>0&&halfNeed<=0.5;
+  return{total,paid,due,qty,given,left:qty-given,late,next,half,halfNeed,halfOk,status:due<=0.5?'full':late>0?'late':'wait'};
 }
 // per-model fan status; upto = only count deliveries before this index
 function fanStatus(b,upto){
@@ -157,6 +159,9 @@ function fanStatus(b,upto){
   (b.deliveries||[]).forEach((d,ix)=>{if(upto!=null&&ix>upto)return;(d.items||[]).forEach(x=>{const v=add(x.key);if(upto!=null&&ix===upto)v.now+=(+x.qty||0);else v.given+=(+x.qty||0)})});
   return Object.values(m).map(v=>({...v,left:v.booked-v.given-v.now}));
 }
+// অর্ধেক টাকা: দোকানের মোট বুকিংয়ের ৫০% জমা হয়েছে কিনা
+function halfTag(c){return c.halfOk?'<span class="tag ok">✓ অর্ধেক দিয়েছে</span>':`<span class="tag late">✗ অর্ধেক দেয়নি</span><div class="note" style="margin-top:2px">আরও ${tk(c.halfNeed)} দিলে অর্ধেক</div>`}
+const HALF_F={halfno:c=>!c.halfOk,halfyes:c=>c.halfOk};
 function statusTag(c){return c.status==='full'?'<span class="tag ok">পুরো পরিশোধ</span>':c.status==='late'?'<span class="tag late">মেয়াদ পার</span>':'<span class="tag wait">বাকি আছে</span>'}
 
 function render(){
@@ -167,31 +172,35 @@ function render(){
 
 function home(){
   const rows=S.bookings.map(b=>({b,c:calc(b)}));
-  const T=rows.reduce((a,{c})=>({t:a.t+c.total,p:a.p+c.paid,d:a.d+Math.max(c.due,0),q:a.q+c.qty,g:a.g+c.given,l:a.l+(c.status==='late'?1:0)}),{t:0,p:0,d:0,q:0,g:0,l:0});
+  const T=rows.reduce((a,{c})=>({t:a.t+c.total,p:a.p+c.paid,d:a.d+Math.max(c.due,0),q:a.q+c.qty,g:a.g+c.given,l:a.l+(c.status==='late'?1:0),hn:a.hn+(c.halfOk?0:1),hy:a.hy+(c.halfOk?1:0),ha:a.ha+(c.halfOk?0:c.halfNeed)}),{t:0,p:0,d:0,q:0,g:0,l:0,hn:0,hy:0,ha:0});
   const cnt={},lft={};S.bookings.forEach(b=>fanStatus(b).forEach(v=>{cnt[v.key]=(cnt[v.key]||0)+v.booked;lft[v.key]=(lft[v.key]||0)+v.left}));
   const fanOrder=SIZES.flatMap(s=>Object.keys(TYPES).flatMap(t=>['yes','no'].map(r=>vkey(s,t,r))));const chips=[...fanOrder,...Object.keys(cnt).filter(k=>!fanOrder.includes(k)).sort()].filter(k=>cnt[k]>0).map(k=>{return`<span class="chip">${e(kname(k))}: <b>${bn(cnt[k])}টি</b>${lft[k]>0&&lft[k]<cnt[k]?` (দিতে বাকি ${bn(lft[k])})`:lft[k]<=0?' (সব দেওয়া)':''}</span>`}).join('');
   const q=S.q.trim().toLowerCase();
-  const list=rows.filter(({b,c})=>(!q||[b.shop,b.owner,b.phone,b.memo,b.address].join(' ').toLowerCase().includes(q))&&(S.filter==='all'||c.status===S.filter)).sort((a,b)=>(a.b.shop||'').localeCompare(b.b.shop||'','bn'));
+  const list=rows.filter(({b,c})=>(!q||[b.shop,b.owner,b.phone,b.memo,b.address].join(' ').toLowerCase().includes(q))&&(S.filter==='all'||(HALF_F[S.filter]?HALF_F[S.filter](c):c.status===S.filter))).sort((a,b)=>(a.b.shop||'').localeCompare(b.b.shop||'','bn'));
   app.innerHTML=`
   <div class="stats">
     <div class="stat"><span>মোট বুকিং (${bn(rows.length)} দোকান)</span><b>${tk(T.t)}</b></div>
     <div class="stat"><span>জমা পাওয়া গেছে</span><b>${tk(T.p)}</b></div>
     <div class="stat due"><span>বাকি আছে</span><br><b>${tk(T.d)}</b></div>
     <div class="stat"><span>মোট ভ্যান ভাড়া (এই সিজন)</span><b>${tk(S.cfg.vanLog.reduce((a,v)=>a+(+v.amount||0),0))}</b></div>
+    <div class="stat click" data-hf="halfno" title="অর্ধেক দেয়নি এমন দোকান দেখুন"><span>অর্ধেক টাকা দেয়নি</span><b style="color:var(--red)">${bn(T.hn)}টি দোকান</b><span>অর্ধেক পূরণে আরও ${tk(T.ha)} লাগবে</span></div>
+    <div class="stat click" data-hf="halfyes" title="অর্ধেক দিয়েছে এমন দোকান দেখুন"><span>অর্ধেক বা বেশি দিয়েছে</span><b style="color:var(--ok)">${bn(T.hy)}টি দোকান</b></div>
     <div class="stat"><span>বুকিং মাল · দিতে বাকি</span><b>${bn(T.q)}টি · ${bn(T.q-T.g)}টি</b></div>
   </div>
   ${T.l?`<p class="note" style="color:var(--red)">কিস্তির মেয়াদ পার হয়েছে ${bn(T.l)}টি দোকানের।</p>`:''}
   ${chips?`<div class="note">কোম্পানিকে অর্ডারের জন্য মালভিত্তিক মোট:</div><div class="chips">${chips}</div>`:''}
   <div class="row" style="margin-bottom:10px">
     <input id="q" placeholder="দোকান, এলাকা, ফোন বা মেমো নং দিয়ে খুঁজুন" value="${e(S.q)}" style="flex:1 1 300px">
-    <select id="flt" style="flex:0 1 200px">${[['all','সব দোকান'],['wait','বাকি আছে'],['late','মেয়াদ পার'],['full','পুরো পরিশোধ']].map(([v,l])=>`<option value="${v}"${S.filter===v?' selected':''}>${l}</option>`).join('')}</select>
+    <select id="flt" style="flex:0 1 200px">${[['all','সব দোকান'],['halfno','অর্ধেক টাকা দেয়নি'],['halfyes','অর্ধেক টাকা দিয়েছে'],['wait','বাকি আছে'],['late','মেয়াদ পার'],['full','পুরো পরিশোধ']].map(([v,l])=>`<option value="${v}"${S.filter===v?' selected':''}>${l}</option>`).join('')}</select>
   </div>
-  ${list.length?`<table><thead><tr><th>দোকান</th><th>মেমো</th><th class="n">বুকিং মাল</th><th class="n">দিতে বাকি</th><th class="n">মোট</th><th class="n">জমা</th><th class="n">বাকি টাকা</th><th>অবস্থা</th></tr></thead><tbody>
-  ${list.map(({b,c})=>`<tr class="click" data-open="${e(b.id)}" tabindex="0"><td><b>${e(b.shop)}</b><div class="note">${e([b.address,b.phone].filter(Boolean).join(' · '))}</div></td><td>${e(b.memo)}</td><td class="n">${bn(c.qty)}</td><td class="n">${c.left>0?bn(c.left)+'টি':'সব দেওয়া'}</td><td class="n">${tk(c.total)}</td><td class="n">${tk(c.paid)}</td><td class="n">${c.due>0.5?`<span class="dueAmt">${tk(c.due)}</span>`:'—'}</td><td>${statusTag(c)}</td></tr>`).join('')}
-  </tbody></table>`:`<div class="empty">${S.bookings.length?'এই খোঁজে কোনো দোকান পাওয়া যায়নি।':'এখনো কোনো বুকিং নেই। উপরে “নতুন বুকিং” চাপুন।'}</div>`}
+  ${S.filter==='halfno'&&list.length?`<div class="row" style="margin-bottom:10px"><button data-act="halfprint">অর্ধেক দেয়নি — এই তালিকা প্রিন্ট</button></div>`:''}
+  ${list.length?`<div class="tblwrap"><table><thead><tr><th>দোকান</th><th>মেমো</th><th class="n">বুকিং মাল</th><th class="n">দিতে বাকি</th><th class="n">মোট</th><th class="n">জমা</th><th class="n">বাকি টাকা</th><th>অর্ধেক টাকা</th><th>অবস্থা</th></tr></thead><tbody>
+  ${list.map(({b,c})=>`<tr class="click" data-open="${e(b.id)}" tabindex="0"><td><b>${e(b.shop)}</b><div class="note">${e([b.address,b.phone].filter(Boolean).join(' · '))}</div></td><td>${e(b.memo)}</td><td class="n">${bn(c.qty)}</td><td class="n">${c.left>0?bn(c.left)+'টি':'সব দেওয়া'}</td><td class="n">${tk(c.total)}</td><td class="n">${tk(c.paid)}</td><td class="n">${c.due>0.5?`<span class="dueAmt">${tk(c.due)}</span>`:'—'}</td><td>${halfTag(c)}</td><td>${statusTag(c)}</td></tr>`).join('')}
+  </tbody></table></div>`:`<div class="empty">${S.bookings.length?'এই খোঁজে কোনো দোকান পাওয়া যায়নি।':'এখনো কোনো বুকিং নেই। উপরে “নতুন বুকিং” চাপুন।'}</div>`}
   <p class="note" style="margin:24px 0">কিস্তির নিয়ম: ${S.cfg.sched.map(s=>`${fd(s.date)} এর মধ্যে মোটের ${bn(s.pct)}%`).join(', ')}। অতিরিক্ত ছাড়: ${S.cfg.qtyDisc.filter(q=>+q.min>0).map(q=>`${bn(q.min)}+ পিসে প্রতি পিসে ${tk(q.per)}`).join(', ')}। “দাম ও সেটিংস” থেকে বদলানো যায়।</p>`;
   const qi=document.getElementById('q');qi.oninput=()=>{S.q=qi.value;const p=qi.selectionStart;render();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)};
   document.getElementById('flt').onchange=ev=>{S.filter=ev.target.value;render()};
+  app.querySelectorAll('[data-hf]').forEach(x=>x.onclick=()=>{S.filter=S.filter===x.dataset.hf?'all':x.dataset.hf;render()});
 }
 
 function detail(){
@@ -211,6 +220,7 @@ function detail(){
     <div class="stat"><span>জমা</span><b>${tk(c.paid)}</b></div>
     <div class="stat due"><span>বাকি</span><br><b>${tk(Math.max(c.due,0))}</b></div>
     <div class="stat"><span>মাল দিতে বাকি</span><b>${c.left>0?bn(c.left)+'টি':'সব দেওয়া'}</b></div>
+    <div class="stat"><span>অর্ধেক টাকা (${tk(c.half)})</span><b style="font-size:20px">${halfTag(c)}</b></div>
     <div class="stat"><span>অবস্থা</span><b style="font-size:20px">${statusTag(c)}</b></div>
   </div>
   ${c.late>0?`<div class="card" style="border-color:var(--red)"><b style="color:var(--red)">মেয়াদ পার হয়ে গেছে:</b> আরও ${tk(c.late)} এতদিনে জমা হওয়ার কথা ছিল।</div>`:''}
@@ -458,10 +468,21 @@ function challanChoice(b,dIx,justAdded){
   <p>${e(b.shop)} — এবার ${bn(n)} পিস দেওয়া হলো। ${c.left>0?`এখনো ${bn(c.left)} পিস দিতে বাকি।`:'সব মাল দেওয়া শেষ।'}</p>
   <div class="row" style="margin-top:14px"><button class="pri" data-act="chprint">চালান প্রিন্ট (A3)</button><button data-act="chpdf">PDF সেভ</button><button data-act="closem">${justAdded?'পরে প্রিন্ট করব':'বন্ধ করুন'}</button></div>`;
 }
+function halfListDoc(){
+  const rows=S.bookings.map(b=>({b,c:calc(b)})).filter(({c})=>!c.halfOk).sort((a,b)=>b.c.halfNeed-a.c.halfNeed);
+  const sum=rows.reduce((a,{c})=>a+c.halfNeed,0);
+  return{html:`<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>অর্ধেক টাকা দেয়নি</title><style>${FONTCSS}
+  @page{size:A4 portrait;margin:12mm}body{margin:0;font-family:"Hind Siliguri","Nirmala UI",sans-serif;color:#000;font-size:14px}
+  h1{margin:0;font-size:22px}table{width:100%;border-collapse:collapse;margin-top:10px}td,th{border:1px solid #444;padding:5px 6px}th{background:#eee;text-align:left}.n{text-align:right;white-space:nowrap}tr{page-break-inside:avoid}
+  </style></head><body><h1>অর্ধেক টাকা দেয়নি — ${bn(rows.length)}টি দোকান</h1><div>${e(S.cfg.dealer.name||'')} · ${fd(today())} · অর্ধেক পূরণে মোট আরও ${tk(sum)} লাগবে</div>
+  <table><thead><tr><th>#</th><th>দোকান</th><th>মোবাইল · ঠিকানা</th><th>মেমো</th><th class="n">মোট বুকিং</th><th class="n">জমা</th><th class="n">অর্ধেক</th><th class="n">আরও লাগবে</th></tr></thead><tbody>
+  ${rows.map(({b,c},i)=>`<tr><td>${bn(i+1)}</td><td><b>${e(b.shop)}</b></td><td>${e([b.phone,b.address].filter(Boolean).join(' · '))}</td><td>${e(b.memo)}</td><td class="n">${tk(c.total)}</td><td class="n">${tk(c.paid)}</td><td class="n">${tk(c.half)}</td><td class="n"><b>${tk(c.halfNeed)}</b></td></tr>`).join('')}
+  </tbody></table></body></html>`};
+}
 function csvText(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const lines=[['মেমো','দোকান','মালিক','মোবাইল','ঠিকানা','বুকিং তারিখ','সাইজ','মাল / ধরন','রেগুলেটর','সংখ্যা','দেওয়া হয়েছে','দিতে বাকি','দর','দোকানের মোট','জমা','বাকি'].map(q).join(',')];
-  S.bookings.forEach(b=>{const c=calc(b);const fs=fanStatus(b);const used={};(b.items||[]).forEach(i=>{const k=ikey(i);const v=fs.find(x=>x.key===k);const g=used[k]?0:v.given;const l=used[k]?0:v.left;used[k]=1;lines.push([b.memo,b.shop,b.owner,b.phone,b.address,b.date,i.kind==='other'?'':i.size,i.kind==='other'?i.name:TYPES[i.type],i.kind==='other'?'':REGS[i.reg],i.qty,g,l,i.rate,c.total,c.paid,c.due].map(q).join(','))})});
+  const lines=[['মেমো','দোকান','মালিক','মোবাইল','ঠিকানা','বুকিং তারিখ','সাইজ','মাল / ধরন','রেগুলেটর','সংখ্যা','দেওয়া হয়েছে','দিতে বাকি','দর','দোকানের মোট','জমা','বাকি','অর্ধেক টাকা','অর্ধেকে আরও লাগবে'].map(q).join(',')];
+  S.bookings.forEach(b=>{const c=calc(b);const fs=fanStatus(b);const used={};(b.items||[]).forEach(i=>{const k=ikey(i);const v=fs.find(x=>x.key===k);const g=used[k]?0:v.given;const l=used[k]?0:v.left;used[k]=1;lines.push([b.memo,b.shop,b.owner,b.phone,b.address,b.date,i.kind==='other'?'':i.size,i.kind==='other'?i.name:TYPES[i.type],i.kind==='other'?'':REGS[i.reg],i.qty,g,l,i.rate,c.total,c.paid,c.due,c.halfOk?'দিয়েছে':'দেয়নি',Math.round(c.halfNeed)].map(q).join(','))})});
   return'﻿'+lines.join('\r\n');
 }
 function applyData(d){
@@ -538,6 +559,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='addvan'){const amt=+document.getElementById('vAmt').value||0;if(!(amt>0))return toast('ভাড়ার টাকা লিখুন');
     S.cfg.vanLog.push({id:uid(),date:document.getElementById('vDate').value||today(),note:document.getElementById('vNote').value.trim(),amount:amt,manual:true});
     if(await persist()){toast('ভ্যান ভাড়া যোগ হয়েছে');render()}}
+  else if(a==='halfprint'){await api.print(halfListDoc())}
   else if(a==='csv'){const r=await api.saveText({name:'fan-booking-'+today()+'.csv',text:csvText(),ext:'csv',label:'CSV'});if(r.ok)toast('CSV সেভ হয়েছে')}
     else if(a==='importjson'){
     const d=await api.openBackup();if(!d)return;
