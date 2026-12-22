@@ -152,14 +152,16 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
     if (changed) setCart(next);
   }, [cart, cap, cableLots]);
   // সীমার নিচের লাইনগুলো সর্বনিম্ন দরে তোলা (বড় অর্ডারে বাড়তি % সহ); তবু মোট কম হলে গ্লোবাল কমিশন ০
-  const fitCableCap = (useBig: boolean) => {
+  const fitCableCap = (mode: boolean | 'fix' | 'base' | 'big') => {
     if (!cableRules || !cap) return;
+    const md = mode === true ? 'big' : mode === false ? 'fix' : mode;
     setCart(prev => prev.map(i => {
       if (i.action !== 'SALE') return i;
       const m = Number(i.mrp) || Number(i.tp) || 0;
       const lc = lotCostOf(i);
-      const floor = useBig && cap.big ? (lc ? Math.min(r2(m * cap.bigF), lc) : r2(m * cap.bigF)) : cap.floorOf({ ...i, lotCost: lc });
-      if (!useBig && Number(i.sellingPrice) >= floor - 0.5) return i;
+      const f = md === 'big' && cap.big ? cap.bigF : md === 'base' ? cap.baseF : cap.f;
+      const floor = md === 'fix' ? cap.floorOf({ ...i, lotCost: lc }) : (lc ? Math.min(r2(m * f), lc) : r2(m * f));
+      if (md === 'fix' && Number(i.sellingPrice) >= floor - 0.5) return i;
       return { ...i, sellingPrice: floor, discountPercent: Number(i.tp) > 0 ? r2(((Number(i.tp) - floor) / Number(i.tp)) * 100) : 0 };
     }));
     if (Number(globalCommission) > 0) setGlobalCommission(0);
@@ -361,9 +363,11 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
   const setMonthOffer = async () => {
     const cur = offer ? String(offer.pct) : '';
     const what = isCable ? 'MRP থেকে' : 'TP থেকে';
-    const v = window.prompt(`${dbCo}: এই মাসে (${bdMonth()}) ${what} কত % ছাড়?`, cur);
+    const v = window.prompt(`${dbCo}: এই মাসে (${bdMonth()}) ${what} কত % ছাড়?${isCable ? '\nধাপে ধাপে লিখতে পারেন, যেমন: 10, 4, 4, 2' : ''}`, cur);
     if (v === null) return;
-    const pct = Number(String(v).replace(/[%\s]/g, ''));
+    // কয়েকটা সংখ্যা দিলে ধাপে ধাপে কমে (১০, ৪, ৪, ২ → মোট ১৮.৭১%)
+    const parts = String(v).replace(/%/g, '').split(/[,+\s→]+/).filter(Boolean).map(Number);
+    const pct = parts.length > 1 ? pctOff(stepsFactor(parts)) : Number(parts[0]);
     if (!Number.isFinite(pct) || pct < 0 || pct > 60) return alert('০ থেকে ৬০-এর মধ্যে একটা সংখ্যা লিখুন');
     const { error } = await supabase.from('ifza_offers').upsert([{ company: dbCo, ym: bdMonth(), pct, reimbursed: offer ? !!offer.reimbursed : !isTranstec, note: offer?.note || null, updated_at: new Date().toISOString() }], { onConflict: 'company,ym' });
     if (error) return alert('সেভ হয়নি: ' + error.message);
@@ -751,6 +755,27 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                 {role === 'ADMIN' && <button onClick={setMonthOffer} className="ml-auto px-3 py-1.5 rounded-xl bg-white border font-black">{fresh ? '% বদলান' : 'এ মাসের % বসান'}</button>}
                 {cart.some(i => i.action === 'SALE') && <button onClick={() => repriceCart()} className="px-3 py-1.5 rounded-xl bg-white border font-black">কার্টের দর আবার বসান</button>}
                 {role === 'ADMIN' && onGo && <button onClick={() => onGo('monthly_offers')} className="px-3 py-1.5 rounded-xl bg-white border font-black">সব মাসের তালিকা</button>}
+              </div>
+            );
+          })()}
+          {isCable && cableRules && (() => {
+            // 🧮 ক্যাবলের দাম ধাপে ধাপে: ১০% আর ৪% কোম্পানির, তারপর এ বছরের অফারের ভাগগুলো (⚙️ অফার ও সীমা থেকে)
+            const st = shopSteps(cableRules, cableYear);
+            const baseP = pctOff(stepsFactor(st.base)), bigP = pctOff(stepsFactor([...st.base, ...st.big]));
+            const hasSale = cart.some(i => i.action === 'SALE');
+            const need = cap ? Math.max(0, cableRules.big_min - cap.baseValue) : cableRules.big_min;
+            return (
+              <div className="px-4 py-3 rounded-2xl border border-emerald-200 bg-emerald-50 text-xs font-bold text-emerald-900 space-y-2">
+                <p>🧮 ক্যাবলের ছাড়: MRP থেকে {st.base.join('% → ')}% = সর্বোচ্চ <span className="font-black">{baseP}%</span></p>
+                {st.big.length > 0 && <p>🏷️ বড় অর্ডারে (মেমো ৳{cableRules.big_min.toLocaleString('en-IN')} বা বেশি) তার উপর আরও {st.big.join('% → ')}% = সর্বোচ্চ <span className="font-black">{bigP}%</span></p>}
+                {hasSale && (
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <button onClick={() => fitCableCap('base')} className="px-3 py-2 rounded-xl bg-white border font-black">সব লাইনে {baseP}% বসান</button>
+                    {st.big.length > 0 && (cap?.big
+                      ? <button onClick={() => fitCableCap('big')} className="px-3 py-2 rounded-xl bg-emerald-600 text-white font-black">বড় অর্ডার: সব লাইনে {bigP}% বসান</button>
+                      : <span className="text-[11px] text-slate-500">বড় অর্ডারের বাড়তি {st.big.join('% + ')}% পেতে মেমো আরও ৳{Math.ceil(need).toLocaleString('en-IN')} বাড়াতে হবে</span>)}
+                  </div>
+                )}
               </div>
             );
           })()}

@@ -285,7 +285,7 @@ const RulesBox: React.FC<{ rules: CableRules; year: number; onSaved: () => void 
               <button onClick={() => setRows(rs => rs.filter((_, j) => j !== i))} className="px-2 rounded-lg border text-rose-600 font-black" title="এই ভাগ সরান">×</button></div></label>
           </div>
         ))}
-        <button onClick={() => setRows(rs => [...rs, { name: `অফার ${rs.length + 1}`, pct: '', cond: 'none', target: '', paid: 'year_end', shop: 'never' }])} className="border rounded-xl px-4 py-2 font-bold text-sm bg-white">+ আরেকটা ভাগ</button>
+        <button onClick={() => setRows(rs => [...rs, { name: `অফার ${rs.length + 1}`, pct: '', cond: 'none', target: '', paid: 'year_end', shop: 'never' }])} className="border-2 border-dashed border-amber-400 rounded-xl px-4 py-2 font-black text-sm bg-white">+ নতুন ভাগ যোগ করুন</button>
       </div>
       <div className="text-xs text-slate-700 bg-white rounded-xl p-3 border">
         <p>MRP ৳১০০ হলে দোকানকে সর্বনিম্ন: {exBase.map(e => `${e.pct}% কমে ৳${e.price.toFixed(2)}`).join(' → ')}</p>
