@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, bdMonth, bdToday } from '../lib/supabase';
 import { User } from '../types';
 
 // 🎯 মাসিক আয়ের লক্ষ্য → কোম্পানির বিক্রি টার্গেট → SR টার্গেট, আর এই মাসের অগ্রগতি
@@ -18,7 +18,6 @@ const MONTHS = ['জানুয়ারি', 'ফেব্রুয়ার�
 
 const tk = (n: number) => '৳' + Math.round(n || 0).toLocaleString('en-IN');
 const num = (v: any) => { const n = Number(String(v ?? '').replace(/[,\s]/g, '')); return Number.isFinite(n) ? n : 0; };
-const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const isAdjust = (items: any) => {
   const note = Array.isArray(items) && items[0] ? String(items[0].note || '') : '';
   return /(opening balance|manual adjustment|সমন্বয়)/i.test(note);
@@ -33,8 +32,9 @@ const workDays = (y: number, m: number, fromDay = 1) => {
 type Row = { ym: string; k: string; company?: string | null; user_id?: string | null; amount: number; margin?: number | null };
 
 const Targets: React.FC<{ user: User; mine?: boolean }> = ({ user, mine }) => {
-  const now = new Date();
-  const ym = ymOf(now);
+  // বাংলাদেশের তারিখ ধরে (ফোনের ঘড়ির সময় অঞ্চল যা-ই হোক)
+  const now = new Date(bdToday() + 'T12:00:00');
+  const ym = bdMonth();
   const isAdmin = String(user.role).toUpperCase().includes('ADMIN');
   const [rows, setRows] = useState<Row[]>([]);
   const [useLocal, setUseLocal] = useState(false);
@@ -47,15 +47,38 @@ const Targets: React.FC<{ user: User; mine?: boolean }> = ({ user, mine }) => {
   const [goal, setGoal] = useState(DEF_GOAL);
   const [co, setCo] = useState<Record<string, { margin: number; amount: number }>>(DEF_CO);
   const [sr, setSr] = useState<Record<string, number>>({});
+  // খরচ: লক্ষ্য পূরণে খরচও তুলতে হয়। শুরুতে গত মাসের অনুমোদিত খরচ বসে, বদলানো যায়।
+  const [cost, setCost] = useState(0);
+  const [saved, setSaved] = useState(false);
+  // এই মাসের আসল আয় এ পর্যন্ত (লাভ-ক্ষতির পাতার একই হিসাব: মালের লাভ + কমিশন − খরচ)
+  const [real, setReal] = useState<{ net: number; costSoFar: number } | null>(null);
 
   const load = async () => {
     setLoading(true);
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
     const [tRes, uRes, txRes] = await Promise.all([
       supabase.from('ifza_targets').select('ym, k, company, user_id, amount, margin').lte('ym', ym),
       supabase.from('users').select('id, name, role, company').eq('role', 'STAFF').order('name'),
-      supabase.from('transactions').select('company, amount, items').eq('payment_type', 'DUE').gte('created_at', start.toISOString()),
+      supabase.from('transactions').select('company, amount, items').eq('payment_type', 'DUE').gte('created_at', `${ym}-01T00:00:00+06:00`),
     ]);
+    if (!mine && isAdmin) {
+      // গত মাস আর এই মাসের খরচ, আর এই মাসের আসল আয়
+      const [y, m] = ym.split('-').map(Number);
+      const prevYm = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+      const [plNow, plPrev] = await Promise.all([
+        supabase.rpc('ifza_profit_loss', { p_year: y }),
+        m === 1 ? supabase.rpc('ifza_profit_loss', { p_year: y - 1 }) : Promise.resolve({ data: null } as any),
+      ]);
+      const all = (plNow.data || []).concat(plPrev.data || []);
+      const costOf = (d: any) => num(d.van) + num(d.gift) + num(d.other) + num(d.memo_gift);
+      const cur = all.filter((d: any) => d.ym === ym);
+      const prev = all.filter((d: any) => d.ym === prevYm);
+      const costSoFar = cur.reduce((a: number, d: any) => a + costOf(d), 0);
+      const net = cur.reduce((a: number, d: any) => a + num(d.trade_profit) + num(d.rebate) - costOf(d), 0);
+      if (!plNow.error) setReal({ net, costSoFar });
+      const prevCost = prev.reduce((a: number, d: any) => a + costOf(d), 0);
+      const savedCost = (tRes.data || []).filter((x: any) => x.k === 'COST' && x.ym <= ym).sort((a: any, b: any) => b.ym.localeCompare(a.ym))[0];
+      setCost(savedCost ? num(savedCost.amount) : Math.round(Math.max(prevCost, costSoFar) / 100) * 100);
+    }
     let r: Row[] = [];
     if (tRes.error) { setUseLocal(true); try { r = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch { r = []; } }
     else { setUseLocal(false); r = (tRes.data || []) as Row[]; }
@@ -64,6 +87,7 @@ const Targets: React.FC<{ user: User; mine?: boolean }> = ({ user, mine }) => {
     r.filter(x => x.ym <= ym).forEach(x => { if (!latest[x.k] || latest[x.k].ym < x.ym) latest[x.k] = x; });
     const lr = Object.values(latest);
     setRows(lr);
+    setSaved(lr.some(x => x.k === 'GOAL'));
     const s: Record<string, number> = {};
     (txRes.data || []).forEach((t: any) => { if (!isAdjust(t.items)) s[t.company] = (s[t.company] || 0) + num(t.amount); });
     setSold(s);
@@ -93,16 +117,17 @@ const Targets: React.FC<{ user: User; mine?: boolean }> = ({ user, mine }) => {
   const daysLeft = workDays(now.getFullYear(), now.getMonth(), now.getDate());
 
   // লক্ষ্য অনুযায়ী সব কোম্পানির টার্গেট একই অনুপাতে বাড়ানো/কমানো
+  const need = goal + cost;   // লক্ষ্য + খরচ = মোট যত লাভ দরকার
   const fitToGoal = () => {
     if (!totalProfit) return;
-    const f = goal / totalProfit; const c = { ...co };
+    const f = need / totalProfit; const c = { ...co };
     COS.forEach(n => { c[n] = { ...c[n], amount: Math.round((c[n].amount * f) / 10000) * 10000 }; });
     setCo(c);
   };
 
   const save = async () => {
     setSaving(true);
-    const out: Row[] = [{ ym, k: 'GOAL', amount: goal }];
+    const out: Row[] = [{ ym, k: 'GOAL', amount: goal }, { ym, k: 'COST', amount: cost }];
     COS.forEach(n => out.push({ ym, k: 'CO:' + n, company: n, amount: co[n].amount, margin: co[n].margin }));
     staff.forEach(u => out.push({ ym, k: 'SR:' + u.id, company: u.company, user_id: u.id, amount: srTarget(u) }));
     if (useLocal) {
@@ -159,6 +184,7 @@ const Targets: React.FC<{ user: User; mine?: boolean }> = ({ user, mine }) => {
     <div className="bg-white p-4 md:p-10 rounded-[2.5rem] shadow-xl border text-slate-900 pb-32">
       <h2 className="text-2xl font-black">🎯 মাসিক টার্গেট — {MONTHS[now.getMonth()]} {now.getFullYear()}</h2>
       <p className="text-xs text-slate-500 mt-1 mb-5">লাভ = বিক্রি × লাভের %। ডেলিভারি, গিফট আর অন্যান্য খরচ এখানে বাদ দেওয়া হয়নি। এই মাসে শুক্রবার বাদে কাজের দিন {daysAll}টি, আজ থেকে বাকি {daysLeft}টি।</p>
+      {!useLocal && !saved && isAdmin && <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-800">টার্গেট এখনো একবারও সেভ হয়নি, তাই SR-রা ঠিক করা মান (৬, ৭ ও ৩ লাখ) দেখছেন। নিচে মিলিয়ে "সেভ করুন" চাপলে সবার ফোনে নতুন টার্গেট যাবে।</div>}
       {useLocal && <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-800">পরীক্ষার সংস্করণ: টার্গেট এখন শুধু এই ব্রাউজারে সেভ হচ্ছে। SR-রা আপাতত ঠিক করা মান (৬, ৭ ও ৩ লাখ) দেখবেন।</div>}
 
       <h3 className="text-lg font-black mb-3">ধাপ ১: এই মাসের অগ্রগতি</h3>
@@ -170,6 +196,11 @@ const Targets: React.FC<{ user: User; mine?: boolean }> = ({ user, mine }) => {
         <div><div className="text-xs text-slate-500">আনুমানিক লাভ এ পর্যন্ত</div><b className="text-emerald-700">{tk(COS.reduce((a, n) => a + ((sold[n] || 0) * co[n].margin) / 100, 0))}</b></div>
         <div><div className="text-xs text-slate-500">মাসের আয়ের লক্ষ্য</div><b>{tk(goal)}</b></div>
       </div>
+      {real && <div className={`rounded-2xl border p-4 -mt-5 mb-8 text-sm ${real.net >= goal ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
+        <b>আসল আয় এ পর্যন্ত (খরচ বাদে): {tk(real.net)}</b>
+        <span className="text-slate-600"> · এ মাসে খরচ হয়েছে {tk(real.costSoFar)} · {real.net >= goal ? 'লক্ষ্য পূরণ ✅' : `লক্ষ্যে পৌঁছাতে আর ${tk(goal - real.net)}`}</span>
+        <div className="text-[11px] text-slate-500 mt-1">"📊 মাসের লাভ-ক্ষতি" পাতার একই হিসাব (পাওনা কমিশনসহ)।</div>
+      </div>}
 
       {isAdmin && <>
         <h3 className="text-lg font-black mb-3">ধাপ ২: আয়ের লক্ষ্য আর কোম্পানির টার্গেট</h3>
@@ -177,7 +208,11 @@ const Targets: React.FC<{ user: User; mine?: boolean }> = ({ user, mine }) => {
           <label className="text-xs font-bold text-slate-600">মাসে কত টাকা আয় চান
             <input type="number" value={goal} onChange={e => setGoal(num(e.target.value))} className="block border rounded-xl p-3 font-bold w-48 mt-1" />
           </label>
+          <label className="text-xs font-bold text-slate-600">মাসে আনুমানিক খরচ (ডেলিভারি, গিফট, অন্যান্য)
+            <input type="number" value={cost} onChange={e => setCost(num(e.target.value))} className="block border rounded-xl p-3 font-bold w-48 mt-1" />
+          </label>
           <button onClick={fitToGoal} className="border px-4 py-3 rounded-xl font-bold text-xs">⚖️ লক্ষ্য অনুযায়ী সব টার্গেট মেলাও</button>
+          <div className="text-xs font-bold text-slate-600 pb-3">মোট লাভ দরকার = {tk(goal)} + {tk(cost)} = <b>{tk(need)}</b></div>
         </div>
         <div className="overflow-x-auto rounded-2xl border mb-2">
           <table className="w-full text-sm min-w-[560px]">
@@ -195,13 +230,13 @@ const Targets: React.FC<{ user: User; mine?: boolean }> = ({ user, mine }) => {
                 </tr>))}
               <tr className="border-t-2 border-slate-800 bg-slate-50 font-black">
                 <td className="p-3">মোট</td><td></td><td className="p-3 text-right">{tk(totalSales)}</td><td className="p-3 text-right">{tk(totalSales / (daysAll || 1))}</td>
-                <td className={`p-3 text-right ${totalProfit >= goal ? 'text-emerald-700' : 'text-rose-600'}`}>{tk(totalProfit)}</td>
+                <td className={`p-3 text-right ${totalProfit >= need ? 'text-emerald-700' : 'text-rose-600'}`}>{tk(totalProfit)}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div className={`text-xs font-bold mb-8 ${totalProfit >= goal ? 'text-emerald-700' : 'text-rose-600'}`}>
-          {totalProfit >= goal ? `✅ এই টার্গেট পূরণ হলে লক্ষ্যের চেয়ে ${tk(totalProfit - goal)} বেশি আয় হবে।` : `⚠️ লক্ষ্য পূরণে আরও ${tk(goal - totalProfit)} লাভ দরকার। টার্গেট বাড়ান বা "মেলাও" চাপুন।`}
+        <div className={`text-xs font-bold mb-8 ${totalProfit >= need ? 'text-emerald-700' : 'text-rose-600'}`}>
+          {totalProfit >= need ? `✅ এই টার্গেট পূরণ হলে খরচ বাদে লক্ষ্যের চেয়ে ${tk(totalProfit - need)} বেশি আয় হবে।` : `⚠️ খরচ বাদে লক্ষ্য পূরণে আরও ${tk(need - totalProfit)} লাভ দরকার। টার্গেট বাড়ান বা "মেলাও" চাপুন।`}
         </div>
 
         <h3 className="text-lg font-black mb-3">ধাপ ৩: SR টার্গেট</h3>
