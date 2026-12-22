@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, bdMonth } from '../lib/supabase';
 import EtpDiffPanel from './EtpDiffPanel';
 
 // 📊 লাভ-লোকসান খসড়া: মাসভিত্তিক ও পুরো বছর, কোম্পানিভিত্তিক
@@ -16,6 +16,11 @@ const ProfitLossReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [co, setCo] = useState('ALL');
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  // কমিশন: কোম্পানি ১–২ মাস পরে দেয়। "শুধু হাতে পাওয়া" বাছলে পাওনা কমিশন লাভে ধরা হয় না।
+  const [onlyGot, setOnlyGot] = useState<boolean>(() => { try { return localStorage.getItem('ifza_pl_only_got') === '1'; } catch { return false; } });
+  const [cableMargin, setCableMargin] = useState<number>(2);
+  const [goal, setGoal] = useState<number>(80000);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     setLoading(true);
@@ -23,21 +28,39 @@ const ProfitLossReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       if (error) alert('হিসাব আনা যায়নি: ' + error.message);
       setData(data || []); setLoading(false);
     });
-  }, [year]);
+  }, [year, reload]);
+  useEffect(() => {
+    supabase.from('ifza_settings').select('value').eq('key', 'cable_margin_pct').maybeSingle()
+      .then(({ data }) => { const n = Number(data?.value); if (Number.isFinite(n) && data) setCableMargin(n); });
+    // মাসের আয়ের লক্ষ্য: টার্গেট পাতায় সেভ করা থাকলে সেটা, না থাকলে ৮০,০০০
+    supabase.from('ifza_targets').select('ym, amount').eq('k', 'GOAL').lte('ym', bdMonth()).order('ym', { ascending: false }).limit(1)
+      .then(({ data }) => { const n = Number(data?.[0]?.amount); if (n > 0) setGoal(n); });
+  }, [reload]);
+  useEffect(() => { try { localStorage.setItem('ifza_pl_only_got', onlyGot ? '1' : '0'); } catch { /* ignore */ } }, [onlyGot]);
+
+  const changeCableMargin = async () => {
+    const v = window.prompt('SQ Cables-এ বিক্রির কত % লাভ ধরব? (যেমন 2)', String(cableMargin));
+    if (v === null) return;
+    const n = Number(String(v).replace(/[%\s]/g, ''));
+    if (!Number.isFinite(n) || n < 0 || n > 30) return alert('০ থেকে ৩০-এর মধ্যে একটা সংখ্যা লিখুন');
+    const { error } = await supabase.rpc('ifza_set_setting', { p_key: 'cable_margin_pct', p_value: n });
+    if (error) return alert('বদলানো যায়নি: ' + error.message);
+    setCableMargin(n); setReload(x => x + 1);
+  };
 
   const { months, byCo, total } = useMemo(() => {
     const months: Row[] = MONTHS.map(zero); const byCo: Record<string, Row> = {}; const total = zero();
     data.filter(d => co === 'ALL' || d.company === co).forEach(d => {
       const i = Number(String(d.ym).slice(5, 7)) - 1; if (i < 0 || i > 11) return;
       const r: Row = {
-        sales: +d.sales || 0, trade: +d.trade_profit || 0, rebate: +d.rebate || 0, rebateDue: d.rebate_got ? 0 : (+d.rebate || 0),
+        sales: +d.sales || 0, trade: +d.trade_profit || 0, rebate: (onlyGot && !d.rebate_got) ? 0 : (+d.rebate || 0), rebateDue: d.rebate_got ? 0 : (+d.rebate || 0),
         van: +d.van || 0, gift: (+d.gift || 0) + (+d.memo_gift || 0), other: +d.other || 0
       };
       const c = (byCo[d.company] = byCo[d.company] || zero());
       (Object.keys(r) as (keyof Row)[]).forEach(k => { months[i][k] += r[k]; c[k] += r[k]; total[k] += r[k]; });
     });
     return { months, byCo, total };
-  }, [data, co]);
+  }, [data, co, onlyGot]);
 
   const cm = year === thisYear ? months[new Date().getMonth()] : null;
   const Card = ({ label, v, sub }: { label: string; v: number; sub?: string }) => (
@@ -58,11 +81,14 @@ const ProfitLossReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         <select value={year} onChange={e => setYear(Number(e.target.value))} className="border rounded-xl p-3 font-bold">
           {[0, 1, 2].map(k => <option key={k} value={thisYear - k}>{thisYear - k}</option>)}
         </select>
+        <select value={onlyGot ? '1' : '0'} onChange={e => setOnlyGot(e.target.value === '1')} className="border rounded-xl p-3 font-bold">
+          <option value="0">কমিশন: পাওনা সহ ধরুন</option><option value="1">কমিশন: শুধু হাতে পাওয়া</option>
+        </select>
         <button onClick={() => window.print()} className="ml-auto border px-5 py-3 rounded-xl font-bold">🖨 প্রিন্ট</button>
       </div>
 
       <h2 className="text-2xl font-black">📊 লাভ-লোকসান হিসাব — {year} {co === 'ALL' ? '(সব কোম্পানি)' : `(${co})`}</h2>
-      <p className="text-xs text-slate-500 mt-1 mb-5">আসল লাভ = মালের লাভ + কোম্পানির কমিশন − ডেলিভারি খরচ − গিফট − অন্যান্য খরচ। মালের লাভ: SQ লাইট/ট্রান্সটেকে মেমোর দর − ETP, ক্যাবলে মেমোর দর − কেনা দাম। আগের বকেয়া ও ব্যালেন্স সমন্বয় বিক্রিতে ধরা হয়নি।</p>
+      <p className="text-xs text-slate-500 mt-1 mb-5">আসল লাভ = মালের লাভ + কোম্পানির কমিশন − ডেলিভারি খরচ − গিফট − অন্যান্য খরচ। মালের লাভ: SQ লাইট/ট্রান্সটেকে মেমোর দর − ETP, ক্যাবলে বিক্রির {cableMargin}% (<button onClick={changeCableMargin} className="underline font-bold no-print">বদলান</button>)। আগের বকেয়া ও ব্যালেন্স সমন্বয় বিক্রিতে ধরা হয়নি।</p>
 
       {loading ? <div className="p-10 text-center font-bold text-slate-400">হিসাব হচ্ছে…</div> : <>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
@@ -75,6 +101,19 @@ const ProfitLossReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             <div className="text-2xl font-black text-sky-700">{tk(total.rebate)}</div>
             <div className="text-[11px] text-slate-600 mt-1">এখনো পাওনা {tk(total.rebateDue)}</div></div>
         </div>
+
+        {cm && co === 'ALL' && (() => {
+          const n = net(cm); const pct = goal > 0 ? Math.max(0, Math.min(100, (n / goal) * 100)) : 0;
+          return (
+            <div className="rounded-2xl border-2 border-slate-800 p-4 mb-6">
+              <div className="flex flex-wrap justify-between gap-2 text-sm font-bold">
+                <span>🎯 এই মাসের আসল লাভ {tk(n)} / লক্ষ্য {tk(goal)}</span>
+                <span className={n >= goal ? 'text-emerald-700' : 'text-rose-600'}>{n >= goal ? 'লক্ষ্য পূরণ ✅' : `আর দরকার ${tk(goal - n)}`}</span>
+              </div>
+              <div className="h-4 rounded-full bg-slate-100 mt-3 overflow-hidden"><div className={`h-full rounded-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: pct + '%' }} /></div>
+              <div className="text-[11px] text-slate-500 mt-2">খরচ বাদ দিয়ে হিসাব। {onlyGot ? 'শুধু হাতে পাওয়া কমিশন ধরা হয়েছে।' : 'পাওনা কমিশনও ধরা হয়েছে।'} লক্ষ্য বদলাতে "🎯 মাসিক টার্গেট" পাতা।</div>
+            </div>);
+        })()}
 
         {cm && <div className="grid grid-cols-3 gap-3 mb-6 text-sm">
           <div className="rounded-xl border p-3"><div className="text-xs text-slate-500">এই মাসের ডেলিভারি খরচ</div><b>{tk(cm.van)}</b></div>
@@ -126,7 +165,7 @@ const ProfitLossReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           </div>
         </>}
         <EtpDiffPanel year={year} co={co} />
-        <p className="text-[11px] text-slate-500 mt-4">কোম্পানির কমিশন: "💰 কোম্পানির কমিশন" পাতায় লেখা % বা অ্যাপের বিক্রি থেকে; টাকা পেলে সেই টাকা। ক্যাবলের % না বসালে ক্যাবলের কমিশন শূন্য ধরা হয়।</p>
+        <p className="text-[11px] text-slate-500 mt-4">কোম্পানির কমিশন: "💰 কোম্পানির কমিশন" পাতায় লেখা % বা অ্যাপের বিক্রি থেকে; টাকা পেলে সেই টাকা। ক্যাবলের বছর শেষের ৪% আর শর্তের ২% শুধু হাতে পেলে সেই মাসে টাকার অঙ্কে লিখুন, তখনই লাভে যোগ হবে। খরচ (ডেলিভারি, গিফট, অন্যান্য) লেখা হয় "খরচ" পাতায়, অনুমোদন হলে এখানে আসে।</p>
       </>}
     </div>
   );
