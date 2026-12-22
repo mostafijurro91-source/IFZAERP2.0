@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'ifza-pwa-v4.12.0'; // নতুন সংস্করণে নাম বদলালে পুরনো ক্যাশ মুছে যায়
+const CACHE_NAME = 'ifza-pwa-v4.13.0'; // নতুন সংস্করণে নাম বদলালে পুরনো ক্যাশ মুছে যায়
 const ASSETS = [
   './',
   './index.html',
@@ -17,8 +17,9 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
+  // কোনো একটা ফাইল আনতে না পারলেও সার্ভিস ওয়ার্কার বসে যায় (নইলে ফোনের নোটিফিকেশন চালুই হয় না)
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then((cache) => Promise.all(ASSETS.map((a) => cache.add(a).catch(() => null))))
   );
 });
 

@@ -277,7 +277,7 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
 
 // ───────────────── এই ফোনে নোটিফিকেশন চালু না থাকলে ছোট বার্তা ─────────────────
 const PushBanner: React.FC = () => {
-  const [state, setState] = useState<'checking' | 'on' | 'off' | 'denied' | 'unsupported'>('checking');
+  const [state, setState] = useState<'checking' | 'on' | 'juston' | 'off' | 'denied' | 'unsupported'>('checking');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   useEffect(() => {
@@ -285,10 +285,11 @@ const PushBanner: React.FC = () => {
       if (isIOS() && !isStandalone()) return setState('unsupported');
       if (!pushSupported()) return setState('unsupported');
       if (pushPermission() === 'denied') return setState('denied');
-      if (await isPushSubscribed()) {
-        // ফোনে চালু থাকলেও সার্ভারের তালিকায় আবার নাম লিখিয়ে রাখি (লগইন বদলালে ঠিক মানুষের নামে যায়)
+      if (pushPermission() === 'granted') {
+        // অনুমতি আগেই দেওয়া: চুপচাপ সার্ভারের তালিকায় নাম লিখিয়ে রাখি (লগইন বদলালে ঠিক মানুষের নামে যায়)
         const r = await ensurePushSubscription(false);
-        return setState(r.ok ? 'on' : 'off');
+        if (r.ok) return setState('on');
+        setMsg('আগের চেষ্টায় চালু হয়নি: ' + (r.reason || ''));
       }
       setState('off');
     })();
@@ -298,15 +299,28 @@ const PushBanner: React.FC = () => {
     setBusy(true); setMsg('');
     const r = await ensurePushSubscription(true);
     setBusy(false);
-    if (r.ok) { setState('on'); return; }
+    if (r.ok) { setState('juston'); return; }
     if (r.reason === 'denied') setState('denied');
     else setMsg('চালু হয়নি: ' + (r.reason || ''));
   };
+  const test = async () => {
+    setBusy(true); setMsg('');
+    const r: any = await notifyPush('test');
+    setBusy(false);
+    setMsg(r?.ok && r.sent > 0 ? 'পাঠানো হয়েছে ✅ এখন অ্যাপ বন্ধ করে দেখুন, কয়েক সেকেন্ডে ফোনের উপরে আসবে।' : 'পরীক্ষা যায়নি' + (r?.error ? `: ${r.error}` : ''));
+  };
+  if (state === 'juston') return (
+    <div className="mb-3 p-3 rounded-2xl border border-emerald-200 bg-emerald-50">
+      <p className="text-[13px] font-black text-emerald-800">✅ এই ফোনে নোটিফিকেশন চালু হয়েছে। অ্যাপ বন্ধ থাকলেও নতুন মেসেজ ফোনের উপরে আসবে।</p>
+      <button onClick={test} disabled={busy} className="mt-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-[13px] font-black disabled:opacity-50">{busy ? '…' : '🔔 পরীক্ষা পাঠান'}</button>
+      {msg && <p className="mt-1 text-[11px] font-bold text-emerald-700">{msg}</p>}
+    </div>
+  );
   return (
     <div className="mb-3 p-3 rounded-2xl border border-rose-200 bg-rose-50">
       {state === 'off' && (<>
-        <p className="text-[13px] font-black text-rose-800">🔕 এই ফোনে নোটিফিকেশন বন্ধ। নতুন মেসেজ বা অর্ডার এলে ফোনের উপরে আসবে না।</p>
-        <button onClick={turnOn} disabled={busy} className="mt-2 px-4 py-2 rounded-xl bg-rose-600 text-white text-[13px] font-black disabled:opacity-50">{busy ? 'চালু হচ্ছে…' : '🔔 নোটিফিকেশন চালু করুন'}</button>
+        <p className="text-[13px] font-black text-rose-800">🔕 এই ফোনে নোটিফিকেশন বন্ধ। অ্যাপ বন্ধ থাকলে নতুন মেসেজ বা অর্ডার ফোনের উপরে আসবে না।</p>
+        <button onClick={turnOn} disabled={busy} className="mt-2 px-4 py-2 rounded-xl bg-rose-600 text-white text-[13px] font-black disabled:opacity-50">{busy ? 'চালু হচ্ছে… (২০ সেকেন্ড পর্যন্ত লাগতে পারে)' : '🔔 নোটিফিকেশন চালু করুন'}</button>
         <p className="mt-1 text-[11px] font-bold text-rose-700">চাপার পর ফোন অনুমতি চাইলে "Allow" বা "অনুমতি দিন" চাপবেন।</p>
       </>)}
       {state === 'denied' && <p className="text-[12px] font-black text-rose-800">🔕 এই ফোনে নোটিফিকেশন আটকানো আছে। ফোনের Settings → Apps → Chrome (বা IFZA ERP) → Notifications খুলে চালু করুন, তারপর পাতাটা আবার খুলুন।</p>}

@@ -16,23 +16,49 @@ export const isStandalone = () => window.matchMedia?.('(display-mode: standalone
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 export const pushPermission = (): NotificationPermission | 'unsupported' => (pushSupported() ? Notification.permission : 'unsupported');
 
+/** কোথায় আটকাল তা সার্ভারে লিখে রাখে (কারণ খুঁজতে); ব্যর্থ হলেও কিছু আটকায় না */
+export const reportPush = (stage: string, err?: unknown) => {
+  try {
+    const msg = err == null ? null : String((err as any)?.message || err).slice(0, 500);
+    supabase.rpc('ifza_push_report', { p_stage: stage, p_err: msg, p_ua: navigator.userAgent.slice(0, 200) }).then(() => {}, () => {});
+  } catch { /* ignore */ }
+};
+
+const withTimeout = <T,>(p: Promise<T>, ms: number, label: string): Promise<T> =>
+  Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(label)), ms))]);
+
+/** সার্ভিস ওয়ার্কার চালু আছে কি না নিশ্চিত করে; না থাকলে আবার বসায় */
+const getRegistration = async (): Promise<ServiceWorkerRegistration> => {
+  let reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) reg = await navigator.serviceWorker.register('sw.js');
+  if (reg.active) return reg;
+  return withTimeout(navigator.serviceWorker.ready, 15000, 'সার্ভিস ওয়ার্কার চালু হয়নি (পাতাটা একবার বন্ধ করে আবার খুলুন)');
+};
+
 /** ফোনটাকে নোটিফিকেশনের তালিকায় যোগ করে। ask=true হলে অনুমতি চাইবে (বোতাম চাপার পরেই ডাকতে হয়)। */
 export const ensurePushSubscription = async (ask: boolean): Promise<{ ok: boolean; reason?: string }> => {
-  if (!pushSupported()) return { ok: false, reason: 'unsupported' };
+  if (!pushSupported()) { if (ask) reportPush('unsupported'); return { ok: false, reason: 'unsupported' }; }
   let perm = Notification.permission;
-  if (perm === 'default' && ask) perm = await Notification.requestPermission();
-  if (perm !== 'granted') return { ok: false, reason: perm };
+  if (perm === 'default' && ask) {
+    try { perm = await Notification.requestPermission(); } catch (e) { reportPush('permission', e); }
+  }
+  if (perm !== 'granted') { if (ask) reportPush('permission', perm); return { ok: false, reason: perm }; }
+  let stage = 'sw';
   try {
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await getRegistration();
+    stage = 'subscribe';
     let sub = await reg.pushManager.getSubscription();
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
+    if (!sub) sub = await withTimeout(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) }), 20000, 'ফোনের নোটিফিকেশন সার্ভিস সাড়া দেয়নি');
+    stage = 'save';
     const { error } = await supabase.rpc('ifza_push_subscribe', {
       p_endpoint: sub.endpoint, p_p256dh: bufToB64(sub.getKey('p256dh')), p_auth: bufToB64(sub.getKey('auth')), p_ua: navigator.userAgent.slice(0, 200),
     });
-    if (error) return { ok: false, reason: error.message };
+    if (error) { reportPush('save', error.message); return { ok: false, reason: error.message }; }
     try { localStorage.setItem('ifza_push_on', '1'); } catch { /* ignore */ }
+    if (ask) reportPush('ok');
     return { ok: true };
   } catch (e: any) {
+    reportPush(stage, e);
     return { ok: false, reason: e?.message || String(e) };
   }
 };
