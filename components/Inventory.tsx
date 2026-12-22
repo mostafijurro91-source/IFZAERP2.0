@@ -23,6 +23,14 @@ const Inventory: React.FC<InventoryProps> = ({ company, role }) => {
 
   const dbCo = mapToDbCompany(company);
   const isAdmin = role === 'ADMIN';
+  // 📜 দামের ইতিহাস: দাম বদলালে নতুন সারি জমা হয় (পুরনো মেমোর হিসাব বদলায় না, মেমোতে বিক্রির দিনের দাম সেভ থাকে)
+  const [priceHist, setPriceHist] = useState<{ name: string; rows: any[] } | null>(null);
+  const openPriceHistory = async (p: any) => {
+    const { data, error } = await supabase.from('ifza_price_history').select('mrp, tp, etp, db_price, valid_from, source, estimated, changed_by')
+      .eq('product_id', p.id).order('valid_from', { ascending: false }).limit(50);
+    if (error) return alert('ইতিহাস আনা যায়নি: ' + error.message);
+    setPriceHist({ name: p.name, rows: data || [] });
+  };
 
   useEffect(() => { 
     fetchProducts();
@@ -269,6 +277,7 @@ const Inventory: React.FC<InventoryProps> = ({ company, role }) => {
                   <td className="px-2 py-1.5 text-right">
                     <div className="flex justify-end gap-1">
                       <button onClick={() => { setEditingProduct(p); setShowEditModal(true); }} className="w-7 h-7 bg-white border text-indigo-600 rounded flex items-center justify-center text-[9px] hover:bg-indigo-600 hover:text-white shadow-sm transition-all">📝</button>
+                      <button onClick={() => openPriceHistory(p)} title="দামের ইতিহাস" className="w-7 h-7 bg-white border text-amber-600 rounded flex items-center justify-center text-[9px] hover:bg-amber-500 hover:text-white shadow-sm transition-all">📜</button>
                       {isAdmin && (
                         <button onClick={async () => { if (confirm(`ডিলিট? ${p.name}`)) { await supabase.from('products').delete().eq('id', p.id); fetchProducts(); } }} className="w-7 h-7 bg-white border text-rose-500 rounded flex items-center justify-center text-[9px] hover:bg-rose-500 hover:text-white shadow-sm transition-all">🗑️</button>
                       )}
@@ -325,6 +334,29 @@ const Inventory: React.FC<InventoryProps> = ({ company, role }) => {
       )}
 
       {/* 📝 EDIT MODAL */}
+      {priceHist && (
+        <div className="fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4" onClick={() => setPriceHist(null)}>
+          <div className="bg-white rounded-2xl p-5 w-full max-w-lg max-h-[80vh] overflow-y-auto text-slate-900" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-3">
+              <p className="font-black">📜 দামের ইতিহাস: {priceHist.name}</p>
+              <button onClick={() => setPriceHist(null)} className="text-2xl leading-none text-slate-400">×</button>
+            </div>
+            <p className="text-[11px] text-slate-500 mb-3">দাম বদলালে এখানে নতুন সারি জমা হয়। পুরনো মেমোতে বিক্রির দিনের দাম সেভ থাকে, তাই পুরনো মাসের লাভ-লস বদলায় না। "আনুমানিক" মানে পুরনো মেমো দেখে বের করা।</p>
+            {priceHist.rows.length === 0 ? <p className="text-sm text-slate-500">কোনো ইতিহাস নেই</p> : (
+              <table className="w-full text-xs border">
+                <thead className="bg-slate-100"><tr><th className="p-2 text-left">কবে থেকে</th><th className="p-2 text-right">MRP</th><th className="p-2 text-right">TP</th><th className="p-2 text-right">ETP</th><th className="p-2 text-right">কেনা</th></tr></thead>
+                <tbody>{priceHist.rows.map((r, i) => (
+                  <tr key={i} className="border-t">
+                    <td className="p-2">{new Date(r.valid_from).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' })}
+                      <span className="block text-[10px] text-slate-400">{r.estimated ? 'আনুমানিক (মেমো থেকে)' : r.source === 'current' ? 'চালুর দিনের দাম' : `বদলেছেন: ${r.changed_by || '—'}`}</span></td>
+                    <td className="p-2 text-right">{r.mrp ?? '—'}</td><td className="p-2 text-right">{r.tp ?? '—'}</td><td className="p-2 text-right">{r.etp ?? '—'}</td><td className="p-2 text-right">{r.db_price ?? '—'}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
       {showEditModal && editingProduct && (
         <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-xl z-[2000] flex items-center justify-center p-4 text-slate-900 animate-reveal">
           <div className="bg-white p-10 rounded-[3.5rem] w-full max-w-lg shadow-2xl">
