@@ -1,5 +1,5 @@
 // IFZA ERP — ফোনের নোটিফিকেশন (Web Push) পাঠায়।
-// ব্রাউজার একটা ঘটনা ঘটার পর (চ্যাট মেসেজ, কালেকশন জমা, SR অর্ডার, অর্ডারের মেমো/বাতিল) এই ফাংশনকে ডাকে:
+// ব্রাউজার একটা ঘটনা ঘটার পর (কালেকশন জমা, বা পরীক্ষা) এই ফাংশনকে ডাকে:
 // { event, id }। ফাংশন নিজে ডাটাবেস থেকে রেকর্ডটা পড়ে, যে ডেকেছে সে-ই ঘটনাটা ঘটিয়েছে কি না মিলিয়ে, ঠিক মানুষদের ফোনে পাঠায়।
 // একই ঘটনায় দুবার পাঠায় না (ifza_push_log)। VAPID চাবি থাকে ifza_push_config-এ (শুধু সার্ভার পড়তে পারে)।
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -48,26 +48,11 @@ Deno.serve(async (req) => {
 
   if (event === "test") {
     to = [me.id]; title = "🔔 IFZA ERP"; text = "ফোনের নোটিফিকেশন ঠিকমতো চালু হয়েছে ✅"; tag = "test-" + Date.now();
-  } else if (event === "chat") {
-    const { data: m } = await db.from("ifza_messages").select("*").eq("id", id).maybeSingle();
-    if (!m || m.sender_id !== me.id || !fresh(m.created_at)) return json({ ok: false, error: "not yours" }, 403);
-    to = m.from_admin ? [m.staff_id] : await admins();
-    title = `💬 ${m.sender_name || "নতুন মেসেজ"}`; text = String(m.body).slice(0, 160); tab = "chat"; tag = "chat-" + m.staff_id;
   } else if (event === "collection") {
     const { data: r } = await db.from("collection_requests").select("*").eq("id", id).maybeSingle();
     if (!r || !fresh(r.created_at) || !["ADMIN", "STAFF", "DELIVERY"].includes(role)) return json({ ok: false, error: "not allowed" }, 403);
     const who = String(r.submitted_by || "").replace(/^\[[^\]]*\]\s*/, "") || me.name;
     to = await admins(); title = "💰 নতুন কালেকশন জমা"; text = `${who} ${money(r.amount)} জমা দিয়েছেন (${r.company || ""})। অনুমোদন করুন।`; tab = "collections"; tag = "coll-" + r.id;
-  } else if (event === "order_new") {
-    const { data: o } = await db.from("market_orders").select("*").eq("id", id).maybeSingle();
-    if (!o || o.staff_id !== me.id || !fresh(o.created_at)) return json({ ok: false, error: "not yours" }, 403);
-    to = await admins(); title = "🧾 নতুন SR অর্ডার"; text = `${o.created_by || me.name} অর্ডার পাঠিয়েছেন, আনুমানিক ${money(o.total_amount)} (${o.company || ""})।`; tab = "sr_orders"; tag = "order-" + o.id;
-  } else if (event === "order_done") {
-    const { data: o } = await db.from("market_orders").select("*").eq("id", id).maybeSingle();
-    if (!o || !["COMPLETED", "CANCELLED"].includes(o.status) || !(role === "ADMIN" || o.staff_id === me.id)) return json({ ok: false, error: "not allowed" }, 403);
-    to = o.staff_id && o.staff_id !== me.id ? [o.staff_id] : [];
-    title = o.status === "COMPLETED" ? "✅ অর্ডারের মেমো হয়েছে" : "❌ অর্ডার বাতিল";
-    text = `আপনার ${money(o.total_amount)}-এর অর্ডার ${o.status === "COMPLETED" ? "থেকে মেমো তৈরি হয়েছে" : "বাতিল হয়েছে"}।`; tab = "sr_orders"; tag = "orderdone-" + o.id;
   } else {
     return json({ ok: false, error: "unknown event" }, 400);
   }

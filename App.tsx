@@ -29,8 +29,6 @@ import MonthlyOffers from './components/MonthlyOffers';
 import CompanyRebate from './components/CompanyRebate';
 import Targets from './components/Targets';
 import SmartPanel from './components/SmartPanel';
-import SrOrders from './components/SrOrders';
-import SrChat from './components/SrChat';
 import { playChime } from './lib/chime';
 import { ensurePushSubscription } from './lib/push';
 import PushSetup from './components/PushSetup';
@@ -38,7 +36,7 @@ import PushSetup from './components/PushSetup';
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [showLogin, setShowLogin] = useState(false);
-  const [activeTab, setActiveTab] = useState(() => { const q = new URLSearchParams(window.location.search).get('tab'); const t = q || localStorage.getItem('ifza_active_tab') || 'dashboard'; if (q) { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ } } return t === 'github_sync' ? 'team' : t; });
+  const [activeTab, setActiveTab] = useState(() => { const q = new URLSearchParams(window.location.search).get('tab'); const t = q || localStorage.getItem('ifza_active_tab') || 'dashboard'; if (q) { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ } } if (t === 'github_sync') return 'team'; if (t === 'chat' || t === 'sr_orders') return 'dashboard'; if (t === 'portal_order' || t === 'portal_order_history') return 'portal_dashboard'; return t; });
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
@@ -66,29 +64,13 @@ const App: React.FC = () => {
       if (e.data?.type === 'open-tab') { try { const t = new URL(e.data.url, window.location.href).searchParams.get('tab'); if (t) setActiveTab(t); } catch { /* ignore */ } }
     };
     navigator.serviceWorker?.addEventListener('message', onSwMsg);
-    let ch = supabase.channel(`ifza-alerts-${user.id}`)
-      // 💬 নতুন চ্যাট মেসেজ (নিজের পাঠানো নয়, আর চ্যাট পাতা খোলা না থাকলে)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ifza_messages' }, (p: any) => {
-        const m = p.new || {};
-        if (m.sender_id === user.id || activeTabRef.current === 'chat') return;
-        notify(`💬 ${m.sender_name || 'নতুন মেসেজ'}`, String(m.body || '').slice(0, 140), 'chat');
-      });
+    let ch = supabase.channel(`ifza-alerts-${user.id}`);
     if (user.role === 'ADMIN') {
       ch = ch
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'collection_requests' }, (p: any) => {
           const r = p.new || {};
           notify('💰 নতুন কালেকশন জমা', `${r.submitted_by || 'স্টাফ'} ${money(r.amount)} জমা দিয়েছেন (${r.company || ''})। অনুমোদন করুন।`, 'collections');
-        })
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'market_orders' }, (p: any) => {
-          const r = p.new || {};
-          notify('🧾 নতুন SR অর্ডার', `${r.created_by || 'SR'} একটা অর্ডার পাঠিয়েছেন, আনুমানিক ${money(r.total_amount)} (${r.company || ''})।`, 'sr_orders');
         });
-    } else if (user.role === 'STAFF') {
-      ch = ch.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'market_orders', filter: `staff_id=eq.${user.id}` }, (p: any) => {
-        const r = p.new || {};
-        if (r.status === 'COMPLETED') notify('✅ অর্ডারের মেমো হয়েছে', `আপনার ${money(r.total_amount)}-এর অর্ডারের মেমো তৈরি হয়েছে।`, 'sr_orders');
-        if (r.status === 'CANCELLED') notify('❌ অর্ডার বাতিল', `আপনার ${money(r.total_amount)}-এর একটা অর্ডার বাতিল হয়েছে।`, 'sr_orders');
-      });
     }
     ch.subscribe();
     return () => { supabase.removeChannel(ch); navigator.serviceWorker?.removeEventListener('message', onSwMsg); };
@@ -303,13 +285,9 @@ const App: React.FC = () => {
             {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <PushSetup />}
             {activeTab === 'dashboard' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SmartPanel company={selectedCompany} user={user} onGo={setActiveTab} />}
             {activeTab === 'dashboard' && <Dashboard company={selectedCompany} role={user.role} />}
-            {activeTab === 'chat' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <SrChat user={user} />}
-            {activeTab === 'sr_orders' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SrOrders company={selectedCompany} user={user} onOpenMemo={(co) => { setSelectedCompany(co as Company); setActiveTab('sales'); }} />}
             {activeTab === 'targets' && user.role === 'ADMIN' && <Targets user={user} />}
             {activeTab === 'portal_dashboard' && <CustomerPortal type="DASHBOARD" user={user} />}
             {activeTab === 'portal_ledger' && <CustomerPortal type="LEDGER" user={user} />}
-            {activeTab === 'portal_order' && <CustomerPortal type="ORDER" user={user} />}
-            {activeTab === 'portal_order_history' && <CustomerPortal type="ORDER_HISTORY" user={user} />}
             {activeTab === 'portal_catalog' && <CustomerPortal type="CATALOG" user={user} />}
             {activeTab === 'sales' && <Sales company={selectedCompany} role={user.role} user={user} />}
             {activeTab === 'collections' && <Collections company={selectedCompany} user={user} companies={companies} />}

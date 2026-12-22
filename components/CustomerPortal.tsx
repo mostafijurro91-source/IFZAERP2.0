@@ -5,7 +5,7 @@ import { supabase, mapToDbCompany } from '../lib/supabase';
 import { parseAmount, toLocale } from '../lib/utils';
 
 interface PortalProps {
-   type: 'DASHBOARD' | 'CATALOG' | 'LEDGER' | 'ORDER' | 'BOOKING' | 'ORDER_HISTORY';
+   type: 'DASHBOARD' | 'CATALOG' | 'LEDGER' | 'BOOKING';
    user: User;
 }
 
@@ -16,13 +16,8 @@ const CustomerPortal: React.FC<PortalProps> = ({ type, user }: PortalProps) => {
    const [ads, setAds] = useState<Advertisement[]>([]);
    const [ledger, setLedger] = useState<Transaction[]>([]);
    const [bookings, setBookings] = useState<Booking[]>([]);
-   const [marketOrders, setMarketOrders] = useState<MarketOrder[]>([]);
    const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
-   const [products, setProducts] = useState<Product[]>([]);
    const [loading, setLoading] = useState(true);
-   const [productSearch, setProductSearch] = useState("");
-   const [isSavingOrder, setIsSavingOrder] = useState(false);
-   const [orderCart, setOrderCart] = useState<OrderItem[]>([]);
 
    // Dashboard & Catalog Details View State
    const [showDashboardDetails, setShowDashboardDetails] = useState(false);
@@ -44,26 +39,6 @@ const CustomerPortal: React.FC<PortalProps> = ({ type, user }: PortalProps) => {
       const { data } = await supabase.from('advertisements').select('*').order('created_at', { ascending: false });
       setAds(data || []);
    };
-
-   const fetchProducts = useCallback(async (co: Company) => {
-      setLoading(true);
-      try {
-         const dbCo = mapToDbCompany(co);
-         const { data, error } = await supabase
-            .from('products')
-            .select('*')
-            .eq('company', dbCo)
-            .order('name');
-
-         if (error) throw error;
-         setProducts(data || []);
-      } catch (err) {
-         console.error("Product fetch error:", err);
-         setProducts([]);
-      } finally {
-         setLoading(false);
-      }
-   }, []);
 
    const fetchLedgerForCompany = useCallback(async (co: Company) => {
       if (!user.customer_id) return;
@@ -103,25 +78,6 @@ const CustomerPortal: React.FC<PortalProps> = ({ type, user }: PortalProps) => {
          setBookings(data || []);
       } catch (err) {
          setBookings([]);
-      } finally {
-         setLoading(false);
-      }
-   }, [user.customer_id]);
-
-   const fetchOrderHistory = useCallback(async () => {
-      if (!user.customer_id) return;
-      setLoading(true);
-      try {
-         const { data, error } = await supabase
-            .from('market_orders')
-            .select('*')
-            .eq('customer_id', user.customer_id)
-            .order('created_at', { ascending: false });
-
-         if (error) throw error;
-         setMarketOrders((data as unknown as MarketOrder[]) || []);
-      } catch (err) {
-         setMarketOrders([]);
       } finally {
          setLoading(false);
       }
@@ -184,80 +140,9 @@ const CustomerPortal: React.FC<PortalProps> = ({ type, user }: PortalProps) => {
 
    useEffect(() => {
       if (!user.customer_id) return;
-      if (type === 'ORDER') fetchProducts(activeCompany);
       if (type === 'LEDGER') fetchLedgerForCompany(activeCompany);
       if (type === 'BOOKING') fetchBookingsForCompany(activeCompany);
-      if (type === 'ORDER_HISTORY') fetchOrderHistory();
-   }, [type, activeCompany, user.customer_id, fetchProducts, fetchLedgerForCompany, fetchBookingsForCompany, fetchOrderHistory]);
-
-   const addToCart = (p: Product) => {
-      setOrderCart((prev: OrderItem[]) => {
-         const existing = prev.find((item: OrderItem) => item.id === p.id && item.action === 'SALE');
-         if (existing) return prev.map((item: OrderItem) => (item.id === p.id && item.action === 'SALE') ? { ...item, qty: item.qty + 1 } : item);
-         return [...prev, { id: p.id, name: p.name, mrp: p.mrp, qty: 1, company: p.company, action: 'SALE' }];
-      });
-   };
-
-   const updateCartItem = (idx: number, updates: Partial<OrderItem>) => {
-      setOrderCart((prev: OrderItem[]) => {
-         const next = [...prev];
-         next[idx] = { ...next[idx], ...updates };
-         return next.filter((item: OrderItem) => item.qty > 0 || (item.qty === 0 && updates.qty === undefined));
-      });
-   };
-
-   const calculateTotal = () => orderCart.reduce((sum: number, i: OrderItem) => {
-      if (i.action === 'REPLACE') return sum;
-      const lineTotal = i.mrp * i.qty;
-      return sum + (i.action === 'RETURN' ? -lineTotal : lineTotal);
-   }, 0);
-
-   const handleCompanySwitch = (co: Company) => {
-      if (orderCart.length > 0) {
-         if (!confirm("কোম্পানি পরিবর্তন করলে কার্ট খালি হয়ে যাবে। আপনি কি নিশ্চিত?")) return;
-      }
-      setOrderCart([]);
-      setActiveCompany(co);
-      fetchProducts(co);
-   };
-
-   const submitOrder = async () => {
-      if (!user.customer_id || orderCart.length === 0 || isSavingOrder) return;
-
-      const confirmSubmit = window.confirm("আপনি কি নিশ্চিতভাবে এই অর্ডারটি পাঠাতে চান?");
-      if (!confirmSubmit) return;
-
-      setIsSavingOrder(true);
-      try {
-         const dbCo = mapToDbCompany(activeCompany);
-
-         const { data: custData } = await supabase
-            .from('customers')
-            .select('address')
-            .eq('id', user.customer_id)
-            .single();
-
-         const { error } = await supabase.from('market_orders').insert([{
-            customer_id: user.customer_id,
-            company: dbCo,
-            total_amount: parseAmount(calculateTotal()),
-            status: 'PENDING',
-            items: orderCart,
-            created_by: user.name,
-            area: custData?.address || ''
-         }]);
-
-         if (error) throw error;
-
-         alert("অর্ডার সফলভাবে পাঠানো হয়েছে! ✅ কর্তৃপক্ষের অনুমোদনের পর এটি প্রসেস করা হবে।");
-         setOrderCart([]);
-         fetchOrderHistory();
-      } catch (err: any) {
-         alert("অর্ডার পাঠানো সম্ভব হয়নি: " + (err.message || "Unknown Error"));
-      } finally {
-         setIsSavingOrder(false);
-      }
-   };
+   }, [type, activeCompany, user.customer_id, fetchLedgerForCompany, fetchBookingsForCompany]);
 
    const handleDashboardDetailClick = (co: Company) => {
       setActiveCompany(co);
@@ -693,35 +578,6 @@ const CustomerPortal: React.FC<PortalProps> = ({ type, user }: PortalProps) => {
             </div>
          )}
 
-         {type === 'ORDER_HISTORY' && (
-            <div className="space-y-4 px-1">
-               <h3 className="text-xl font-black uppercase italic text-slate-800 ml-4">আমার অর্ডারসমূহ</h3>
-               <div className="grid grid-cols-1 gap-4">
-                  {loading ? (
-                     <div className="py-20 text-center animate-pulse text-slate-300 font-black italic">লোড হচ্ছে...</div>
-                  ) : marketOrders.length === 0 ? (
-                     <div className="py-20 text-center opacity-30 font-black uppercase italic border border-dashed rounded-3xl">কোনো অর্ডার পাওয়া যায়নি</div>
-                  ) : marketOrders.map((order: MarketOrder) => (
-                     <div key={order.id} className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm flex flex-col gap-3">
-                        <div className="flex justify-between items-start">
-                           <div>
-                              <span className={`px-3 py-1 rounded-full text-[8px] font-black uppercase italic ${order.status === 'PENDING' ? 'bg-orange-50 text-orange-600' : 'bg-emerald-50 text-emerald-600'}`}>{order.status}</span>
-                              <p className="text-[10px] font-black text-slate-300 mt-2 italic">ID: #{order.id.slice(-6).toUpperCase()}</p>
-                           </div>
-                           <p className="text-xl font-black italic text-slate-900 tracking-tighter">৳{order.total_amount.toLocaleString()}</p>
-                        </div>
-                        <div className="pt-3 border-t">
-                           {order.items?.map((it: MarketOrderItem, i: number) => (
-                              <p key={i} className="text-[10px] font-bold text-slate-500 uppercase italic">• {it.name} ({it.qty} পিস) - <span className={`text-[8px] uppercase font-black ${it.action === 'RETURN' ? 'text-rose-500' : it.action === 'REPLACE' ? 'text-cyan-500' : 'text-slate-400'}`}>{it.action || 'SALE'}</span></p>
-                           ))}
-                        </div>
-                        <p className="text-[8px] font-black text-slate-400 uppercase mt-2">তারিখ: {new Date(order.created_at).toLocaleString('bn-BD')}</p>
-                     </div>
-                  ))}
-               </div>
-            </div>
-         )}
-
          {type === 'BOOKING' && (
             <div className="space-y-4 px-1">
                <div className="bg-slate-200 p-1 rounded-2xl flex gap-1">
@@ -802,110 +658,6 @@ const CustomerPortal: React.FC<PortalProps> = ({ type, user }: PortalProps) => {
                      </div>
                   </div>
                )}
-            </div>
-         )}
-
-         {type === 'ORDER' && (
-            <div className="flex flex-col lg:flex-row h-[calc(100vh-140px)] gap-6 px-1 relative">
-               {/* 🛒 LEFT COLUMN: PRODUCT BROWSER (Scrollable) */}
-               <div className="flex-1 lg:flex-[1.5] overflow-y-auto custom-scroll space-y-4 pb-4">
-                  <div className="sticky top-0 z-30 bg-[#f8fafc] pt-2 space-y-3">
-                     <div className="bg-white p-1 rounded-xl flex gap-1 shadow-sm border">
-                        {companies.map(co => (
-                           <button key={co} onClick={() => handleCompanySwitch(co)} className={`flex-1 py-3 rounded-lg font-black uppercase text-[10px] transition-all ${activeCompany === co ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-400'}`}>{co}</button>
-                        ))}
-                     </div>
-                     <div className="relative">
-                        <input className="w-full p-4 bg-white border border-slate-200 rounded-2xl font-black text-sm outline-none shadow-sm focus:border-blue-600 transition-all" placeholder="মডেল খুঁজুন..." value={productSearch} onChange={e => setProductSearch(e.target.value)} />
-                     </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                     {loading ? (
-                        <div className="col-span-full py-20 text-center animate-pulse text-slate-300 font-black uppercase text-xs italic">Loading Catalog...</div>
-                     ) : products.length === 0 ? (
-                        <div className="col-span-full py-20 text-center opacity-30 italic font-black uppercase text-xs">No Items Available for {activeCompany}</div>
-                     ) : products.filter(p => p.name.toLowerCase().includes(productSearch.toLowerCase())).map((p) => {
-                        const isAdded = orderCart.some(i => i.id === p.id && i.action === 'SALE');
-                        return (
-                           <div key={p.id} onClick={() => addToCart(p)} className={`p-4 bg-white rounded-2xl border flex justify-between items-center transition-all active:scale-[0.97] cursor-pointer ${isAdded ? 'border-blue-500 bg-blue-50/5' : 'border-slate-100 shadow-sm hover:border-blue-200'}`}>
-                              <div className="min-w-0 flex-1 pr-4">
-                                 <p className={`text-[13px] font-black uppercase truncate italic leading-none mb-2 ${isAdded ? 'text-blue-700' : 'text-slate-800'}`}>{p.name}</p>
-                                 <p className="text-[10px] font-bold text-blue-600 uppercase italic">MRP: ৳{safeFormat(p.mrp)}</p>
-                              </div>
-                              <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black ${isAdded ? 'bg-blue-600 text-white shadow-lg' : 'bg-slate-50 text-slate-300'}`}>
-                                 {isAdded ? "✓" : "+"}
-                              </div>
-                           </div>
-                        );
-                     })}
-                  </div>
-               </div>
-
-               {/* 🛒 RIGHT COLUMN: CART PANEL (Fixed-ish on Desktop) */}
-               <div className="w-full lg:w-[400px] shrink-0 bg-white border border-slate-100 shadow-[0_-10px_40px_rgba(0,0,0,0.05)] lg:shadow-xl rounded-[2.5rem] flex flex-col h-[50vh] lg:h-full overflow-hidden sticky bottom-0 lg:top-0 z-40">
-                  <div className="p-6 border-b flex justify-between items-center bg-slate-50/50">
-                     <div>
-                        <h4 className="text-sm font-black uppercase italic text-slate-800 leading-none">লাইভ কার্ট ({orderCart.length})</h4>
-                        <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">Ready for Confirmation</p>
-                     </div>
-                     <button onClick={() => { if (confirm("কার্ট পরিষ্কার করতে চান?")) setOrderCart([]); }} className="text-rose-500 font-black text-[10px] uppercase underline">রিসেট</button>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto p-4 space-y-2 bg-slate-50/30 custom-scroll">
-                     {orderCart.length === 0 ? (
-                        <div className="h-full flex flex-col items-center justify-center opacity-10">
-                           <span className="text-5xl mb-4">🛒</span>
-                           <p className="text-[10px] font-black uppercase tracking-widest italic text-center px-10 leading-relaxed">অর্ডার লিস্টে পণ্য যোগ করতে বামদিকের লিস্টে ক্লিক করুন</p>
-                        </div>
-                     ) : orderCart.map((item, idx) => (
-                        <div key={`${item.id}-${idx}`} className={`p-4 rounded-2xl border transition-all ${item.action === 'SALE' ? 'border-slate-100 bg-white shadow-sm' : item.action === 'RETURN' ? 'border-rose-200 bg-rose-50/50' : 'border-cyan-200 bg-cyan-50/50'} flex flex-col gap-3 group`}>
-                           <div className="flex justify-between items-start">
-                              <div className="min-w-0 flex-1 pr-2">
-                                 <p className="text-[12px] font-black uppercase italic truncate text-slate-800 leading-none">{item.name}</p>
-                                 <div className="flex gap-1 mt-2">
-                                    <button onClick={() => updateCartItem(idx, { action: 'SALE' })} className={`px-2 py-0.5 rounded text-[7px] font-black border transition-all ${item.action === 'SALE' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-400 border-slate-200'}`} title="বিক্রি">S</button>
-                                    <button onClick={() => updateCartItem(idx, { action: 'RETURN' })} className={`px-2 py-0.5 rounded text-[7px] font-black border transition-all ${item.action === 'RETURN' ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-400 border-slate-200'}`} title="ফেরত">R</button>
-                                    <button onClick={() => updateCartItem(idx, { action: 'REPLACE' })} className={`px-2 py-0.5 rounded text-[7px] font-black border transition-all ${item.action === 'REPLACE' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-400 border-slate-200'}`} title="বদল">Rp</button>
-                                 </div>
-                              </div>
-                              <button onClick={() => updateCartItem(idx, { qty: 0 })} className="text-slate-300 hover:text-rose-500 transition-colors">✕</button>
-                           </div>
-                           <div className="flex items-center justify-between">
-                              <div className="flex items-center bg-slate-50/50 rounded-xl p-1 border shadow-inner">
-                                 <button onClick={() => updateCartItem(idx, { qty: item.qty - 1 })} className="w-8 h-8 flex items-center justify-center font-black text-slate-400 hover:text-rose-500 transition-colors">-</button>
-                                 <span className="w-12 text-center font-black text-sm text-slate-900 italic">{item.qty}</span>
-                                 <button onClick={() => updateCartItem(idx, { qty: item.qty + 1 })} className="w-8 h-8 flex items-center justify-center font-black text-slate-400 hover:text-blue-500 transition-colors">+</button>
-                              </div>
-                              <div className="text-right">
-                                 <p className={`text-xs font-black italic ${item.action === 'RETURN' ? 'text-rose-600' : 'text-slate-900'}`}>{item.action === 'RETURN' ? '-' : ''}৳{safeFormat(item.mrp * item.qty)}</p>
-                                 <p className="text-[7px] font-bold text-slate-400 uppercase">{item.action === 'REPLACE' ? 'Exchange Item' : 'MRP Total'}</p>
-                              </div>
-                           </div>
-                        </div>
-                     ))}
-                  </div>
-
-                  <div className="p-6 bg-slate-900 text-white shrink-0">
-                     <div className="flex justify-between items-end mb-6 px-2">
-                        <div>
-                           <p className="text-[10px] font-black text-slate-500 uppercase italic tracking-widest mb-1 italic">অর্ডার সামারি (Estimated)</p>
-                           <p className="text-4xl font-black italic tracking-tighter text-blue-400 leading-none">৳{safeFormat(calculateTotal())}</p>
-                        </div>
-                        <div className="text-right opacity-30">
-                           <p className="text-[9px] font-bold uppercase italic leading-none">{activeCompany}</p>
-                           <p className="text-[7px] font-black uppercase mt-1 tracking-widest">Global Node</p>
-                        </div>
-                     </div>
-                     <button
-                        disabled={isSavingOrder || orderCart.length === 0}
-                        onClick={submitOrder}
-                        className="w-full bg-blue-600 text-white py-6 rounded-2xl font-black uppercase text-xs tracking-[0.3em] shadow-xl active:scale-95 disabled:opacity-30 transition-all hover:bg-blue-50 relative z-[50]"
-                     >
-                        {isSavingOrder ? 'প্রসেসিং...' : 'কনফার্ম অর্ডার ➔'}
-                     </button>
-                  </div>
-               </div>
             </div>
          )}
       </div>

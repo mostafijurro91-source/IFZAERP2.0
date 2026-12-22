@@ -16,7 +16,6 @@ const DatabaseExplorer: React.FC = () => {
       'company_ledger': 1200,       // ১.২ কেবি
       'customers': 500,             // ০.৫ কেবি
       'delivery_tasks': 400,        // ০.৪ কেবি
-      'market_orders': 2000,        // ২ কেবি (জেসন আইটেম সহ)
       'products': 600,              // ০.৬ কেবি
       'replacements': 700,          // ০.৭ কেবি
       'transactions': 2500,         // ২.৫ কেবি (মেমো আইটেম অনেক থাকে)
@@ -29,7 +28,6 @@ const DatabaseExplorer: React.FC = () => {
       { name: 'company_ledger', icon: '📒', desc: 'কোম্পানি পারচেজ ও খরচ' },
       { name: 'customers', icon: '👥', desc: 'দোকান ও কাস্টমার প্রোফাইল' },
       { name: 'delivery_tasks', icon: '🚚', desc: 'ডেলিভারি ও ট্র্যাকিং জব' },
-      { name: 'market_orders', icon: '🛍️', desc: 'SR-দের অর্ডার' },
       { name: 'products', icon: '📦', desc: 'ইনভেন্টরি পণ্য তালিকা' },
       { name: 'replacements', icon: '🔄', desc: 'রিপ্লেসমেন্ট ক্লেইম' },
       { name: 'transactions', icon: '📄', desc: 'লেনদেন ও সেলস মেমো' },

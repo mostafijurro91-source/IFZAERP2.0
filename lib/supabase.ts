@@ -37,12 +37,6 @@ export const db = {
     if (error) throw error;
     return data || [];
   },
-  async getMarketOrders(company: string) {
-    const dbCo = mapToDbCompany(company);
-    const { data, error } = await supabase.from('market_orders').select('*, customers(name, address, phone)').eq('company', dbCo).order('created_at', { ascending: false });
-    if (error) throw error;
-    return data || [];
-  },
   async getCompanies() {
     const { data, error } = await supabase
       .from('companies')
