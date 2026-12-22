@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from '../types';
 import { supabase } from '../lib/supabase';
 import { playChime, isSoundOn, setSoundOn } from '../lib/chime';
-import { notifyPush } from '../lib/push';
+import { notifyPush, ensurePushSubscription, isPushSubscribed, pushSupported, pushPermission, isIOS, isStandalone } from '../lib/push';
 import { parseOrderText, bestMatches, searchShops } from '../lib/orderMatch';
 import { defaultOrderPrice, isCableCo, isTranstecCo, tk, RateMode } from '../lib/orderPrice';
 
@@ -62,7 +62,6 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
         const m = p.new as Msg;
         setMsgs(prev => prev.some(x => x.id === m.id) ? prev : [...prev, m]);
         const mine = isAdmin ? !m.from_admin : m.from_admin;
-        if (m.sender_id !== user.id) playChime(); // অন্যজনের মেসেজ এলে টুং
         if (mine && activeRef.current === m.staff_id) supabase.rpc('ifza_chat_mark_read', { p_staff: m.staff_id });
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'ifza_messages' }, (p: any) => {
@@ -70,7 +69,7 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
         setMsgs(prev => prev.map(x => x.id === m.id ? m : x));
       })
       .subscribe();
-    const t = setInterval(load, 60000); // রিয়েল টাইম কেটে গেলেও প্রতি মিনিটে নতুন মেসেজ আনে
+    const t = setInterval(load, 15000); // রিয়েল টাইম কেটে গেলেও প্রতি ১৫ সেকেন্ডে নতুন মেসেজ আনে
     return () => { supabase.removeChannel(ch); clearInterval(t); };
   }, [user.id]);
 
@@ -138,6 +137,7 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
     const nameOf = (id: string) => staff.find(s => s.id === id)?.name || 'স্টাফ';
     return (
       <div className="space-y-4">
+        <PushBanner />
         {openOrders.length > 0 && (
           <div className="bg-white rounded-2xl border border-amber-200 overflow-hidden">
             <div className="p-4 border-b border-amber-100 bg-amber-50">
@@ -186,6 +186,8 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
   const defaultCompany = isAdmin ? (otherStaff?.company || '') : (user.company || '');
 
   return (
+    <div>
+    {!isAdmin && <PushBanner />}
     <div className="bg-white rounded-2xl border border-slate-200 flex flex-col" style={{ height: 'calc(100vh - 170px)', minHeight: 420 }}>
       <div className="p-4 border-b border-slate-100 flex items-center gap-3">
         {isAdmin && <button onClick={() => setActive(null)} className="text-xl font-black text-slate-500">←</button>}
@@ -268,6 +270,48 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
           onClose={() => setComposer(false)}
           onSent={(m) => { addMsg(m); setComposer(false); notifyPush('chat', m.id); }} />
       )}
+    </div>
+    </div>
+  );
+};
+
+// ───────────────── এই ফোনে নোটিফিকেশন চালু না থাকলে ছোট বার্তা ─────────────────
+const PushBanner: React.FC = () => {
+  const [state, setState] = useState<'checking' | 'on' | 'off' | 'denied' | 'unsupported'>('checking');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    (async () => {
+      if (isIOS() && !isStandalone()) return setState('unsupported');
+      if (!pushSupported()) return setState('unsupported');
+      if (pushPermission() === 'denied') return setState('denied');
+      if (await isPushSubscribed()) {
+        // ফোনে চালু থাকলেও সার্ভারের তালিকায় আবার নাম লিখিয়ে রাখি (লগইন বদলালে ঠিক মানুষের নামে যায়)
+        const r = await ensurePushSubscription(false);
+        return setState(r.ok ? 'on' : 'off');
+      }
+      setState('off');
+    })();
+  }, []);
+  if (state === 'checking' || state === 'on') return null;
+  const turnOn = async () => {
+    setBusy(true); setMsg('');
+    const r = await ensurePushSubscription(true);
+    setBusy(false);
+    if (r.ok) { setState('on'); return; }
+    if (r.reason === 'denied') setState('denied');
+    else setMsg('চালু হয়নি: ' + (r.reason || ''));
+  };
+  return (
+    <div className="mb-3 p-3 rounded-2xl border border-rose-200 bg-rose-50">
+      {state === 'off' && (<>
+        <p className="text-[13px] font-black text-rose-800">🔕 এই ফোনে নোটিফিকেশন বন্ধ। নতুন মেসেজ বা অর্ডার এলে ফোনের উপরে আসবে না।</p>
+        <button onClick={turnOn} disabled={busy} className="mt-2 px-4 py-2 rounded-xl bg-rose-600 text-white text-[13px] font-black disabled:opacity-50">{busy ? 'চালু হচ্ছে…' : '🔔 নোটিফিকেশন চালু করুন'}</button>
+        <p className="mt-1 text-[11px] font-bold text-rose-700">চাপার পর ফোন অনুমতি চাইলে "Allow" বা "অনুমতি দিন" চাপবেন।</p>
+      </>)}
+      {state === 'denied' && <p className="text-[12px] font-black text-rose-800">🔕 এই ফোনে নোটিফিকেশন আটকানো আছে। ফোনের Settings → Apps → Chrome (বা IFZA ERP) → Notifications খুলে চালু করুন, তারপর পাতাটা আবার খুলুন।</p>}
+      {state === 'unsupported' && <p className="text-[12px] font-black text-rose-800">🔕 এই ব্রাউজারে ফোনের নোটিফিকেশন চলে না। IFZA ERP-র Android অ্যাপ বা Google Chrome দিয়ে খুলুন।</p>}
+      {msg && <p className="mt-1 text-[11px] font-bold text-rose-700">{msg}</p>}
     </div>
   );
 };
@@ -397,7 +441,7 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-black/40 flex items-end sm:items-center justify-center" onClick={onClose}>
+    <div data-keep-open="1" className="fixed inset-0 z-[60] bg-black/40 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="bg-white w-full sm:max-w-2xl max-h-[94vh] rounded-t-3xl sm:rounded-3xl flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-100 flex items-center gap-2">
           <h3 className="font-black text-slate-900 flex-1">🧾 নতুন অর্ডার</h3>

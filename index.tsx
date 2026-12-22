@@ -13,9 +13,26 @@ window.addEventListener('beforeinstallprompt', (e: any) => {
 // 🚀 Service Worker Registration for PWA Support
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
+    const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js')
-      .then(reg => console.log('✅ Service Worker Registered:', reg.scope))
+      .then(reg => {
+        console.log('✅ Service Worker Registered:', reg.scope);
+        // 🔄 নতুন সংস্করণ এল কি না মাঝে মাঝে দেখে (অ্যাপ সারাদিন খোলা থাকলেও পুরোনোটা চলে না)
+        const check = () => { reg.update().catch(() => {}); };
+        setInterval(check, 10 * 60 * 1000);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+      })
       .catch(err => console.log('❌ Service Worker Registration Failed:', err));
+    // নতুন সংস্করণ চালু হলে: পাতা পেছনে থাকলে সাথে সাথে, সামনে থাকলে পরের বার ফিরে এলে নতুনটা খোলে
+    let reloaded = false;
+    let pending = false;
+    // অর্ডার লেখার ঘর খোলা থাকলে নতুন সংস্করণের জন্য পাতা নতুন করে খোলে না (লেখা হারাবে না)
+    const doReload = () => { if (reloaded) return; if (document.querySelector('[data-keep-open]')) { pending = true; return; } reloaded = true; window.location.reload(); };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return; // প্রথমবার বসানোর সময় নয়
+      if (document.visibilityState === 'hidden') doReload(); else pending = true;
+    });
+    document.addEventListener('visibilitychange', () => { if (pending && document.visibilityState === 'visible') doReload(); });
   });
 }
 

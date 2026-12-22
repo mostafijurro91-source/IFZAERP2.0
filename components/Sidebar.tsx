@@ -52,7 +52,10 @@ const Sidebar: React.FC<SidebarProps> = ({
         .on('postgres_changes', { event: '*', schema: 'public', table: 'ifza_messages' }, () => fetchCounts())
         .subscribe();
 
+      const countTimer = setInterval(fetchCounts, 30000); // রিয়েল টাইম কেটে গেলেও সংখ্যা ঠিক থাকে
+
       return () => {
+        clearInterval(countTimer);
         supabase.removeChannel(collectionChannel);
         supabase.removeChannel(chatChannel);
       };

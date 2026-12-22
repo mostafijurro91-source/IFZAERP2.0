@@ -67,14 +67,35 @@ const App: React.FC = () => {
       if (e.data?.type === 'open-tab') { try { const t = new URL(e.data.url, window.location.href).searchParams.get('tab'); if (t) setActiveTab(t); } catch { /* ignore */ } }
     };
     navigator.serviceWorker?.addEventListener('message', onSwMsg);
+    // 💬 নতুন চ্যাট মেসেজ বা অর্ডার (নিজের পাঠানো নয়) — চ্যাট পাতা খোলা থাকলে শুধু টুং, অন্য পাতায় থাকলে বার্তা + টুং
+    const seen = new Set<number>();
+    let lastId = -1;
+    const onNewMsg = (m: any) => {
+      const id = Number(m.id) || 0;
+      if (id > lastId) lastId = id;
+      if (seen.has(id)) return;
+      seen.add(id);
+      if (m.sender_id === user.id) return;
+      if (activeTabRef.current === 'chat') { playChime(); try { navigator.vibrate?.(150); } catch { /* ignore */ } return; }
+      if (m.kind === 'order') notify(`🧾 নতুন অর্ডার: ${m.sender_name || 'SR'}`, `${m.order_data?.shop_name || 'দোকান'} — মোট ${money(m.order_data?.total)} (${m.order_data?.company || ''})`, 'chat');
+      else notify(`💬 ${m.sender_name || 'নতুন মেসেজ'}`, String(m.body || '').slice(0, 140), 'chat');
+    };
+    // রিয়েল টাইম কাজ না করলেও (পুরোনো ফোন, নেট কেটে যাওয়া) প্রতি ২০ সেকেন্ডে নতুন মেসেজ খুঁজে দেখে
+    const pollMsgs = async () => {
+      try {
+        if (lastId < 0) {
+          const { data } = await supabase.from('ifza_messages').select('id').order('id', { ascending: false }).limit(1);
+          lastId = data && data[0] ? Number(data[0].id) : 0;
+          return;
+        }
+        const { data } = await supabase.from('ifza_messages').select('id, sender_id, sender_name, kind, body, order_data').gt('id', lastId).order('id', { ascending: true }).limit(20);
+        (data || []).forEach(onNewMsg);
+      } catch { /* পরের বার আবার */ }
+    };
+    pollMsgs();
+    const pollTimer = setInterval(pollMsgs, 20000);
     let ch = supabase.channel(`ifza-alerts-${user.id}`)
-      // 💬 নতুন চ্যাট মেসেজ বা অর্ডার (নিজের পাঠানো নয়, আর চ্যাট পাতা খোলা না থাকলে)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ifza_messages' }, (p: any) => {
-        const m = p.new || {};
-        if (m.sender_id === user.id || activeTabRef.current === 'chat') return;
-        if (m.kind === 'order') notify(`🧾 নতুন অর্ডার: ${m.sender_name || 'SR'}`, `${m.order_data?.shop_name || 'দোকান'} — মোট ${money(m.order_data?.total)} (${m.order_data?.company || ''})`, 'chat');
-        else notify(`💬 ${m.sender_name || 'নতুন মেসেজ'}`, String(m.body || '').slice(0, 140), 'chat');
-      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ifza_messages' }, (p: any) => onNewMsg(p.new || {}))
       // 🧾 নিজের পাঠানো অর্ডারের অবস্থা বদলালে (দেখেছে / মেমো হয়েছে / বাতিল)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'ifza_messages' }, (p: any) => {
         const m = p.new || {};
@@ -91,13 +112,14 @@ const App: React.FC = () => {
         });
     }
     ch.subscribe();
-    return () => { supabase.removeChannel(ch); navigator.serviceWorker?.removeEventListener('message', onSwMsg); };
+    return () => { clearInterval(pollTimer); supabase.removeChannel(ch); navigator.serviceWorker?.removeEventListener('message', onSwMsg); };
   }, [user?.id, user?.role]);
 
   useEffect(() => {
     const boot = async () => {
       try {
-        const isConnected = await checkSupabaseConnection();
+        let isConnected = await checkSupabaseConnection();
+        if (!isConnected) { await new Promise(r => setTimeout(r, 2500)); isConnected = await checkSupabaseConnection(); }
         // নেট না থাকলে "Connection Lost" না দেখিয়ে শেষবার দেখা তথ্য নিয়ে খোলে
         if (!isConnected && navigator.onLine) setDbError(true);
 
@@ -118,25 +140,27 @@ const App: React.FC = () => {
           localStorage.removeItem('ifza_user');
         }
 
-        // Fetch Companies
-        const cos = await db.getCompanies();
-        setCompanies(cos);
-        
-        // Ensure selected company is valid
-        const savedCo = localStorage.getItem('ifza_company');
-        if (cos.length > 0) {
-          if (!savedCo || !cos.find(c => c.name === savedCo)) {
-            setSelectedCompany(cos[0].name);
-          }
-        }
       } catch (e) {
-        if (navigator.onLine) setDbError(true);
+        // লগইনের আগে ডাটাবেস কিছু পড়তে দেয় না (নিরাপত্তা) — তাই এখানে ভুল হলে "Connection Lost" নয়, লগইন পাতা দেখাই
+        console.warn('boot', e);
       } finally {
         setTimeout(() => setInitialized(true), 1500);
       }
     };
     boot();
   }, []);
+
+  // কোম্পানির তালিকা: লগইনের পরেই পড়া যায় (লগইন ছাড়া ডাটাবেস কিছু দেয় না)
+  useEffect(() => {
+    if (!user) return;
+    db.getCompanies().then((cos) => {
+      setCompanies(cos);
+      const savedCo = localStorage.getItem('ifza_company');
+      if (cos.length > 0 && (!savedCo || !cos.find(c => c.name === savedCo)) && !cos.find(c => c.name === user.company)) {
+        setSelectedCompany(cos[0].name);
+      }
+    }).catch((e) => console.warn('companies', e));
+  }, [user?.id]);
 
   // If the session ends (password changed by admin, expired), go back to the login screen.
   useEffect(() => {
@@ -237,6 +261,7 @@ const App: React.FC = () => {
     return (
       <div className="h-screen flex flex-col items-center justify-center bg-[#0a0f1d] text-white text-center">
         <h1 className="text-4xl font-black mb-4 uppercase italic">Connection Lost</h1>
+        <p className="max-w-sm px-6 mb-6 text-[13px] font-bold text-slate-300 leading-relaxed">সার্ভারে পৌঁছানো যাচ্ছে না। ফোনের ইন্টারনেট চালু আছে কি না, আর ফোনের তারিখ ও সময় ঠিক আছে কি না দেখুন। পুরোনো ফোনে Google Chrome আপডেট করে নিন।</p>
         <button onClick={() => window.location.reload()} className="bg-cyan-600 px-12 py-5 rounded-2xl font-black">Reconnect 🔄</button>
       </div>
     );
