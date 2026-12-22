@@ -54,7 +54,7 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
   const [goodGiven, setGoodGiven] = useState<boolean>(true);
   const STATUS_BN: Record<string, string> = {
     PENDING: 'দোকান বলেছে', RECEIVED: 'হাতে পেয়েছি', SENT_TO_COMPANY: 'কোম্পানিতে পাঠানো',
-    RETURNED_STOCK: 'ভালো মাল ফেরত (স্টকে)', RETURNED_CREDIT: 'টাকা/ক্রেডিট পেয়েছি', REJECTED: 'কোম্পানি বাতিল করেছে', CANCELLED: 'বাতিল'
+    RETURNED_STOCK: 'ভালো মাল ফেরত (স্টকে)', RETURNED_CREDIT: 'টাকা/ক্রেডিট পেয়েছি', REJECTED: 'কোম্পানি বাতিল করেছে', CANCELLED: 'বাতিল', COUNT_RESET: 'গুদাম গণনায় নতুন করে গোনা'
   };
 
   useEffect(() => { 
@@ -277,7 +277,7 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
   });
 
   const closedClaims = replacements
-    .filter(r => ['RETURNED_STOCK', 'RETURNED_CREDIT', 'REJECTED', 'CANCELLED'].includes(r.status))
+    .filter(r => ['RETURNED_STOCK', 'RETURNED_CREDIT', 'REJECTED', 'CANCELLED', 'COUNT_RESET'].includes(r.status))
     .filter(r => selectedSummaryProduct ? r.product_name === selectedSummaryProduct : true)
     .sort((a, b) => String(b.done_at || b.created_at).localeCompare(String(a.done_at || a.created_at)))
     .slice(0, 60);
@@ -462,7 +462,7 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
                       <div className="flex justify-between items-start mb-3">
                          <div className="min-w-0 pr-3">
                             <h4 className="text-[11px] font-black uppercase italic text-slate-800 leading-tight truncate">{rp.product_name}</h4>
-                            <p className="text-[8px] font-bold text-slate-400 mt-0.5 uppercase">📍 {rp.customers?.name}</p>
+                            <p className="text-[8px] font-bold text-slate-400 mt-0.5 uppercase">📍 {rp.customers?.name || (rp.reason === 'গুদাম গণনা' ? 'গুদাম গণনা' : '')}</p>
                             <p className="text-[8px] font-bold mt-0.5 text-slate-500">{STATUS_BN[rp.status]} · {daysSince(rp.received_at || rp.created_at)} দিন{rp.claimed_qty && Number(rp.claimed_qty) !== Number(rp.qty) ? ` · দোকান বলেছিল ${rp.claimed_qty}` : ''}{rp.good_given ? ' · ভালো মাল দেওয়া হয়েছে' : ''}</p>
                          </div>
                          <div className="text-right">
@@ -508,7 +508,7 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
                          <div className="min-w-0 pr-3">
                             <span className="px-2 py-0.5 bg-emerald-500 text-white text-[7px] font-black rounded-md uppercase italic">With Company</span>
                             <h4 className="text-[11px] font-black uppercase italic mt-2 leading-tight truncate">{rp.product_name}</h4>
-                            <p className="text-[7px] text-slate-500 font-bold uppercase mt-0.5">Shop: {rp.customers?.name}</p>
+                            <p className="text-[7px] text-slate-500 font-bold uppercase mt-0.5">Shop: {rp.customers?.name || (rp.reason === 'গুদাম গণনা' ? 'গুদাম গণনা' : '')}</p>
                             <p className="text-[8px] text-slate-400 font-bold mt-0.5">{rp.challan ? `চালান ${rp.challan} · ` : ''}{daysSince(rp.sent_at || rp.created_at)} দিন ধরে কোম্পানির কাছে</p>
                          </div>
                          <p className="text-lg font-black italic text-emerald-400">{rp.qty}</p>

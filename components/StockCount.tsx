@@ -16,7 +16,7 @@ const dhakaLocal = (iso: string) => { const d = new Date(new Date(iso).getTime()
 const fromDhakaLocal = (v: string) => new Date(v + ':00+06:00').toISOString();
 const fmtTime = (iso: string) => new Date(iso).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 
-type Line = { id: number; product_id: string | null; item_name: string | null; company: string; category: string | null; serial: number; good_qty: number | null; damaged_qty: number | null; note: string | null; counted_by: string | null; stock_at_cutoff: number | null; delta: number | null };
+type Line = { id: number; product_id: string | null; item_name: string | null; company: string; category: string | null; serial: number; good_qty: number | null; damaged_qty: number | null; note: string | null; counted_by: string | null; stock_at_cutoff: number | null; delta: number | null; zeroed?: boolean; rp_before?: number | null; rp_after?: number | null };
 type Edit = { g: string; d: string; n: string };
 
 const StockCount: React.FC<{ user: { name: string; role: string } }> = ({ user }) => {
@@ -35,6 +35,7 @@ const StockCount: React.FC<{ user: { name: string; role: string } }> = ({ user }
   const [preview, setPreview] = useState<any[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [cut, setCut] = useState('');
+  const [zero, setZero] = useState(true);
 
   const pendKey = (id: number) => `ifza_count_pending_${id}`;
 
@@ -47,7 +48,7 @@ const StockCount: React.FC<{ user: { name: string; role: string } }> = ({ user }
     setCut(dhakaLocal(c.cutoff_at));
     if (c.status === 'OPEN') await supabase.rpc('ifza_count_sync', { p_count: c.id });
     const [{ data: ls }, { data: ps }] = await Promise.all([
-      supabase.from('ifza_stock_count_lines').select('id, product_id, item_name, company, category, serial, good_qty, damaged_qty, note, counted_by, stock_at_cutoff, delta').eq('count_id', c.id).order('serial').limit(3000),
+      supabase.from('ifza_stock_count_lines').select('id, product_id, item_name, company, category, serial, good_qty, damaged_qty, note, counted_by, stock_at_cutoff, delta, zeroed, rp_before, rp_after').eq('count_id', c.id).order('serial').limit(3000),
       supabase.from('products').select('id, name').limit(3000),
     ]);
     const nm: Record<string, string> = {}; (ps || []).forEach((p: any) => { nm[p.id] = p.name; });
@@ -121,7 +122,7 @@ const StockCount: React.FC<{ user: { name: string; role: string } }> = ({ user }
 
   const loadPreview = async () => {
     setBusy(true);
-    const { data, error } = await supabase.rpc('ifza_count_preview', { p_count: count.id });
+    const { data, error } = await supabase.rpc('ifza_count_preview', { p_count: count.id, p_zero: zero });
     setBusy(false);
     if (error) return alert('হিসাব পাওয়া যায়নি: ' + error.message);
     setPreview(data || []);
@@ -129,14 +130,19 @@ const StockCount: React.FC<{ user: { name: string; role: string } }> = ({ user }
 
   const apply = async () => {
     if (!preview) return;
-    const ch = preview.filter(r => r.delta !== 0).length;
+    const ch = preview.filter(r => r.delta != null && r.delta !== 0).length;
+    const zr = preview.filter(r => r.good_qty == null && r.target === 0).length;
     const blank = lines.filter(l => l.product_id && l.good_qty == null).length;
-    if (!confirm(`${bn(ch)}টি পণ্যের স্টক গোনা সংখ্যায় বসানো হবে। খালি ${bn(blank)}টি পণ্যের স্টক যেমন আছে তেমন থাকবে। পুরনো হিসাব মুছবে না, পার্থক্য "গুদামে গণনা" এন্ট্রি হয়ে থাকবে। এরপর এই গণনায় আর সংখ্যা বদলানো যাবে না। চালিয়ে যাবেন?`)) return;
+    const msg = zero
+      ? `সাবধান: যে ${bn(zr)}টি পণ্য গোনা হয়নি, সেগুলোর ভালো মাল আর রিপ্লেসের মাল দুটোই শূন্য হয়ে যাবে। গোনা ${bn(preview.length - zr)}টি পণ্যে গোনা সংখ্যা বসবে। মোট ${bn(ch)}টি পণ্যের স্টক বদলাবে। পুরনো হিসাব মুছবে না, সব পার্থক্য "গুদামে গণনা" এন্ট্রি হয়ে থাকবে। এরপর এই গণনায় আর সংখ্যা বদলানো যাবে না।`
+      : `${bn(ch)}টি পণ্যের স্টক গোনা সংখ্যায় বসানো হবে। খালি ${bn(blank)}টি পণ্যের স্টক যেমন আছে তেমন থাকবে। পুরনো হিসাব মুছবে না, পার্থক্য "গুদামে গণনা" এন্ট্রি হয়ে থাকবে। এরপর এই গণনায় আর সংখ্যা বদলানো যাবে না।`;
+    if (!confirm(msg + '\n\nচালিয়ে যাবেন?')) return;
+    if (zero && (prompt('নিশ্চিত হলে নিচে "শূন্য" লিখুন') || '').trim() !== 'শূন্য') return alert('বাতিল করা হলো, কিছু বদলায়নি।');
     setBusy(true);
-    const { data, error } = await supabase.rpc('ifza_count_apply', { p_count: count.id, p_by: user.name });
+    const { data, error } = await supabase.rpc('ifza_count_apply', { p_count: count.id, p_by: user.name, p_zero_uncounted: zero });
     setBusy(false);
     if (error) return alert('বসানো যায়নি: ' + error.message);
-    alert(`স্টক বসানো হয়েছে ✅\nবদলেছে: ${bn(data.changed)}টি (মোট +${bn(data.plus)}, −${bn(data.minus)})\nআগের মতোই ছিল: ${bn(data.same)}টি\nগোনা হয়নি (বদলায়নি): ${bn(data.blank)}টি`);
+    alert(`স্টক বসানো হয়েছে ✅\nবদলেছে: ${bn(data.changed)}টি (মোট +${bn(data.plus)}, −${bn(data.minus)})\nআগের মতোই ছিল: ${bn(data.same)}টি\nগোনা হয়নি বলে শূন্য: ${bn(data.zeroed)}টি\nগোনা হয়নি, বদলায়নি: ${bn(data.blank)}টি\nরিপ্লেসের মাল: আগে খাতায় ${bn(data.rp_old)}, এখন ${bn(data.rp_new)} পিস`);
     setPreview(null); load();
   };
 
@@ -151,7 +157,7 @@ const StockCount: React.FC<{ user: { name: string; role: string } }> = ({ user }
         <h2 className="text-xl font-black">📋 গুদাম গণনা</h2>
         <p className="text-sm text-slate-600">{count.title} · {new Date(count.count_date + 'T00:00:00+06:00').toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long' })}</p>
         {!open && <p className="mt-2 text-sm font-bold text-emerald-700">✅ {fmtTime(count.applied_at)}-এ স্টকে বসানো হয়েছে ({count.applied_by})। এখন শুধু দেখা যাবে।</p>}
-        {open && <p className="mt-2 text-xs text-slate-500">কাগজের বাঁ পাশের নম্বর মিলিয়ে লিখুন। ঘর থেকে বের হলেই নিজে থেকে জমা হয় (✓)। মাল না থাকলে ০ লিখুন; খালি রাখলে সেই পণ্যের স্টক বদলাবে না। নষ্ট মাল স্টকে যোগ হয় না।</p>}
+        {open && <p className="mt-2 text-xs text-slate-500">কাগজের বাঁ পাশের নম্বর মিলিয়ে লিখুন। ঘর থেকে বের হলেই নিজে থেকে জমা হয় (✓)। মাল না থাকলে ০ লিখুন। নষ্ট / রিপ্লেসের মাল ভালো স্টকে যোগ হয় না, রিপ্লেসের “হাতে আছে” হিসাবে বসে।</p>}
         <div className="grid grid-cols-3 gap-2 mt-3">
           {COS.map(c => { const p = prog(c.co); return (
             <button key={c.co} onClick={() => { setCo(c.co); setQ(''); }} className={`p-2 rounded-xl border text-left ${co === c.co ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
@@ -200,7 +206,8 @@ const StockCount: React.FC<{ user: { name: string; role: string } }> = ({ user }
                   <button onClick={() => setNoteOpen(noteOpen === l.id ? null : l.id)} className={`mt-3 px-2 py-2 rounded-lg border text-xs ${v.n ? 'bg-amber-50 border-amber-300' : ''}`}>নোট</button>
                 </div>
                 {noteOpen === l.id && <input disabled={!open} value={v.n} onChange={e => setEdit(x => ({ ...x, [l.id]: { ...v, n: e.target.value } }))} onBlur={() => save(l)} placeholder="যেমন: ২টা বাক্স ভেজা" className="mt-1.5 ml-16 w-[calc(100%-4rem)] p-2 rounded-lg border text-sm" />}
-                {!open && l.delta != null && l.delta !== 0 && <div className={`pl-16 text-xs font-bold mt-1 ${l.delta < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>সফটওয়্যারে ছিল {bn(l.stock_at_cutoff)} → গুনে {bn(l.good_qty)} ({l.delta > 0 ? '+' : '−'}{bn(Math.abs(l.delta))})</div>}
+                {!open && l.delta != null && l.delta !== 0 && <div className={`pl-16 text-xs font-bold mt-1 ${l.delta < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>সফটওয়্যারে ছিল {bn(l.stock_at_cutoff)} → {l.zeroed ? 'গোনা হয়নি, শূন্য' : `গুনে ${bn(l.good_qty)}`} ({l.delta > 0 ? '+' : '−'}{bn(Math.abs(l.delta))})</div>}
+                {!open && l.rp_before != null && l.rp_before !== l.rp_after && <div className="pl-16 text-xs text-slate-600 mt-0.5">রিপ্লেসের মাল: খাতায় ছিল {bn(l.rp_before)} → এখন {bn(l.rp_after)}</div>}
               </div>
             </div>);
         })}
@@ -233,15 +240,26 @@ const StockCount: React.FC<{ user: { name: string; role: string } }> = ({ user }
             </div>
           </div>
           <p className="text-sm">নষ্ট / রিপ্লেসের মাল মোট গোনা: <b>{bn(damagedTotal)}</b> পিস (স্টকে যোগ হবে না)</p>
+          <label className={`flex items-start gap-2 p-3 rounded-xl border-2 ${zero ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-white'}`}>
+            <input type="checkbox" checked={zero} onChange={e => { setZero(e.target.checked); setPreview(null); }} className="mt-1 w-5 h-5" />
+            <span className="text-sm"><b>যা গোনা হয়নি সব শূন্য করুন</b><br /><span className="text-xs text-slate-600">যে পণ্যের ঘর খালি, তার ভালো মাল আর রিপ্লেসের মাল দুটোই ০ হবে। একদম শূন্য থেকে নতুন হিসাব শুরু হবে। দোকানে থাকা রিপ্লেস (দোকান বলেছে, এখনো আনিনি) বদলাবে না।</span></span>
+          </label>
           <button disabled={busy} onClick={loadPreview} className="w-full p-3 rounded-xl bg-white border-2 border-slate-900 font-black disabled:opacity-40">১. পার্থক্য দেখুন</button>
           {preview && (() => {
-            const ch = preview.filter(r => r.delta !== 0).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+            const counted = preview.filter(r => r.good_qty != null);
+            const zrows = preview.filter(r => r.good_qty == null && r.target === 0);
+            const zLost = zrows.reduce((a, r) => a + r.stock_at_cutoff, 0);
+            const rpOld = preview.filter(r => r.rp_target != null).reduce((a, r) => a + r.rp_before, 0);
+            const rpNew = preview.filter(r => r.rp_target != null).reduce((a, r) => a + r.rp_target, 0);
+            const ch = counted.filter(r => r.delta !== 0).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
             const plus = ch.filter(r => r.delta > 0).reduce((a, r) => a + r.delta, 0);
             const minus = ch.filter(r => r.delta < 0).reduce((a, r) => a - r.delta, 0);
             const pfx = (c: string) => COS.find(x => x.co === c)?.px || '';
             return (
               <div className="bg-white rounded-xl border p-3 space-y-2">
-                <p className="text-sm">গোনা হয়েছে <b>{bn(preview.length)}</b>টি পণ্য · মিলেছে <b>{bn(preview.length - ch.length)}</b>টি · আলাদা <b>{bn(ch.length)}</b>টি (বেশি +{bn(plus)}, কম −{bn(minus)})</p>
+                <p className="text-sm">গোনা হয়েছে <b>{bn(counted.length)}</b>টি পণ্য · মিলেছে <b>{bn(counted.length - ch.length)}</b>টি · আলাদা <b>{bn(ch.length)}</b>টি (বেশি +{bn(plus)}, কম −{bn(minus)})</p>
+                {zero && <p className="text-sm text-rose-700">গোনা হয়নি, শূন্য হবে: <b>{bn(zrows.length)}</b>টি পণ্য (সফটওয়্যারে এখন মোট {bn(zLost)} পিস দেখাচ্ছে)</p>}
+                <p className="text-sm">রিপ্লেসের মাল হাতে: খাতায় {bn(rpOld)} পিস → নতুন গোনায় <b>{bn(rpNew)}</b> পিস</p>
                 <div className="max-h-80 overflow-auto">
                   <table className="w-full text-xs">
                     <thead className="text-slate-500"><tr><th className="p-1 text-left">নম্বর</th><th className="p-1 text-left">পণ্য</th><th className="p-1 text-right">সফটওয়্যারে</th><th className="p-1 text-right">গুনে</th><th className="p-1 text-right">পার্থক্য</th></tr></thead>
