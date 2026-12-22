@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { isWaiverTx, recordWaiver } from '../lib/waiver';
 import { Company, User } from '../types';
-import { supabase, mapToDbCompany } from '../lib/supabase';
+import { supabase, mapToDbCompany, bdMonth } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 import { sendSMS } from '../lib/sms';
 import { withShopLink } from '../lib/shopLink';
@@ -44,6 +44,16 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
   const [small, setSmall] = useState<{ id: string; name: string; address: string; due: number }[]>([]);
   const [showSmall, setShowSmall] = useState(false);
   const [waiving, setWaiving] = useState<string | null>(null);
+  // 📅 এ মাসের অফার % কোন কোম্পানিতে বসানো হয়নি (ট্রান্সটেকে না বসালেও ETP চলে, তাই বাদ)
+  const [offerMissing, setOfferMissing] = useState<string[]>([]);
+  useEffect(() => {
+    if (!isAdmin) return;
+    supabase.from('ifza_offers').select('company').eq('ym', bdMonth()).then(({ data, error }) => {
+      if (error) return;
+      const have = new Set((data || []).map((r: any) => r.company));
+      setOfferMissing(['SQ Light', 'SQ Cables'].filter(c => !have.has(c)));
+    });
+  }, [isAdmin]);
 
   const load = async () => {
     setLoading(true);
@@ -208,6 +218,12 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
 
   return (
     <div className="space-y-4 mb-6">
+      {isAdmin && offerMissing.length > 0 && (
+        <button onClick={() => onGo('monthly_offers')} className="w-full text-left bg-amber-50 border border-amber-300 rounded-2xl p-4 active:scale-95">
+          <p className="text-sm font-black text-amber-800">📅 এ মাসের অফার % বসানো হয়নি: {offerMissing.join(', ')}</p>
+          <p className="text-[11px] font-bold text-amber-700 mt-1">না বসালে আগের মাসের % (বা ETP) দিয়েই মেমোর দর বসবে। এখানে চাপুন, অথবা মেমোর পাতার ওপরের "এ মাসের % বসান" বোতাম চাপুন।</p>
+        </button>
+      )}
       {/* ছোট সতর্কবার্তার কার্ড */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-2xl border border-slate-200 p-4">

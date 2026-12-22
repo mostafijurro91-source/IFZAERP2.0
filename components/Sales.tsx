@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Company, UserRole, User, Product, formatCurrency } from '../types';
-import { supabase, CUSTOMER_COLS, db, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
+import { supabase, CUSTOMER_COLS, db, mapToDbCompany, bdToday, bdMonth, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import SmsSendButton from './SmsSendButton';
@@ -24,9 +24,10 @@ interface SalesProps {
   company: Company;
   role: string; // Changed from UserRole to string
   user: User;
+  onGo?: (tab: string) => void;
 }
 
-const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
+const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -76,11 +77,13 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
   const isTranstec = /trans/i.test(dbCo);
   // ট্রান্সটেক: কোন দরে বিক্রি — TP (পুরো দাম) নাকি ETP (ছাড়ের দাম); শেষ বাছাই মনে রাখে
   const [rateMode, setRateMode] = useState<'TP' | 'ETP'>(() => { try { return (localStorage.getItem('ifza_rate_mode') as any) === 'TP' ? 'TP' : 'ETP'; } catch { return 'ETP'; } });
-  useEffect(() => {
-    const ym = new Date().toISOString().slice(0, 7);
-    supabase.from('ifza_offers').select('*').eq('company', dbCo).lte('ym', ym).order('ym', { ascending: false }).limit(1)
-      .then(({ data }) => setOffer(data && data[0] ? data[0] : null));
-  }, [dbCo]);
+  const loadOffer = async () => {
+    const { data } = await supabase.from('ifza_offers').select('*').eq('company', dbCo).lte('ym', bdMonth()).order('ym', { ascending: false }).limit(1);
+    const o = data && data[0] ? data[0] : null;
+    setOffer(o);
+    return o;
+  };
+  useEffect(() => { loadOffer(); }, [dbCo]);
   // ক্যাবল: এই দোকানকে আগের মেমোতে কত % দেওয়া হয়েছিল (১৮%, ১৯%…)
   const [shopCablePct, setShopCablePct] = useState<number | null>(null);
   useEffect(() => {
@@ -93,12 +96,12 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
       });
   }, [selectedCust, dbCo]);
   // প্রতিটা পণ্যের শুরুর দর: ক্যাবল MRP থেকে, অন্যগুলো TP থেকে
-  const lineDefaults = (p: any) => {
+  const lineDefaults = (p: any, o: any = offer) => {
     const base = isCable ? (Number(p.mrp) || Number(p.tp) || 0) : (Number(p.tp) || 0);
     let pct = Number(p.commission_percent) || 0;
     if (isTranstec && rateMode === 'TP') pct = 0;
-    else if (isCable) pct = shopCablePct ?? (offer ? Number(offer.pct) || 0 : pct);
-    else if (offer && Number(offer.pct) > 0) pct = Number(offer.pct);
+    else if (isCable) pct = shopCablePct ?? (o ? Number(o.pct) || 0 : pct);
+    else if (o && Number(o.pct) > 0) pct = Number(o.pct);
     else if (Number(p.etp) > 0 && Number(p.tp) > 0) pct = Math.round(((Number(p.tp) - Number(p.etp)) / Number(p.tp)) * 10000) / 100;
     const price = Math.round(base * (1 - pct / 100) * 100) / 100;
     return { tp: base, sellingPrice: price, discountPercent: pct };
@@ -288,6 +291,28 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
     } else {
       setCart([...cart, { ...p, qty: 1, ...lineDefaults(p), action: 'SALE' }]);
     }
+  };
+
+  // 📅 অফার অনুযায়ী কার্টের বিক্রির লাইনগুলোর দর আবার বসানো (হাতে বদলানো দরও নতুন করে বসে)
+  const repriceCart = (off: any = offer) => {
+    setCart(prev => prev.map(i => {
+      if (i.action !== 'SALE') return i;
+      const p = products.find(x => x.id === i.id) || i;
+      return { ...i, ...lineDefaults(p, off) };
+    }));
+  };
+  // অ্যাডমিন মেমোর পাতা থেকেই এই মাসের % বসাতে পারেন
+  const setMonthOffer = async () => {
+    const cur = offer ? String(offer.pct) : '';
+    const what = isCable ? 'MRP থেকে' : 'TP থেকে';
+    const v = window.prompt(`${dbCo}: এই মাসে (${bdMonth()}) ${what} কত % ছাড়?`, cur);
+    if (v === null) return;
+    const pct = Number(String(v).replace(/[%\s]/g, ''));
+    if (!Number.isFinite(pct) || pct < 0 || pct > 60) return alert('০ থেকে ৬০-এর মধ্যে একটা সংখ্যা লিখুন');
+    const { error } = await supabase.from('ifza_offers').upsert([{ company: dbCo, ym: bdMonth(), pct, reimbursed: offer ? !!offer.reimbursed : !isTranstec, note: offer?.note || null, updated_at: new Date().toISOString() }], { onConflict: 'company,ym' });
+    if (error) return alert('সেভ হয়নি: ' + error.message);
+    const o = await loadOffer();
+    if (cart.some(i => i.action === 'SALE')) repriceCart(o);
   };
 
   const updateCartItem = (idx: number, updates: Partial<CartItem>) => {
@@ -616,6 +641,26 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
       <div className="flex flex-col lg:flex-row gap-6">
         {/* LEFT: Product Selection */}
         <div className="flex-1 space-y-6 no-print">
+          {(() => {
+            const thisM = bdMonth();
+            const pct = offer ? Number(offer.pct) || 0 : 0;
+            const fresh = !!offer && offer.ym === thisM;
+            let text = '';
+            if (isTranstec && rateMode === 'TP') text = 'TP দরে (পুরো দাম) বসছে';
+            else if (isCable && shopCablePct !== null) text = `এই দোকানে আগের মতো MRP থেকে ${shopCablePct}% ছাড়`;
+            else if (offer && (isCable || pct > 0)) text = `${isCable ? 'MRP' : 'TP'} থেকে ${pct}% ছাড়`;
+            else text = isCable ? 'পণ্যের নিজের % বসছে' : 'প্রতিটা পণ্যের ETP দরে বসছে';
+            const needSet = role === 'ADMIN' && !isTranstec && !fresh;
+            return (
+              <div className={`px-4 py-3 rounded-2xl border text-xs font-bold flex flex-wrap items-center gap-2 ${needSet ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-cyan-50 border-cyan-100 text-cyan-800'}`}>
+                <span>📅 দর: {text}{offer && !fresh && !(isCable && shopCablePct !== null) && !(isTranstec && rateMode === 'TP') ? ` (${offer.ym} থেকে চলছে)` : ''}</span>
+                {needSet && <span>· এ মাসের % এখনো বসানো হয়নি</span>}
+                {role === 'ADMIN' && <button onClick={setMonthOffer} className="ml-auto px-3 py-1.5 rounded-xl bg-white border font-black">{fresh ? '% বদলান' : 'এ মাসের % বসান'}</button>}
+                {cart.some(i => i.action === 'SALE') && <button onClick={() => repriceCart()} className="px-3 py-1.5 rounded-xl bg-white border font-black">কার্টের দর আবার বসান</button>}
+                {role === 'ADMIN' && onGo && <button onClick={() => onGo('monthly_offers')} className="px-3 py-1.5 rounded-xl bg-white border font-black">সব মাসের তালিকা</button>}
+              </div>
+            );
+          })()}
           <div className="bg-white p-6 rounded-[2rem] border shadow-sm" ref={dropdownRef}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="relative" ref={areaRef}>

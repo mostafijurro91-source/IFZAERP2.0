@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { CompanyRecord } from '../types';
-import { supabase } from '../lib/supabase';
+import { supabase, bdMonth } from '../lib/supabase';
 
 // 📅 মাসের অফার: মাস বেছে % বসালেই মেমোতে সব পণ্যের দর নিজে থেকে বসে যায়
 const MonthlyOffers: React.FC<{ companies: CompanyRecord[] }> = ({ companies }) => {
-  const thisMonth = new Date().toISOString().slice(0, 7);
+  const thisMonth = bdMonth();
   const names = companies.map((c: any) => c.name).filter(Boolean);
   const [list, setList] = useState<any[]>([]);
   const [form, setForm] = useState({ company: names[0] || 'SQ Light', ym: thisMonth, pct: '', reimbursed: true, note: '' });
@@ -53,6 +53,7 @@ const MonthlyOffers: React.FC<{ companies: CompanyRecord[] }> = ({ companies }) 
             <p className="text-xs text-slate-400 font-bold">এখন চলছে</p><p className="text-lg font-black">{co}</p>
             <p className="text-3xl font-black text-blue-700">{o ? `${Number(o.pct).toLocaleString('bn-BD')}%` : '—'}</p>
             <p className="text-xs text-slate-500">{o ? `${o.ym} থেকে${o.reimbursed ? ' · কোম্পানি ফেরত দেয়' : ''}` : 'কোনো অফার বসানো নেই'}</p>
+            {!/trans/i.test(co) && (!o || o.ym !== thisMonth) && <button onClick={() => setForm(f => ({ ...f, company: co, ym: thisMonth, pct: o ? String(o.pct) : '' }))} className="mt-2 text-xs font-black text-amber-700 underline">⚠️ এ মাসের % এখনো বসানো হয়নি — বসান</button>}
           </div>); })}
       </div>
       <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-x-auto">

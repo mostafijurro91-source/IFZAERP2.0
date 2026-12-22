@@ -352,7 +352,7 @@ const App: React.FC = () => {
             {activeTab === 'portal_dashboard' && <CustomerPortal type="DASHBOARD" user={user} />}
             {activeTab === 'portal_ledger' && <CustomerPortal type="LEDGER" user={user} />}
             {activeTab === 'portal_catalog' && <CustomerPortal type="CATALOG" user={user} />}
-            {activeTab === 'sales' && <Sales company={selectedCompany} role={user.role} user={user} />}
+            {activeTab === 'sales' && <Sales company={selectedCompany} role={user.role} user={user} onGo={setActiveTab} />}
             {activeTab === 'collections' && <Collections company={selectedCompany} user={user} companies={companies} />}
             {activeTab === 'booking_khata' && (user.role === 'ADMIN' || user.role === 'STAFF') && (
               <iframe src="/booking.html" title="বুকিং খাতা" className="w-full rounded-2xl border border-slate-200 bg-white" style={{ height: 'calc(100vh - 150px)', minHeight: 600 }} />

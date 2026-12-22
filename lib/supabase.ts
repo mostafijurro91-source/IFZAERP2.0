@@ -59,5 +59,7 @@ export const bdToday = (): string => {
   const d = new Date(Date.now() + 6 * 3600 * 1000);
   return d.toISOString().slice(0, 10);
 };
+// এই মাস (বাংলাদেশের সময়ে), যেমন 2026-12
+export const bdMonth = (): string => bdToday().slice(0, 7);
 export const bdDayStart = (date: string): string => `${date}T00:00:00+06:00`;
 export const bdDayEnd = (date: string): string => `${date}T23:59:59.999+06:00`;
