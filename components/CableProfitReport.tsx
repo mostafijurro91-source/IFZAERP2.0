@@ -53,7 +53,7 @@ const CableProfitReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   );
 
   return (
-    <div className="bg-white p-4 md:p-10 rounded-[2.5rem] shadow-xl border text-slate-900 pb-32">
+    <div className="print-report bg-white p-4 md:p-10 rounded-[2.5rem] shadow-xl border text-slate-900 pb-32">
       <div className="flex flex-wrap items-center gap-3 mb-6 no-print">
         <button onClick={onBack} className="bg-slate-900 text-white px-6 py-4 rounded-2xl font-black text-xs">← ফিরে যান</button>
         <select value={year} onChange={e => setYear(Number(e.target.value))} className="border rounded-xl p-3 font-bold">
@@ -61,7 +61,7 @@ const CableProfitReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         </select>
         <button onClick={() => setPanel(p => p === 'rules' ? '' : 'rules')} className={`border rounded-xl px-4 py-3 font-bold text-sm ${panel === 'rules' ? 'bg-amber-100' : ''}`}>⚙️ অফার ও সীমা</button>
         <button onClick={() => setPanel(p => p === 'lots' ? '' : 'lots')} className={`border rounded-xl px-4 py-3 font-bold text-sm ${panel === 'lots' ? 'bg-amber-100' : ''}`}>📦 বাইরে থেকে কেনা মাল</button>
-        <button onClick={() => window.print()} className="border rounded-xl px-4 py-3 font-bold text-sm">🖨️ প্রিন্ট</button>
+        <button onClick={() => { setAllShops(true); setPanel(''); setTimeout(() => window.print(), 300); }} className="border rounded-xl px-4 py-3 font-bold text-sm bg-slate-900 text-white">🖨️ প্রিন্ট / PDF</button>
       </div>
 
       <h2 className="text-2xl font-black mb-1">📉 SQ Cables লাভ-লস ({year})</h2>
@@ -198,7 +198,7 @@ const CableProfitReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 const Progress: React.FC<{ label: string; have: number; need: number; note: string }> = ({ label, have, need, note }) => {
   const p = need > 0 ? Math.min(100, (have / need) * 100) : 0;
   return (
-    <div className="rounded-2xl p-4 border bg-white">
+    <div className="print-keep rounded-2xl p-4 border bg-white">
       <div className="text-xs font-bold text-slate-500 mb-1">{label}</div>
       <div className="font-black">{lakh(have)} / {lakh(need)}</div>
       <div className="h-2 rounded-full bg-slate-100 mt-2 overflow-hidden"><div className={`h-2 ${p >= 100 ? 'bg-emerald-500' : 'bg-amber-400'}`} style={{ width: `${p}%` }} /></div>

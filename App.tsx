@@ -314,11 +314,11 @@ const App: React.FC = () => {
       
       <main className="flex-1 flex flex-col md:ml-[320px] overflow-hidden relative">
         {!online && (
-          <div className="bg-amber-500 text-white text-[12px] font-black text-center px-4 py-2 shrink-0 z-50">
+          <div className="no-print bg-amber-500 text-white text-[12px] font-black text-center px-4 py-2 shrink-0 z-50">
             📴 নেট নেই: শেষবার দেখা তথ্য দেখাচ্ছে। নতুন মেমো বা জমা নেট এলে করুন।
           </div>
         )}
-        <header className="h-20 bg-white border-b border-slate-200 flex justify-between items-center px-6 md:px-10 shrink-0 z-40 shadow-sm">
+        <header className="no-print h-20 bg-white border-b border-slate-200 flex justify-between items-center px-6 md:px-10 shrink-0 z-40 shadow-sm">
           <div className="flex items-center gap-4">
             <button onClick={() => setIsSidebarOpen(true)} className="md:hidden p-2.5 bg-slate-900 text-white rounded-xl shadow-lg">☰</button>
             <div>

@@ -72,7 +72,7 @@ const ProfitLossReport: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   );
 
   return (
-    <div className="bg-white p-4 md:p-10 rounded-[2.5rem] shadow-xl border text-slate-900 pb-32">
+    <div className="print-report bg-white p-4 md:p-10 rounded-[2.5rem] shadow-xl border text-slate-900 pb-32">
       <div className="flex flex-wrap items-center gap-3 mb-6 no-print">
         <button onClick={onBack} className="bg-slate-900 text-white px-6 py-4 rounded-2xl font-black text-xs">← ফিরে যান</button>
         <select value={co} onChange={e => setCo(e.target.value)} className="border rounded-xl p-3 font-bold">
