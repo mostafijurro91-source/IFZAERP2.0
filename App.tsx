@@ -25,6 +25,7 @@ import { supabase, checkSupabaseConnection, db } from './lib/supabase';
 };
 import CompanySettings from './components/CompanySettings';
 import StockAudit from './components/StockAudit';
+import StockCount from './components/StockCount';
 import MonthlyOffers from './components/MonthlyOffers';
 import CompanyRebate from './components/CompanyRebate';
 import Targets from './components/Targets';
@@ -362,6 +363,7 @@ const App: React.FC = () => {
             {activeTab === 'delivery_hub' && <DeliveryHub company={selectedCompany} user={user} companies={companies} />}
             {activeTab === 'inventory' && <Inventory company={selectedCompany} role={user.role} />}
             {activeTab === 'stock_audit' && user.role === 'ADMIN' && <StockAudit company={selectedCompany} />}
+            {activeTab === 'stock_count' && ['ADMIN', 'DELIVERY'].includes(user.role) && <StockCount user={user} />}
             {activeTab === 'monthly_offers' && user.role === 'ADMIN' && <MonthlyOffers companies={companies} />}
             {activeTab === 'profit_loss' && user.role === 'ADMIN' && <ProfitLossReport onBack={() => setActiveTab('dashboard')} />}
             {activeTab === 'company_rebate' && user.role === 'ADMIN' && <CompanyRebate company={selectedCompany} />}

@@ -117,6 +117,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'delivery_hub', label: '🚚 ডেলিভারি হাব', roles: ['ADMIN', 'DELIVERY', 'STAFF'] },
     { id: 'inventory', label: '📦 স্টক ইনভেন্টরি', roles: ['ADMIN'] },
     { id: 'stock_audit', label: '🧮 স্টক মিলানো', roles: ['ADMIN'] },
+    { id: 'stock_count', label: '📋 গুদাম গণনা', roles: ['ADMIN', 'DELIVERY'] },
     { id: 'monthly_offers', label: '📅 মাসের অফার %', roles: ['ADMIN'] },
     { id: 'company_rebate', label: '💰 কোম্পানির কমিশন', roles: ['ADMIN'] },
     { id: 'targets', label: '🎯 মাসিক টার্গেট', roles: ['ADMIN'] },
