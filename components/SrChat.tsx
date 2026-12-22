@@ -363,9 +363,15 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
     })();
   }, []);
 
-  const companies = useMemo(() => [...new Set(allProducts.map(p => String(p.company)))].sort(), [allProducts]);
+  // SR শুধু নিজের কোম্পানির অর্ডার কাটতে পারেন; ডেলিভারি ম্যান আর অ্যাডমিন তিন কোম্পানিরই (সার্ভারেও একই নিয়ম)
+  const companies = useMemo(() => {
+    const all = [...new Set(allProducts.map(p => String(p.company)))].sort();
+    if (user.role !== 'STAFF') return all;
+    const own = (user.company || '').trim().toLowerCase();
+    return all.filter(c => c.trim().toLowerCase() === own);
+  }, [allProducts, user.role, user.company]);
   useEffect(() => { if (ready && !companies.includes(company) && companies.length) setCompany(companies[0]); }, [ready, companies]);
-  const products = useMemo(() => allProducts.filter(p => p.company === company), [allProducts, company]);
+  const products = useMemo(() => (companies.includes(company) ? allProducts.filter(p => p.company === company) : []), [allProducts, company, companies]);
   const byId = useMemo(() => new Map(allProducts.map(p => [p.id, p])), [allProducts]);
 
   useEffect(() => {
@@ -465,7 +471,8 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             {/* ১. কোম্পানি */}
             <div>
-              <p className="text-[11px] font-black text-slate-500 mb-1">১. কোম্পানি</p>
+              <p className="text-[11px] font-black text-slate-500 mb-1">১. কোম্পানি{user.role === 'STAFF' ? ' (আপনি শুধু নিজের কোম্পানির অর্ডার পাঠাতে পারবেন)' : ''}</p>
+              {companies.length === 0 && <p className="text-[12px] font-black text-rose-600">আপনার নামে কোনো কোম্পানি ঠিক করা নেই। অ্যাডমিনকে জানান।</p>}
               <div className="flex flex-wrap gap-2">
                 {companies.map(c => (
                   <button key={c} onClick={() => setCompany(c)} className={`px-3 py-1.5 rounded-xl text-[12px] font-black border ${c === company ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{c}</button>
