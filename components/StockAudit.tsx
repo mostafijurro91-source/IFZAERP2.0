@@ -6,8 +6,9 @@ import { supabase, mapToDbCompany } from '../lib/supabase';
 const KIND: Record<string, string> = {
   OPENING: 'শুরুর স্টক', PURCHASE: 'কোম্পানি থেকে কেনা', SALE: 'বিক্রি (মেমো)', RETURN: 'দোকান থেকে ফেরত',
   REPLACE_OUT: 'রিপ্লেসে ভালো মাল দেওয়া', REPLACE_IN: 'রিপ্লেস থেকে স্টকে', ADJUST: 'হাতে সমন্বয়', COUNT: 'গুদামে গণনা',
-  MEMO_DELETE: 'মেমো মোছায় ফেরত', OTHER: 'পুরনো স্ক্রিন থেকে'
+  MEMO_DELETE: 'মেমো মোছায় ফেরত', OTHER: 'পুরনো স্ক্রিন থেকে', REPLACE_CANCEL: 'রিপ্লেস বাতিলে স্টকে ফেরত'
 };
+const DAY = 86400000;
 
 const StockAudit: React.FC<{ company: Company }> = ({ company }) => {
   const dbCo = mapToDbCompany(company);
@@ -15,6 +16,9 @@ const StockAudit: React.FC<{ company: Company }> = ({ company }) => {
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [q, setQ] = useState('');
   const [onlyProblem, setOnlyProblem] = useState(false);
+  const [view, setView] = useState<'all' | 'negative' | 'nocount'>('all');
+  // কোম্পানি থেকে মাল আসা (লেজারে "মাল কেনা") আর রিপ্লেসের খারাপ মাল
+  const [info, setInfo] = useState<{ lastPurchase: string | null; badInHand: number; badOld: number; shopSaid: number }>({ lastPurchase: null, badInHand: 0, badOld: 0, shopSaid: 0 });
   const [hist, setHist] = useState<{ name: string, list: any[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -22,15 +26,29 @@ const StockAudit: React.FC<{ company: Company }> = ({ company }) => {
 
   const load = async () => {
     setLoading(true);
-    const { data, error } = await supabase.from('ifza_stock_audit').select('*').eq('company', dbCo).order('name');
+    const [{ data, error }, lp, rp] = await Promise.all([
+      supabase.from('ifza_stock_audit').select('*').eq('company', dbCo).order('name'),
+      supabase.from('company_ledger').select('created_at').eq('company', dbCo).eq('type', 'PURCHASE').order('created_at', { ascending: false }).limit(1),
+      supabase.from('replacements').select('qty, status, received_at, created_at').eq('company', dbCo).in('status', ['RECEIVED', 'PENDING']),
+    ]);
     if (error) alert('স্টকের খাতা পাওয়া যায়নি। ডেটাবেস আপডেট (SQL) চালানো হয়েছে তো? ' + error.message);
+    const now = Date.now();
+    const rec = (rp.data || []).filter((r: any) => r.status === 'RECEIVED');
+    setInfo({
+      lastPurchase: lp.data?.[0]?.created_at || null,
+      badInHand: rec.reduce((a: number, r: any) => a + (Number(r.qty) || 0), 0),
+      badOld: rec.filter((r: any) => now - new Date(r.received_at || r.created_at).getTime() > 60 * DAY).reduce((a: number, r: any) => a + (Number(r.qty) || 0), 0),
+      shopSaid: (rp.data || []).filter((r: any) => r.status === 'PENDING').reduce((a: number, r: any) => a + (Number(r.qty) || 0), 0),
+    });
     setRows(data || []); setLoading(false);
   };
   useEffect(() => { load(); setCounts({}); }, [dbCo]);
 
+  const neverCounted = (r: any) => !r.last_count_at || Date.now() - new Date(r.last_count_at).getTime() > 60 * DAY;
   const list = useMemo(() => rows.filter(r =>
     r.name?.toLowerCase().includes(q.toLowerCase()) &&
-    (!onlyProblem || r.stock !== r.ledger_stock || (counts[r.id] !== undefined && counts[r.id] !== '' && Number(counts[r.id]) !== r.stock))), [rows, q, onlyProblem, counts]);
+    (view !== 'negative' || r.stock < 0) && (view !== 'nocount' || (neverCounted(r) && r.stock !== 0)) &&
+    (!onlyProblem || r.stock !== r.ledger_stock || (counts[r.id] !== undefined && counts[r.id] !== '' && Number(counts[r.id]) !== r.stock))), [rows, q, onlyProblem, counts, view]);
 
   const diffs = rows.filter(r => counts[r.id] !== undefined && counts[r.id] !== '' && Number(counts[r.id]) !== r.stock);
 
@@ -66,6 +84,31 @@ const StockAudit: React.FC<{ company: Company }> = ({ company }) => {
         </div>
       </div>
 
+      {!loading && (() => {
+        const mism = rows.filter(r => r.stock !== r.ledger_stock).length;
+        const neg = rows.filter(r => r.stock < 0);
+        const negPcs = neg.reduce((a, r) => a + r.stock, 0);
+        const noCount = rows.filter(r => neverCounted(r) && r.stock !== 0).length;
+        const lpDays = info.lastPurchase ? Math.floor((Date.now() - new Date(info.lastPurchase).getTime()) / DAY) : null;
+        const sold = rows.reduce((a, r) => a + (r.sold || 0), 0);
+        const bought = rows.reduce((a, r) => a + (r.purchased || 0), 0);
+        const card = 'text-left bg-white rounded-2xl border p-4';
+        return (<>
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className={`${card} ${mism ? 'border-rose-300 bg-rose-50' : 'border-slate-200'}`}><p className="text-[11px] font-black text-slate-500">খাতা আর স্টক মিলছে না</p><p className={`text-xl font-black ${mism ? 'text-rose-600' : 'text-emerald-600'}`}>{mism ? `${n(mism)}টা পণ্য` : 'সব মিলছে ✅'}</p></div>
+            <button onClick={() => setView(view === 'negative' ? 'all' : 'negative')} className={`${card} ${neg.length ? 'border-rose-300' : 'border-slate-200'} ${view === 'negative' ? 'ring-2 ring-rose-400' : ''}`}><p className="text-[11px] font-black text-slate-500">স্টক মাইনাসে (স্টকের বেশি বিক্রি)</p><p className="text-xl font-black text-rose-600">{n(neg.length)}টা পণ্য</p><p className="text-[11px] font-bold text-slate-400">মোট {n(negPcs)} পিস · চাপলে শুধু এগুলো</p></button>
+            <div className={`${card} ${lpDays === null || lpDays > 30 ? 'border-amber-300 bg-amber-50' : 'border-slate-200'}`}><p className="text-[11px] font-black text-slate-500">কোম্পানি থেকে শেষ মাল আসার এন্ট্রি</p><p className="text-xl font-black text-slate-800">{lpDays === null ? 'কখনো না' : lpDays === 0 ? 'আজ' : `${n(lpDays)} দিন আগে`}</p><p className="text-[11px] font-bold text-slate-400">খাতা শুরুর পর কেনা {n(bought)} · বিক্রি {n(sold)} পিস</p></div>
+            <button onClick={() => setView(view === 'nocount' ? 'all' : 'nocount')} className={`${card} border-slate-200 ${view === 'nocount' ? 'ring-2 ring-sky-400' : ''}`}><p className="text-[11px] font-black text-slate-500">৬০ দিনে গুদামে গোনা হয়নি</p><p className="text-xl font-black text-sky-700">{n(noCount)}টা পণ্য</p><p className="text-[11px] font-bold text-slate-400">চাপলে শুধু এগুলো</p></button>
+            <div className={`${card} ${info.badOld ? 'border-amber-300' : 'border-slate-200'}`}><p className="text-[11px] font-black text-slate-500">রিপ্লেসের খারাপ মাল হাতে</p><p className="text-xl font-black text-amber-600">{n(info.badInHand)} পিস</p><p className="text-[11px] font-bold text-slate-400">৬০ দিনের বেশি: {n(info.badOld)} · দোকান বলেছে: {n(info.shopSaid)}</p></div>
+          </div>
+          {(lpDays === null || lpDays > 30) && sold > 0 && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold text-amber-800">
+              ⚠️ {lpDays === null ? 'খাতা শুরুর পর কোম্পানি থেকে মাল আসার কোনো এন্ট্রি নেই' : `${n(lpDays)} দিন ধরে কোম্পানি থেকে মাল আসার এন্ট্রি নেই`}, অথচ বিক্রি চলছে। তাই অনেক পণ্যের স্টক মাইনাসে যাচ্ছে। মাল এলে "📒 কোম্পানি লেজার" পাতায় "📦 বাল্ক পারচেজ" বা "📄 চালান থেকে মাল তুলুন" দিয়ে লিখুন। আর বছরে একবার হলেও গুদামে গুনে নিচের "গুনে পেলাম" ঘরে লিখুন।
+            </div>)}
+          {info.badOld > 0 && <div className="rounded-2xl border border-amber-200 bg-white p-3 text-xs font-bold text-amber-700">🔄 {n(info.badOld)} পিস রিপ্লেসের খারাপ মাল ৬০ দিনের বেশি হাতে পড়ে আছে, কোম্পানিতে পাঠানো হয়নি। "🔄 রিপ্লেসমেন্ট" পাতা থেকে পাঠানো লিখুন।</div>}
+        </>);
+      })()}
+
       <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-500 text-xs">
@@ -85,7 +128,7 @@ const StockAudit: React.FC<{ company: Company }> = ({ company }) => {
                     <td className="p-3 font-bold">{r.name}{bad && <div className="text-[11px] text-rose-600">খাতায় {n(r.ledger_stock)}, কিন্তু পণ্যে {n(r.stock)} — কেউ খাতার বাইরে সরাসরি বদলেছে</div>}</td>
                     <td className="p-3 text-right">{n(r.opening)}</td><td className="p-3 text-right">{n(r.purchased)}</td><td className="p-3 text-right">{n(r.sold)}</td>
                     <td className="p-3 text-right">{n(r.returned)}</td><td className="p-3 text-right">{n(r.replace_out)}</td><td className="p-3 text-right">{n(r.replace_in)}</td>
-                    <td className="p-3 text-right">{n(r.memo_deleted)}</td><td className="p-3 text-right">{n(r.adjusted)}</td>
+                    <td className="p-3 text-right">{n(r.memo_deleted)}</td><td className="p-3 text-right">{n((r.adjusted || 0) + (r.replace_cancel || 0))}</td>
                     <td className="p-3 text-right font-black">{n(r.stock)}</td>
                     <td className="p-3 text-right"><input type="number" className="w-24 p-2 rounded-lg border text-right" value={c ?? ''} onChange={e => setCounts({ ...counts, [r.id]: e.target.value })} />
                       {d !== 0 && <div className={`text-[11px] font-bold ${d < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{d > 0 ? '+' : ''}{n(d)}</div>}</td>

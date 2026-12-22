@@ -775,6 +775,12 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                     </div>
                     <button onClick={() => removeItem(idx)} className="text-slate-500 hover:text-red-500 text-lg ml-2 leading-none">×</button>
                   </div>
+                  {item.action !== 'RETURN' && (() => {
+                    // 🧮 স্টক সতর্কতা: এই পণ্যের বিক্রি + রিপ্লেস মিলিয়ে স্টকের বেশি হলে জানানো (মেমো আটকায় না)
+                    const st = Number(products.find(p => p.id === item.id)?.stock ?? item.stock ?? 0);
+                    const out = cart.filter(c => c.id === item.id && c.action !== 'RETURN').reduce((a, c) => a + (Number(c.qty) || 0), 0);
+                    return out > st ? <p className="px-1 mb-1 text-[9px] font-bold text-amber-400">⚠️ স্টকে আছে {st} পিস, দেওয়া হচ্ছে {out}। মাল এসে থাকলে কোম্পানি লেজারে "বাল্ক পারচেজ" লিখুন।</p> : null;
+                  })()}
 
                   <div className="grid grid-cols-5 gap-1 items-center">
                     <div>
