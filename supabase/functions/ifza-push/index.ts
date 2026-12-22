@@ -1,5 +1,5 @@
 // IFZA ERP — ফোনের নোটিফিকেশন (Web Push) পাঠায়।
-// ব্রাউজার একটা ঘটনা ঘটার পর (চ্যাট মেসেজ, অর্ডার বা অর্ডারের কথা, অর্ডার/ডেলিভারির অবস্থা বদল, কালেকশন জমা, বা পরীক্ষা) এই ফাংশনকে ডাকে:
+// ব্রাউজার একটা ঘটনা ঘটার পর (চ্যাট মেসেজ, দলের চ্যাট, অর্ডার বা অর্ডারের কথা, অর্ডার/ডেলিভারির অবস্থা বদল, কালেকশন জমা, বা পরীক্ষা) এই ফাংশনকে ডাকে:
 // { event, id }। ফাংশন নিজে ডাটাবেস থেকে রেকর্ডটা পড়ে, যে ডেকেছে সে-ই ঘটনাটা ঘটিয়েছে কি না মিলিয়ে, ঠিক মানুষদের ফোনে পাঠায়।
 // একই ঘটনায় দুবার পাঠায় না (ifza_push_log)। VAPID চাবি থাকে ifza_push_config-এ (শুধু সার্ভার পড়তে পারে)।
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -70,6 +70,12 @@ Deno.serve(async (req) => {
       title = `💬 ${m.sender_name || "নতুন মেসেজ"}`; text = String(m.body).slice(0, 160); tag = "chat-" + m.staff_id;
     }
     tab = "chat";
+  } else if (event === "team") {
+    // 👥 দলের চ্যাট: যে পাঠালেন তিনি ছাড়া অ্যাডমিন, সব SR আর ডেলিভারি ম্যান
+    const { data: m } = await db.from("ifza_team_chat").select("*").eq("id", id).maybeSingle();
+    if (!m || m.sender_id !== me.id || !fresh(m.created_at)) return json({ ok: false, error: "not yours" }, 403);
+    to = ((await db.from("users").select("id").in("role", ["ADMIN", "STAFF", "DELIVERY"])).data || []).map((u: any) => u.id);
+    title = `👥 দল: ${m.sender_name || "নতুন মেসেজ"}`; text = String(m.body).slice(0, 160); tab = "team_chat"; tag = "team-chat";
   } else if (event === "order_status") {
     const { data: m } = await db.from("ifza_messages").select("*").eq("id", id).maybeSingle();
     if (!m || m.kind !== "order" || !["SEEN", "DONE", "CANCELLED"].includes(m.order_status) || !m.order_status_at || !fresh(m.order_status_at)) return json({ ok: false, error: "not allowed" }, 403);
@@ -104,7 +110,7 @@ Deno.serve(async (req) => {
 
   // একই ঘটনা একবারই
   if (event !== "test") {
-    const ref = event === "order_status" || event === "order_delivery" ? `${id}:${title}` : id;
+    const ref = event === "order_status" || event === "order_delivery" ? `${id}:${title}` : event === "team" ? `team:${id}` : id;
     const { error: dup } = await db.from("ifza_push_log").insert({ event, ref });
     if (dup) return json({ ok: true, sent: 0, duplicate: true });
   }
@@ -127,7 +133,7 @@ Deno.serve(async (req) => {
       else { failed++; console.log("push fail", code, String(e?.body || e).slice(0, 200)); }
     }
   }));
-  if (event !== "test") await db.from("ifza_push_log").update({ sent }).eq("event", event).eq("ref", event === "order_status" || event === "order_delivery" ? `${id}:${title}` : id);
+  if (event !== "test") await db.from("ifza_push_log").update({ sent }).eq("event", event).eq("ref", event === "order_status" || event === "order_delivery" ? `${id}:${title}` : event === "team" ? `team:${id}` : id);
   console.log("ifza-push", event, "to", to.length, "devices", (subs || []).length, "sent", sent, "gone", gone, "failed", failed);
   return json({ ok: true, sent, devices: (subs || []).length, gone, failed });
 });

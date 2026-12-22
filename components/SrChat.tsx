@@ -5,6 +5,7 @@ import { playChime, isSoundOn, setSoundOn } from '../lib/chime';
 import { notifyPush, ensurePushSubscription, isPushSubscribed, pushSupported, pushPermission, isIOS, isStandalone } from '../lib/push';
 import { parseOrderText, bestMatches, searchShops } from '../lib/orderMatch';
 import { defaultOrderPrice, isCableCo, isTranstecCo, tk, RateMode } from '../lib/orderPrice';
+import TeamChat, { teamUnreadCount } from './TeamChat';
 
 // 💬 চ্যাট ও অর্ডার: অ্যাডমিন আর প্রতিটা SR/ডেলিভারি স্টাফের আলাদা কথোপকথন।
 // সাধারণ মেসেজের পাশাপাশি "🧾 অর্ডার" পাঠানো যায়: দোকানের নাম + "ইকো 5 ওয়াট 20 পিস" এভাবে লিখলে
@@ -120,7 +121,7 @@ const OrderCard: React.FC<CardProps> = ({ m, user, notes, busy, showNotes, onSta
   );
 };
 
-const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
+const ChatMain: React.FC<Props> = ({ user, onOpenMemo }) => {
   const isAdmin = user.role === 'ADMIN';
   const isDelivery = user.role === 'DELIVERY';
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -697,6 +698,39 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
           </button>
         </div>
       </div>
+    </div>
+  );
+};
+
+// উপরে দুই ভাগ: নিজের চ্যাট ও অর্ডার, আর সবার দলের চ্যাট
+const SrChat: React.FC<Props> = (props) => {
+  const { user } = props;
+  const [view, setView] = useState<'main' | 'team'>(() => {
+    try { if (localStorage.getItem('ifza_chat_view') === 'team') { localStorage.removeItem('ifza_chat_view'); return 'team'; } } catch { /* ignore */ }
+    return 'main';
+  });
+  const [teamUnread, setTeamUnread] = useState(0);
+  useEffect(() => {
+    const refresh = () => { teamUnreadCount(user.id).then(setTeamUnread).catch(() => {}); };
+    const openTeam = () => { try { localStorage.removeItem('ifza_chat_view'); } catch { /* ignore */ } setView('team'); };
+    refresh();
+    const ch = supabase.channel(`team-count-${user.id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ifza_team_chat' }, () => setTimeout(refresh, 400))
+      .subscribe();
+    const t = setInterval(refresh, 30000);
+    window.addEventListener('ifza-team-read', refresh);
+    window.addEventListener('ifza-open-team', openTeam);
+    return () => { supabase.removeChannel(ch); clearInterval(t); window.removeEventListener('ifza-team-read', refresh); window.removeEventListener('ifza-open-team', openTeam); };
+  }, [user.id]);
+  return (
+    <div>
+      <div className="flex gap-2 mb-3">
+        <button onClick={() => setView('main')} className={`flex-1 py-2 rounded-xl text-[13px] font-black border ${view === 'main' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>💬 চ্যাট ও অর্ডার</button>
+        <button onClick={() => setView('team')} className={`flex-1 py-2 rounded-xl text-[13px] font-black border ${view === 'team' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'}`}>
+          👥 দলের চ্যাট{view !== 'team' && teamUnread > 0 ? <span className="ml-1 px-1.5 rounded-full bg-rose-600 text-white text-[11px]">{teamUnread}</span> : null}
+        </button>
+      </div>
+      {view === 'team' ? <TeamChat user={user} /> : <ChatMain {...props} />}
     </div>
   );
 };

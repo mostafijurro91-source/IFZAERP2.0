@@ -4,6 +4,7 @@ import { User, Company, CompanyRecord } from '../types';
 import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
 import { APK_URL, canOfferAndroidApp } from '../lib/offline';
+import { teamUnreadCount } from './TeamChat';
 
 interface SidebarProps {
   activeTab: string;
@@ -50,12 +51,15 @@ const Sidebar: React.FC<SidebarProps> = ({
       const chatChannel = supabase
         .channel('schema-db-changes-chat')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'ifza_messages' }, () => fetchCounts())
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ifza_team_chat' }, () => fetchCounts())
         .subscribe();
 
+      window.addEventListener('ifza-team-read', fetchCounts);
       const countTimer = setInterval(fetchCounts, 30000); // রিয়েল টাইম কেটে গেলেও সংখ্যা ঠিক থাকে
 
       return () => {
         clearInterval(countTimer);
+        window.removeEventListener('ifza-team-read', fetchCounts);
         supabase.removeChannel(collectionChannel);
         supabase.removeChannel(chatChannel);
       };
@@ -78,7 +82,8 @@ const Sidebar: React.FC<SidebarProps> = ({
       // 2. না-পড়া চ্যাট মেসেজ ও অর্ডার (অ্যাডমিন: স্টাফদের পাঠানো; স্টাফ: অ্যাডমিনের পাঠানো)
       const { count: mCount } = await supabase.from('ifza_messages').select('id', { count: 'exact', head: true })
         .is('read_at', null).eq('from_admin', !isAdmin);
-      setUnreadChat(mCount || 0);
+      const tCount = await teamUnreadCount(user.id).catch(() => 0);
+      setUnreadChat((mCount || 0) + (tCount || 0));
     } catch (e) {}
   };
 

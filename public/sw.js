@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'ifza-pwa-v4.16.0'; // নতুন সংস্করণে নাম বদলালে পুরনো ক্যাশ মুছে যায়
+const CACHE_NAME = 'ifza-pwa-v4.17.0'; // নতুন সংস্করণে নাম বদলালে পুরনো ক্যাশ মুছে যায়
 const ASSETS = [
   './',
   './index.html',
@@ -41,7 +41,7 @@ self.addEventListener('push', (event) => {
       // সাইট সামনে খোলা থাকলে পাতার ভেতরেই বার্তা আর টুং শব্দ হয়, তাই ফোনের নোটিফিকেশন চুপচাপ দেখায়
       const visible = list.some((c) => c.visibilityState === 'visible');
       const tag = data.tag || ('ifza-' + Date.now());
-      const important = /^(order|chat|coll)-/.test(tag);
+      const important = /^(order|chat|coll|team)-/.test(tag);
       return self.registration.showNotification(title, {
         body: data.body || data.message || '',
         icon: './icon-192.png',

@@ -38,7 +38,7 @@ import { clearOfflineData, useOnline } from './lib/offline';
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [showLogin, setShowLogin] = useState(false);
-  const [activeTab, setActiveTab] = useState(() => { const q = new URLSearchParams(window.location.search).get('tab'); const t = q || localStorage.getItem('ifza_active_tab') || 'dashboard'; if (q) { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ } } if (t === 'github_sync') return 'team'; if (t === 'sr_orders') return 'chat'; if (t === 'portal_order' || t === 'portal_order_history') return 'portal_dashboard'; return t; });
+  const [activeTab, setActiveTab] = useState(() => { const q = new URLSearchParams(window.location.search).get('tab'); const t = q || localStorage.getItem('ifza_active_tab') || 'dashboard'; if (q) { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ } } if (t === 'github_sync') return 'team'; if (t === 'sr_orders') return 'chat'; if (t === 'team_chat') { try { localStorage.setItem('ifza_chat_view', 'team'); } catch { /* ignore */ } return 'chat'; } if (t === 'portal_order' || t === 'portal_order_history') return 'portal_dashboard'; return t; });
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
@@ -64,11 +64,12 @@ const App: React.FC = () => {
     ensurePushSubscription(false);
     // ফোনের নোটিফিকেশনে চাপলে সাইট খোলা থাকলে ঠিক পাতায় যাই
     const onSwMsg = (e: MessageEvent) => {
-      if (e.data?.type === 'open-tab') { try { const t = new URL(e.data.url, window.location.href).searchParams.get('tab'); if (t) setActiveTab(t); } catch { /* ignore */ } }
+      if (e.data?.type === 'open-tab') { try { const t = new URL(e.data.url, window.location.href).searchParams.get('tab'); if (t === 'team_chat') { localStorage.setItem('ifza_chat_view', 'team'); setActiveTab('chat'); window.dispatchEvent(new Event('ifza-open-team')); } else if (t) setActiveTab(t); } catch { /* ignore */ } }
     };
     navigator.serviceWorker?.addEventListener('message', onSwMsg);
     // 💬 নতুন চ্যাট মেসেজ বা অর্ডার (নিজের পাঠানো নয়) — চ্যাট পাতা খোলা থাকলে শুধু টুং, অন্য পাতায় থাকলে বার্তা + টুং
     const seen = new Set<number>();
+    const seenTeam = new Set<number>();
     let lastId = -1;
     const onNewMsg = (m: any) => {
       const id = Number(m.id) || 0;
@@ -96,6 +97,14 @@ const App: React.FC = () => {
     const pollTimer = setInterval(pollMsgs, 20000);
     let ch = supabase.channel(`ifza-alerts-${user.id}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ifza_messages' }, (p: any) => onNewMsg(p.new || {}))
+      // 👥 দলের চ্যাটে নতুন মেসেজ (নিজের পাঠানো নয়)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ifza_team_chat' }, (p: any) => {
+        const m = p.new || {};
+        if (!m.id || m.sender_id === user.id || seenTeam.has(Number(m.id))) return;
+        seenTeam.add(Number(m.id));
+        if (activeTabRef.current === 'chat') { playChime(); try { navigator.vibrate?.(150); } catch { /* ignore */ } return; }
+        notify(`👥 দল: ${m.sender_name || 'নতুন মেসেজ'}`, String(m.body || '').slice(0, 140), 'chat');
+      })
       // 🧾 নিজের পাঠানো অর্ডারের অবস্থা বদলালে (দেখেছে / মেমো হয়েছে / বাতিল)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'ifza_messages' }, (p: any) => {
         const m = p.new || {};
