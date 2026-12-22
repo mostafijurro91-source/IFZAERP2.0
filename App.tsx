@@ -200,7 +200,9 @@ const App: React.FC = () => {
     if(confirm("আপনি কি নিশ্চিতভাবে লগ-আউট করতে চান?")) {
       supabase.auth.signOut().finally(async () => {
         await clearOfflineData();
+        const inApp = localStorage.getItem('ifza_in_app');
         localStorage.clear();
+        if (inApp) localStorage.setItem('ifza_in_app', inApp);
         window.location.reload();
       });
     }

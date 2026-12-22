@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { User, Company, CompanyRecord } from '../types';
 import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
+import { APK_URL, canOfferAndroidApp } from '../lib/offline';
 
 interface SidebarProps {
   activeTab: string;
@@ -212,6 +213,12 @@ const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         <div className="p-6 border-t border-slate-100 bg-slate-50/50 space-y-3">
+           {user.role !== 'CUSTOMER' && canOfferAndroidApp() && (
+             <a href={APK_URL} download="IFZA-ERP.apk"
+               className="w-full flex items-center justify-center gap-3 py-4 rounded-2xl bg-emerald-600 text-white font-black text-[11px] tracking-wide shadow-sm active:scale-95">
+               📱 Android অ্যাপ নামান
+             </a>
+           )}
            <button 
              onClick={async () => {
                if (window.confirm("অ্যাপটি রিফ্রেশ করলে ক্যাশ ক্লিয়ার হবে এবং লেটেস্ট ভার্সন লোড হবে। আপনি কি নিশ্চিত?")) {

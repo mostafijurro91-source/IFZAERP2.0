@@ -21,12 +21,17 @@ export const useOnline = () => {
   return online;
 };
 
-/** IFZA ERP-র Android অ্যাপের ভিতরে খোলা হয়েছে কি না */
+/** IFZA ERP-র Android অ্যাপের ভিতরে খোলা হয়েছে কি না (অ্যাপ একবার খুললে এই ফোনে মনে রাখে) */
 export const isInAndroidApp = () => {
   try {
-    if (document.referrer.startsWith('android-app://com.ifzaerp.app')) sessionStorage.setItem('ifza_in_app', '1');
-    return sessionStorage.getItem('ifza_in_app') === '1';
+    if (document.referrer.startsWith('android-app://com.ifzaerp.app')) localStorage.setItem('ifza_in_app', '1');
+    return localStorage.getItem('ifza_in_app') === '1';
   } catch { return false; }
+};
+
+/** Android ফোনে ব্রাউজার দিয়ে খোলা হয়েছে, অ্যাপ দিয়ে নয় (তখন অ্যাপ নামানোর বোতাম দেখায়) */
+export const canOfferAndroidApp = () => {
+  try { return /Android/i.test(navigator.userAgent) && !isInAndroidApp(); } catch { return false; }
 };
 
 export const APK_URL = '/ifza-erp.apk';

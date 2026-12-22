@@ -39,7 +39,11 @@ export const ensurePushSubscription = async (ask: boolean): Promise<{ ok: boolea
 
 export const isPushSubscribed = async () => {
   if (!pushSupported() || Notification.permission !== 'granted') return false;
-  try { const reg = await navigator.serviceWorker.ready; return !!(await reg.pushManager.getSubscription()); } catch { return false; }
+  try {
+    // সার্ভিস ওয়ার্কার তৈরি না হলে ready কখনো শেষ হয় না; তাই ৪ সেকেন্ড পর হাল ছেড়ে দেয়
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+    return !!(reg && (await reg.pushManager.getSubscription()));
+  } catch { return false; }
 };
 
 /** ঘটনা ঘটার পর অন্যদের ফোনে নোটিফিকেশন পাঠাতে সার্ভারকে জানায় (ব্যর্থ হলেও কাজ আটকায় না)। */

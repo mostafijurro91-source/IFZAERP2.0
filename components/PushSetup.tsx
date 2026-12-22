@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { APK_URL, isInAndroidApp } from '../lib/offline';
+import { APK_URL, canOfferAndroidApp, isInAndroidApp } from '../lib/offline';
 import { ensurePushSubscription, isIOS, isPushSubscribed, isStandalone, notifyPush, pushPermission, pushSupported } from '../lib/push';
 
 // 📲 ড্যাশবোর্ডের উপরে ছোট কার্ড: এই ফোনে নোটিফিকেশন চালু করা, পরীক্ষা করা আর হোম স্ক্রিনে বসানো।
@@ -16,7 +16,7 @@ const PushSetup: React.FC = () => {
   const inApp = isInAndroidApp();
   // Android ফোনে ব্রাউজার দিয়ে খুললে অ্যাপ নামানোর বোতাম দেখায়
   const [showApk, setShowApk] = useState(() => {
-    try { return /Android/i.test(navigator.userAgent) && !inApp && !isStandalone() && localStorage.getItem(APK_HIDE_KEY) !== '1'; } catch { return false; }
+    try { return canOfferAndroidApp() && localStorage.getItem(APK_HIDE_KEY) !== '1'; } catch { return false; }
   });
 
   const refresh = async () => {
@@ -61,7 +61,7 @@ const PushSetup: React.FC = () => {
     setCanInstall(false);
   };
 
-  if (state === 'loading') return null;
+  if (state === 'loading' && !showApk) return null;
   if (state === 'on' && hidden && !canInstall && !showApk) return null;
 
   const box = 'bg-white rounded-2xl border border-slate-200 p-4 mb-4 space-y-2';
