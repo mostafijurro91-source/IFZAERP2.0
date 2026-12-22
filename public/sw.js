@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'ifza-pwa-v4.21.0'; // নতুন সংস্করণে নাম বদলালে পুরনো ক্যাশ মুছে যায়
+const CACHE_NAME = 'ifza-pwa-v4.22.0'; // নতুন সংস্করণে নাম বদলালে পুরনো ক্যাশ মুছে যায়
 const ASSETS = [
   './',
   './index.html',

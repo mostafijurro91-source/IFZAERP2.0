@@ -1,11 +1,16 @@
 {
+  "functions": {
+    "api/memo-scan.ts": {
+      "maxDuration": 90
+    }
+  },
   "rewrites": [
     {
       "source": "/s/:token",
       "destination": "/shop.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ],

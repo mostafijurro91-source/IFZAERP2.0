@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from '../types';
-import { supabase } from '../lib/supabase';
+import { supabase, bdMonth } from '../lib/supabase';
+import { shrinkImage, scanMemo } from '../lib/memoScan';
 import { playChime, isSoundOn, setSoundOn } from '../lib/chime';
 import { notifyPush, ensurePushSubscription, isPushSubscribed, pushSupported, pushPermission, isIOS, isStandalone } from '../lib/push';
 import { parseOrderText, bestMatches, searchShops } from '../lib/orderMatch';
@@ -466,6 +467,28 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
   const [ready, setReady] = useState(false);
   const [searchFor, setSearchFor] = useState<string | null>(null);
   const [searchQ, setSearchQ] = useState('');
+  // 📷 মেমো বা কাগজের ছবি থেকে অর্ডার লেখা (AI পড়ে, আপনি মিলিয়ে পাঠান)
+  const [scan, setScan] = useState<{ busy: boolean; msg: string; err: boolean }>({ busy: false, msg: '', err: false });
+  const fromPhoto = async (file: File | undefined) => {
+    if (!file || !company) return;
+    setScan({ busy: true, msg: 'ছবি পড়া হচ্ছে… (১৫–৩০ সেকেন্ড লাগতে পারে)', err: false });
+    try {
+      const image = await shrinkImage(file);
+      const { memos } = await scanMemo(company, image);
+      const m = memos[0];
+      if (!m || !m.items?.length) throw new Error('ছবিতে কোনো মালের লাইন পাওয়া যায়নি। আরও সোজা ও পরিষ্কার করে তুলুন।');
+      if (m.customer && !shop) setShop(customers.find(c => c.id === m.customer!.id) || m.customer);
+      const sale = m.items.filter(it => it.action === 'SALE' && it.qty > 0);
+      const txt = sale.map(it => `${(it.productId && byId.get(it.productId)?.name) || it.text} ${it.qty} পিস`).join('\n');
+      setOrderText(prev => (prev.trim() ? prev.trim() + '\n' : '') + txt);
+      const other = m.items.length - sale.length;
+      const extra = [m.note, other > 0 ? `ফেরত/রিপ্লেসের ${other}টা লাইন অর্ডারে নেওয়া হয়নি` : ''].filter(Boolean).join(' · ');
+      if (extra) setNote(n => (n ? n + ' · ' : '') + extra);
+      setScan({ busy: false, msg: `ছবি থেকে ${sale.length}টা লাইন বসেছে${m.customer ? '' : ', দোকান মেলেনি (নিজে বাছুন)'}। নিচে মিলিয়ে দেখুন।`, err: false });
+    } catch (e: any) {
+      setScan({ busy: false, msg: e?.message || 'ছবি পড়া যায়নি', err: true });
+    }
+  };
 
   useEffect(() => {
     (async () => {
@@ -492,7 +515,7 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
 
   useEffect(() => {
     if (!company) return;
-    const ym = new Date().toISOString().slice(0, 7);
+    const ym = bdMonth();
     supabase.from('ifza_offers').select('*').eq('company', company).lte('ym', ym).order('ym', { ascending: false }).limit(1)
       .then(({ data }) => setOffer(data && data[0] ? data[0] : null));
   }, [company]);
@@ -636,6 +659,17 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
               <textarea value={orderText} onChange={e => setOrderText(e.target.value)} rows={4}
                 placeholder={'যেমন:\nইকো 5 ওয়াট 20 পিস\nমিস্ত্রি ২ গ্যাং সুইচ ১০টা'}
                 className="w-full border border-slate-200 rounded-xl p-3 text-[14px] font-bold" />
+              <div className="flex flex-wrap gap-2 mt-2">
+                <label className={`px-3 py-2 rounded-xl border font-black text-[12px] ${scan.busy ? 'opacity-50' : 'bg-emerald-50 border-emerald-300 text-emerald-800'}`}>
+                  📷 ছবি তুলে লিখুন
+                  <input type="file" accept="image/*" capture="environment" className="hidden" disabled={scan.busy} onChange={e => { fromPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+                </label>
+                <label className={`px-3 py-2 rounded-xl border font-black text-[12px] ${scan.busy ? 'opacity-50' : 'bg-white border-slate-200 text-slate-700'}`}>
+                  🖼️ গ্যালারি থেকে ছবি
+                  <input type="file" accept="image/*" className="hidden" disabled={scan.busy} onChange={e => { fromPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+                </label>
+              </div>
+              {scan.msg && <p className={`mt-1 text-[11px] font-bold ${scan.err ? 'text-rose-600' : 'text-emerald-700'}`}>{scan.msg}</p>}
             </div>
 
             {/* ৪. মিলানো তালিকা */}
