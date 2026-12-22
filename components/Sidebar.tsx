@@ -28,6 +28,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   onClose
 }) => {
   const [pendingCollections, setPendingCollections] = useState(0);
+  const [unreadChat, setUnreadChat] = useState(0);
   const [hasCustomerDue, setHasCustomerDue] = useState(false);
   
   const isCustomer = user.role === 'CUSTOMER';
@@ -45,8 +46,14 @@ const Sidebar: React.FC<SidebarProps> = ({
         .on('postgres_changes', { event: '*', schema: 'public', table: 'collection_requests' }, () => fetchCounts())
         .subscribe();
 
+      const chatChannel = supabase
+        .channel('schema-db-changes-chat')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ifza_messages' }, () => fetchCounts())
+        .subscribe();
+
       return () => {
         supabase.removeChannel(collectionChannel);
+        supabase.removeChannel(chatChannel);
       };
     } else {
       checkCustomerDue();
@@ -63,6 +70,11 @@ const Sidebar: React.FC<SidebarProps> = ({
       if (isStaff) collQuery = collQuery.eq('company', mapToDbCompany(user.company));
       const { count: cCount } = await collQuery;
       setPendingCollections(cCount || 0);
+
+      // 2. না-পড়া চ্যাট মেসেজ ও অর্ডার (অ্যাডমিন: স্টাফদের পাঠানো; স্টাফ: অ্যাডমিনের পাঠানো)
+      const { count: mCount } = await supabase.from('ifza_messages').select('id', { count: 'exact', head: true })
+        .is('read_at', null).eq('from_admin', !isAdmin);
+      setUnreadChat(mCount || 0);
     } catch (e) {}
   };
 
@@ -89,6 +101,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'portal_ledger', label: '📒 আমার লেজার', roles: ['CUSTOMER'], badge: 'due' },
     { id: 'portal_catalog', label: '📢 অফার ও রেট', roles: ['CUSTOMER'] },
     { id: 'sales', label: '📝 সেলস মেমো (POS)', roles: ['ADMIN'] },
+    { id: 'chat', label: '💬 চ্যাট ও অর্ডার', roles: ['ADMIN', 'STAFF', 'DELIVERY'], badge: 'unread_chat' },
     { id: 'collections', label: '💰 টাকা কালেকশন', roles: ['ADMIN', 'STAFF', 'DELIVERY'], badge: 'pending_collections' },
     { id: 'booking_khata', label: '📅 বুকিং খাতা (আলাদা হিসাব)', roles: ['ADMIN', 'STAFF'] },
     { id: 'replacements', label: '🔄 রিপ্লেসমেন্ট (Claim)', roles: ['ADMIN'] },
@@ -168,6 +181,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             let badgeColor = "bg-red-600";
             
             if (item.badge === 'pending_collections') badgeCount = pendingCollections;
+            if (item.badge === 'unread_chat') badgeCount = unreadChat;
             if (item.badge === 'due' && hasCustomerDue) badgeCount = 1;
 
             return (

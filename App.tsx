@@ -29,6 +29,7 @@ import MonthlyOffers from './components/MonthlyOffers';
 import CompanyRebate from './components/CompanyRebate';
 import Targets from './components/Targets';
 import SmartPanel from './components/SmartPanel';
+import SrChat from './components/SrChat';
 import { playChime } from './lib/chime';
 import { ensurePushSubscription } from './lib/push';
 import PushSetup from './components/PushSetup';
@@ -37,7 +38,7 @@ import { clearOfflineData, useOnline } from './lib/offline';
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [showLogin, setShowLogin] = useState(false);
-  const [activeTab, setActiveTab] = useState(() => { const q = new URLSearchParams(window.location.search).get('tab'); const t = q || localStorage.getItem('ifza_active_tab') || 'dashboard'; if (q) { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ } } if (t === 'github_sync') return 'team'; if (t === 'chat' || t === 'sr_orders') return 'dashboard'; if (t === 'portal_order' || t === 'portal_order_history') return 'portal_dashboard'; return t; });
+  const [activeTab, setActiveTab] = useState(() => { const q = new URLSearchParams(window.location.search).get('tab'); const t = q || localStorage.getItem('ifza_active_tab') || 'dashboard'; if (q) { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ } } if (t === 'github_sync') return 'team'; if (t === 'sr_orders') return 'chat'; if (t === 'portal_order' || t === 'portal_order_history') return 'portal_dashboard'; return t; });
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
@@ -48,8 +49,8 @@ const App: React.FC = () => {
   const [toast, setToast] = useState<{title: string, message: string, tab?: string} | null>(null);
   const online = useOnline();
 
-  // 🔔 নোটিফিকেশন: নতুন কালেকশন জমা আর নতুন SR অর্ডার এলে অ্যাডমিন সাথে সাথে জানতে পারেন;
-  // SR-এর অর্ডার থেকে মেমো হলে বা বাতিল হলে SR জানতে পারেন। পাতার ভেতরে বার্তা + শব্দ, ফোনে অনুমতি থাকলে ফোনের নোটিফিকেশনও।
+  // 🔔 নোটিফিকেশন: নতুন কালেকশন জমা, চ্যাট মেসেজ আর অর্ডার এলে সাথে সাথে জানা যায়;
+  // অর্ডার দেখা হলে, মেমো হলে বা বাতিল হলে যে পাঠিয়েছে সে জানতে পারে। পাতার ভেতরে বার্তা + শব্দ, ফোনে অনুমতি থাকলে ফোনের নোটিফিকেশনও।
   useEffect(() => {
     if (!user || !['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role)) return;
     const notify = (title: string, message: string, tab: string) => {
@@ -66,7 +67,22 @@ const App: React.FC = () => {
       if (e.data?.type === 'open-tab') { try { const t = new URL(e.data.url, window.location.href).searchParams.get('tab'); if (t) setActiveTab(t); } catch { /* ignore */ } }
     };
     navigator.serviceWorker?.addEventListener('message', onSwMsg);
-    let ch = supabase.channel(`ifza-alerts-${user.id}`);
+    let ch = supabase.channel(`ifza-alerts-${user.id}`)
+      // 💬 নতুন চ্যাট মেসেজ বা অর্ডার (নিজের পাঠানো নয়, আর চ্যাট পাতা খোলা না থাকলে)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ifza_messages' }, (p: any) => {
+        const m = p.new || {};
+        if (m.sender_id === user.id || activeTabRef.current === 'chat') return;
+        if (m.kind === 'order') notify(`🧾 নতুন অর্ডার: ${m.sender_name || 'SR'}`, `${m.order_data?.shop_name || 'দোকান'} — মোট ${money(m.order_data?.total)} (${m.order_data?.company || ''})`, 'chat');
+        else notify(`💬 ${m.sender_name || 'নতুন মেসেজ'}`, String(m.body || '').slice(0, 140), 'chat');
+      })
+      // 🧾 নিজের পাঠানো অর্ডারের অবস্থা বদলালে (দেখেছে / মেমো হয়েছে / বাতিল)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'ifza_messages' }, (p: any) => {
+        const m = p.new || {};
+        if (m.kind !== 'order' || m.sender_id !== user.id || !m.order_status_at || activeTabRef.current === 'chat') return;
+        if (Date.now() - new Date(m.order_status_at).getTime() > 60000) return;
+        const word: Record<string, string> = { SEEN: '👀 অর্ডার দেখা হয়েছে', DONE: '✅ অর্ডারের মেমো হয়েছে', CANCELLED: '❌ অর্ডার বাতিল' };
+        if (word[m.order_status]) notify(word[m.order_status], `${m.order_data?.shop_name || 'দোকান'} — মোট ${money(m.order_data?.total)}`, 'chat');
+      });
     if (user.role === 'ADMIN') {
       ch = ch
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'collection_requests' }, (p: any) => {
@@ -295,6 +311,7 @@ const App: React.FC = () => {
             {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <PushSetup />}
             {activeTab === 'dashboard' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SmartPanel company={selectedCompany} user={user} onGo={setActiveTab} />}
             {activeTab === 'dashboard' && <Dashboard company={selectedCompany} role={user.role} />}
+            {activeTab === 'chat' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <SrChat user={user} onOpenMemo={(co) => { setSelectedCompany(co as Company); setActiveTab('sales'); }} />}
             {activeTab === 'targets' && user.role === 'ADMIN' && <Targets user={user} />}
             {activeTab === 'portal_dashboard' && <CustomerPortal type="DASHBOARD" user={user} />}
             {activeTab === 'portal_ledger' && <CustomerPortal type="LEDGER" user={user} />}

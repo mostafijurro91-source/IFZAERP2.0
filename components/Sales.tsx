@@ -6,6 +6,7 @@ import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import SmsSendButton from './SmsSendButton';
 import { getWaiverMax, recordWaiver } from '../lib/waiver';
+import { notifyPush } from '../lib/push';
 import * as html2canvasModule from 'html2canvas';
 
 const html2canvas = (html2canvasModule as any).default || html2canvasModule;
@@ -61,6 +62,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
   const [viewingArchiveMemo, setViewingArchiveMemo] = useState<any>(null);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [pendingNotification, setPendingNotification] = useState<{phone: string, msg: string} | null>(null);
+  // চ্যাটের অর্ডার থেকে মেমো বানানো হলে সেই অর্ডারের নম্বর (মেমো সেভ হলে অর্ডার "মেমো হয়েছে" হয়)
+  const [chatOrderId, setChatOrderId] = useState<number | null>(null);
 
   const [nextMemoSerial, setNextMemoSerial] = useState<number | null>(null);
   const invoiceRef = useRef<HTMLDivElement>(null);
@@ -151,6 +154,42 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
       setCustomers(cRes.data || []);
     } finally { setLoading(false); }
   };
+
+  // 🧾 চ্যাটের অর্ডার → মেমো: দোকান আর পণ্য (অর্ডারের সংখ্যা আর দামসহ) কার্টে বসে যায়; সেভ করার আগে সব বদলানো যায়
+  useEffect(() => {
+    if (loading || products.length === 0 || customers.length === 0) return;
+    const raw = localStorage.getItem('ifza_pending_chat_order');
+    if (!raw) return;
+    try {
+      const order = JSON.parse(raw);
+      if (String(order.company || '') !== dbCo) return; // ঠিক কোম্পানির পাতা খোলা হলে তবেই
+      localStorage.removeItem('ifza_pending_chat_order');
+      const cust = customers.find((c: any) => c.id === order.customerId);
+      if (!cust) { alert('অর্ডারের দোকানটা তালিকায় পাওয়া যায়নি'); return; }
+      setSelectedCust(cust);
+      const newCart: CartItem[] = [];
+      let missingCount = 0;
+      (order.items || []).forEach((it: any) => {
+        const p: any = products.find((prod: any) => prod.id === it.id);
+        if (!p) { missingCount++; return; }
+        const d = lineDefaults(p);
+        const price = Number(it.price);
+        const useOrderPrice = Number.isFinite(price) && price >= 0;
+        newCart.push({
+          ...p, qty: Number(it.qty) || 1, ...d,
+          ...(useOrderPrice ? { sellingPrice: price, discountPercent: d.tp > 0 ? ((d.tp - price) / d.tp) * 100 : 0 } : {}),
+          action: 'SALE'
+        } as CartItem);
+      });
+      if (newCart.length > 0) {
+        setCart(newCart);
+        setChatOrderId(Number(order.msgId) || null);
+        alert(`চ্যাটের অর্ডার থেকে ${newCart.length}টা পণ্য বসানো হয়েছে ✅${missingCount ? `\n${missingCount}টা পণ্য তালিকায় পাওয়া যায়নি।` : ''}\nদেখে নিয়ে মেমো সেভ করুন।`);
+      }
+    } catch (e) {
+      console.error('Chat order load error:', e);
+    }
+  }, [loading, products, customers, dbCo]);
 
   const fetchRecentMemos = async () => {
     try {
@@ -395,6 +434,14 @@ const Sales: React.FC<SalesProps> = ({ company, role, user }) => {
       }]).select().single();
 
       if (txError) throw txError;
+
+      // 🧾 চ্যাটের অর্ডার থেকে বানানো মেমো হলে অর্ডারটা "মেমো হয়েছে" করে দিই আর পাঠানো SR-কে জানাই
+      if (chatOrderId) {
+        const oid = chatOrderId;
+        setChatOrderId(null);
+        supabase.rpc('ifza_order_set_status', { p_id: oid, p_status: 'DONE', p_memo_tx: String(txData.id) })
+          .then(({ error }) => { if (!error) notifyPush('order_status', oid); });
+      }
 
       const memoNo = getMemoNo(txData.id, txData.created_at, txData.meta);
 
