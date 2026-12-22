@@ -32,6 +32,7 @@ import SmartPanel from './components/SmartPanel';
 import { playChime } from './lib/chime';
 import { ensurePushSubscription } from './lib/push';
 import PushSetup from './components/PushSetup';
+import { clearOfflineData, useOnline } from './lib/offline';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -45,6 +46,7 @@ const App: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [dbError, setDbError] = useState(false);
   const [toast, setToast] = useState<{title: string, message: string, tab?: string} | null>(null);
+  const online = useOnline();
 
   // 🔔 নোটিফিকেশন: নতুন কালেকশন জমা আর নতুন SR অর্ডার এলে অ্যাডমিন সাথে সাথে জানতে পারেন;
   // SR-এর অর্ডার থেকে মেমো হলে বা বাতিল হলে SR জানতে পারেন। পাতার ভেতরে বার্তা + শব্দ, ফোনে অনুমতি থাকলে ফোনের নোটিফিকেশনও।
@@ -80,7 +82,8 @@ const App: React.FC = () => {
     const boot = async () => {
       try {
         const isConnected = await checkSupabaseConnection();
-        if (!isConnected) setDbError(true);
+        // নেট না থাকলে "Connection Lost" না দেখিয়ে শেষবার দেখা তথ্য নিয়ে খোলে
+        if (!isConnected && navigator.onLine) setDbError(true);
 
         // Only a real server session counts as logged in. An old login saved in the
         // browser without a session must log in once more.
@@ -111,7 +114,7 @@ const App: React.FC = () => {
           }
         }
       } catch (e) {
-        setDbError(true);
+        if (navigator.onLine) setDbError(true);
       } finally {
         setTimeout(() => setInitialized(true), 1500);
       }
@@ -124,7 +127,7 @@ const App: React.FC = () => {
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT' && localStorage.getItem('ifza_user')) {
         localStorage.removeItem('ifza_user');
-        window.location.reload();
+        clearOfflineData().finally(() => window.location.reload());
       }
     });
     return () => sub.subscription.unsubscribe();
@@ -148,6 +151,7 @@ const App: React.FC = () => {
         if (!roleErr && !myRole) {
           await supabase.auth.signOut();
           localStorage.removeItem('ifza_user');
+          await clearOfflineData();
           window.location.reload();
           return;
         }
@@ -178,7 +182,8 @@ const App: React.FC = () => {
 
   const handleLogout = () => {
     if(confirm("আপনি কি নিশ্চিতভাবে লগ-আউট করতে চান?")) {
-      supabase.auth.signOut().finally(() => {
+      supabase.auth.signOut().finally(async () => {
+        await clearOfflineData();
         localStorage.clear();
         window.location.reload();
       });
@@ -254,6 +259,11 @@ const App: React.FC = () => {
       />
       
       <main className="flex-1 flex flex-col md:ml-[320px] overflow-hidden relative">
+        {!online && (
+          <div className="bg-amber-500 text-white text-[12px] font-black text-center px-4 py-2 shrink-0 z-50">
+            📴 নেট নেই: শেষবার দেখা তথ্য দেখাচ্ছে। নতুন মেমো বা জমা নেট এলে করুন।
+          </div>
+        )}
         <header className="h-20 bg-white border-b border-slate-200 flex justify-between items-center px-6 md:px-10 shrink-0 z-40 shadow-sm">
           <div className="flex items-center gap-4">
             <button onClick={() => setIsSidebarOpen(true)} className="md:hidden p-2.5 bg-slate-900 text-white rounded-xl shadow-lg">☰</button>

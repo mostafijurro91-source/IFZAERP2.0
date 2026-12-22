@@ -7,6 +7,14 @@ const ASSETS = [
   'https://cdn.tailwindcss.com'
 ];
 
+// নেট না থাকলে শেষবার দেখা তথ্য দেখানোর জন্য আলাদা ঘর; লগ-আউট করলে মুছে যায়
+const DATA_CACHE = 'ifza-data-v1';
+const DATA_HOST = 'vtlsluworsdcluuruneo.supabase.co';
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'clear-data') event.waitUntil(caches.delete(DATA_CACHE));
+});
+
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -16,7 +24,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== DATA_CACHE).map((k) => caches.delete(k))))
       .then(() => clients.claim())
   );
 });
@@ -61,16 +69,37 @@ self.addEventListener('notificationclick', (event) => {
 
 // আগে নেটওয়ার্ক থেকে নতুন ফাইল, নেট না থাকলে তবেই ক্যাশ — তাই আপডেটের পর সবাই নতুন সংস্করণ পায়
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // ডাটাবেসের তথ্য (শুধু পড়া): নেট থাকলে নতুন, না থাকলে শেষবার দেখা তথ্য
+  if (url.hostname === DATA_HOST) {
+    if (!url.pathname.startsWith('/rest/v1/')) return;
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) { const copy = res.clone(); caches.open(DATA_CACHE).then((c) => c.put(req, copy)); }
+          return res;
+        })
+        .catch(() => caches.open(DATA_CACHE).then((c) => c.match(req, { ignoreVary: true })).then((r) => r || Response.error()))
+    );
+    return;
+  }
+
+  const sameOrigin = url.origin === self.location.origin;
+  // অন্য সাইটের ফাইল (ডিজাইন, ফন্ট, লাইব্রেরি) — নেট না থাকলেও যেন অ্যাপ খোলে
+  const staticAsset = ['script', 'style', 'font'].includes(req.destination);
+  if (!sameOrigin && !staticAsset) return;
   event.respondWith(
-    fetch(event.request)
+    fetch(req)
       .then((res) => {
-        if (res.ok && new URL(event.request.url).origin === self.location.origin) {
+        if (res.ok || (!sameOrigin && res.type === 'opaque')) {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy));
         }
         return res;
       })
-      .catch(() => caches.match(event.request).then((r) => r || caches.match('./index.html')))
+      .catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
   );
 });

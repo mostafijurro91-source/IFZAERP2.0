@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ifzaerp.app",
+      "sha256_cert_fingerprints": ["7C:AD:87:DD:F2:79:FB:A3:1D:69:84:7B:B6:78:81:88:BB:1E:3A:5B:72:31:7A:27:5A:F7:64:93:F4:99:87:8F"]
+    }
+  }
+]
