@@ -11,6 +11,7 @@ import { defaultOrderPrice, isCableCo, isTranstecCo, tk, RateMode } from '../lib
 // পণ্য মিলে যায়, দাম বসে, গুণ করে মোট বিল দেখায়। পাঠালে অন্যজনের ফোনে নোটিফিকেশন যায়।
 // অর্ডার পাঠালে স্টক বা বাকি বদলায় না — অ্যাডমিন "মেমো বানান" চেপে সেলস মেমো সেভ করলে তবেই বদলায়।
 // SR শুধু নিজের কথোপকথন দেখে (ডাটাবেসের নিয়মেই আটকানো); অ্যাডমিন সবারটা দেখে।
+// ডেলিভারি ম্যান সব অর্ডার আর অর্ডারের নিচের কথা দেখেন, মাল গোছানো/ডেলিভারি হয়েছে চাপেন (SR-অ্যাডমিনের সাধারণ কথা দেখেন না)।
 
 interface OrderLine { product_id: string; name: string; qty: number; price: number; amount: number; raw?: string }
 interface OrderData { company: string; shop_id: string; shop_name: string; shop_address?: string; rate_mode?: RateMode; lines: OrderLine[]; total: number; note?: string }
@@ -18,20 +19,115 @@ interface Msg {
   id: number; created_at: string; staff_id: string; sender_id: string; sender_name: string; from_admin: boolean; body: string; read_at: string | null;
   kind: 'text' | 'order'; order_data: OrderData | null; order_status: 'PENDING' | 'SEEN' | 'DONE' | 'CANCELLED' | null;
   order_status_at: string | null; order_status_by: string | null; order_memo_tx: string | null;
+  reply_to?: number | null; delivery_status?: 'PACKED' | 'DELIVERED' | null; delivery_status_at?: string | null; delivery_status_by?: string | null;
 }
 interface Staff { id: string; name: string; role: string; company: string }
 
 const timeBn = (s: string) => new Date(s).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const statusBn: Record<string, string> = { PENDING: '⏳ অপেক্ষায়', SEEN: '👀 অ্যাডমিন দেখেছেন', DONE: '✅ মেমো হয়েছে', CANCELLED: '❌ বাতিল' };
 const statusCls: Record<string, string> = { PENDING: 'bg-amber-100 text-amber-800', SEEN: 'bg-sky-100 text-sky-800', DONE: 'bg-emerald-100 text-emerald-800', CANCELLED: 'bg-slate-200 text-slate-600' };
+const delivBn: Record<string, string> = { PACKED: '📦 মাল গোছানো হয়েছে', DELIVERED: '🚚 ডেলিভারি হয়েছে' };
+const delivCls: Record<string, string> = { PACKED: 'bg-violet-100 text-violet-800', DELIVERED: 'bg-emerald-600 text-white' };
 
 interface Props { user: User; onOpenMemo?: (company: string) => void }
 
+// ───────────────── একটা অর্ডারের কার্ড (চ্যাটে আর ডেলিভারি ম্যানের তালিকায় একই) ─────────────────
+interface CardProps {
+  m: Msg; user: User; notes: Msg[]; busy: boolean; showNotes?: boolean;
+  onStatus: (m: Msg, s: 'SEEN' | 'DONE' | 'CANCELLED') => void;
+  onDelivery: (m: Msg, s: 'PACKED' | 'DELIVERED') => void;
+  onNote: (m: Msg, body: string) => Promise<boolean>;
+  onMemo?: (m: Msg) => void;
+}
+const OrderCard: React.FC<CardProps> = ({ m, user, notes, busy, showNotes, onStatus, onDelivery, onNote, onMemo }) => {
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteText, setNoteText] = useState('');
+  const [sendingNote, setSendingNote] = useState(false);
+  const o = m.order_data!; const st = m.order_status || 'PENDING';
+  const isAdmin = user.role === 'ADMIN'; const isDelivery = user.role === 'DELIVERY';
+  const mine = m.sender_id === user.id;
+  const open = st === 'PENDING' || st === 'SEEN';
+  const cancelled = st === 'CANCELLED';
+  const ds = m.delivery_status || null;
+  const canNote = isAdmin || isDelivery || m.staff_id === user.id;
+  const sendNote = async () => {
+    const b = noteText.trim(); if (!b) return;
+    setSendingNote(true);
+    const ok = await onNote(m, b);
+    setSendingNote(false);
+    if (ok) { setNoteText(''); setNoteOpen(false); }
+  };
+  return (
+    <div className="w-full rounded-2xl border-2 border-amber-300 bg-white overflow-hidden">
+      <div className="px-3 py-2 bg-amber-50 border-b border-amber-200 flex items-start gap-2">
+        <div className="flex-1 min-w-0">
+          <p className="text-[10px] font-black text-amber-700">🧾 অর্ডার · {m.sender_name} · {o.company}{isTranstecCo(o.company) ? ` (${o.rate_mode === 'TP' ? 'TP' : 'ETP'} দর)` : ''}</p>
+          <p className="font-black text-[15px] text-slate-900">{o.shop_name}</p>
+          {o.shop_address && <p className="text-[10px] font-bold text-slate-500">{o.shop_address}</p>}
+        </div>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <span className={`text-[10px] font-black px-2 py-1 rounded-full ${statusCls[st]}`}>{statusBn[st]}</span>
+          {ds && <span className={`text-[10px] font-black px-2 py-1 rounded-full ${delivCls[ds]}`}>{delivBn[ds]}</span>}
+        </div>
+      </div>
+      <table className="w-full text-[12px]">
+        <tbody>
+          {(o.lines || []).map((l, i) => (
+            <tr key={i} className="border-b border-slate-100">
+              <td className="px-3 py-1.5 font-bold text-slate-800">{l.name}</td>
+              <td className="px-1 py-1.5 text-right font-bold text-slate-500 whitespace-nowrap">{l.qty} × {tk(l.price)}</td>
+              <td className="px-3 py-1.5 text-right font-black text-slate-900 whitespace-nowrap">{tk(l.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="px-3 py-2 flex items-center justify-between bg-slate-50">
+        <span className="text-[12px] font-black text-slate-600">মোট বিল</span>
+        <span className="text-[16px] font-black text-slate-900">{tk(o.total)}</span>
+      </div>
+      {o.note && <p className="px-3 py-1 text-[12px] font-bold text-slate-600">📝 {o.note}</p>}
+      {(st === 'DONE' || st === 'CANCELLED') && m.order_status_by && <p className="px-3 pb-1 text-[10px] font-bold text-slate-400">{statusBn[st]} — {m.order_status_by}{m.order_status_at ? `, ${timeBn(m.order_status_at)}` : ''}</p>}
+      {ds && m.delivery_status_by && <p className="px-3 pb-1 text-[10px] font-bold text-slate-400">{delivBn[ds]} — {m.delivery_status_by}{m.delivery_status_at ? `, ${timeBn(m.delivery_status_at)}` : ''}</p>}
+      <div className="px-3 py-2 flex flex-wrap gap-2 border-t border-slate-100">
+        {isAdmin && st === 'PENDING' && <button disabled={busy} onClick={() => onStatus(m, 'SEEN')} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-[12px] font-black disabled:opacity-50">👀 দেখেছি</button>}
+        {isAdmin && open && onMemo && <button disabled={busy} onClick={() => onMemo(m)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[12px] font-black disabled:opacity-50">📝 মেমো বানান</button>}
+        {isAdmin && open && <button disabled={busy} onClick={() => onStatus(m, 'DONE')} className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-700 text-[12px] font-black disabled:opacity-50" title="মেমো আগেই অন্যভাবে হয়ে থাকলে">✓ মেমো হয়ে গেছে</button>}
+        {(isAdmin || isDelivery) && !cancelled && !ds && <button disabled={busy} onClick={() => onDelivery(m, 'PACKED')} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-[12px] font-black disabled:opacity-50">📦 মাল গোছানো হয়েছে</button>}
+        {(isAdmin || isDelivery) && !cancelled && ds !== 'DELIVERED' && <button disabled={busy} onClick={() => onDelivery(m, 'DELIVERED')} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-[12px] font-black disabled:opacity-50">🚚 ডেলিভারি হয়েছে</button>}
+        {open && (isAdmin || (mine && st === 'PENDING' && user.role === 'STAFF')) && <button disabled={busy} onClick={() => onStatus(m, 'CANCELLED')} className="px-3 py-1.5 rounded-lg bg-white border border-rose-300 text-rose-600 text-[12px] font-black disabled:opacity-50">❌ বাতিল</button>}
+        {canNote && !noteOpen && <button onClick={() => setNoteOpen(true)} className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[12px] font-black">💬 অর্ডারে লিখুন{notes.length ? ` (${notes.length})` : ''}</button>}
+      </div>
+      {showNotes && notes.length > 0 && (
+        <div className="px-3 pb-2 space-y-1">
+          {notes.map(n => (
+            <div key={n.id} className={`rounded-xl px-3 py-1.5 ${n.sender_id === user.id ? 'bg-slate-900 text-white ml-6' : 'bg-slate-100 text-slate-800 mr-6'}`}>
+              <p className="text-[10px] font-black opacity-60">{n.sender_name} · {timeBn(n.created_at)}</p>
+              <p className="text-[13px] font-bold whitespace-pre-wrap break-words">{n.body}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {noteOpen && (
+        <div className="px-3 pb-2 flex gap-2">
+          <input autoFocus value={noteText} onChange={e => setNoteText(e.target.value)} maxLength={1000} onKeyDown={e => { if (e.key === 'Enter') sendNote(); }}
+            placeholder="যেমন: ২টা মাল স্টকে নেই" className="flex-1 min-w-0 border border-slate-200 rounded-xl p-2 text-[13px] font-bold" />
+          <button onClick={sendNote} disabled={sendingNote || !noteText.trim()} className="bg-slate-900 text-white px-3 rounded-xl text-[12px] font-black disabled:opacity-50">{sendingNote ? '…' : 'পাঠান'}</button>
+          <button onClick={() => { setNoteOpen(false); setNoteText(''); }} className="text-slate-400 font-black px-1">×</button>
+        </div>
+      )}
+      <p className="px-3 pb-2 text-[9px] font-bold text-slate-400">{timeBn(m.created_at)}{mine ? (m.read_at ? ' · ✓✓ পড়েছে' : ' · ✓ গেছে') : ''}</p>
+    </div>
+  );
+};
+
 const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
   const isAdmin = user.role === 'ADMIN';
+  const isDelivery = user.role === 'DELIVERY';
   const [staff, setStaff] = useState<Staff[]>([]);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [active, setActive] = useState<string | null>(isAdmin ? null : user.id);
+  const [dView, setDView] = useState<'orders' | 'chat'>('orders'); // ডেলিভারি ম্যানের পাতা: অর্ডার বা অ্যাডমিনের সাথে কথা
+  const [showDelivered, setShowDelivered] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -75,12 +171,12 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
 
   // কথোপকথন খুললে পড়া হয়েছে চিহ্ন
   useEffect(() => {
-    if (!active) return;
+    if (!active || (isDelivery && dView !== 'chat')) return;
     const unread = msgs.some(m => m.staff_id === active && !m.read_at && (isAdmin ? !m.from_admin : m.from_admin));
     if (unread) supabase.rpc('ifza_chat_mark_read', { p_staff: active }).then(() => {
       setMsgs(prev => prev.map(m => m.staff_id === active && !m.read_at && (isAdmin ? !m.from_admin : m.from_admin) ? { ...m, read_at: new Date().toISOString() } : m));
     });
-  }, [active, msgs.length]);
+  }, [active, msgs.length, dView]);
 
   // অন্য পাতা থেকে "এই কথোপকথন খুলুন" (যেমন নোটিফিকেশন)
   useEffect(() => {
@@ -89,11 +185,14 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
   }, []);
 
   const thread = useMemo(() => msgs.filter(m => m.staff_id === active), [msgs, active]);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [thread.length, active]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [thread.length, active, dView]);
 
+  const notesOf = (id: number) => msgs.filter(n => n.reply_to === id);
   const unreadFor = (sid: string) => msgs.filter(m => m.staff_id === sid && !m.from_admin && !m.read_at).length;
   const lastFor = (sid: string) => { const t = msgs.filter(m => m.staff_id === sid); return t[t.length - 1]; };
   const openOrders = useMemo(() => msgs.filter(m => m.kind === 'order' && (m.order_status === 'PENDING' || m.order_status === 'SEEN')).reverse(), [msgs]);
+  // ডেলিভারি ম্যানের তালিকা: বাতিল নয় আর এখনো ডেলিভারি হয়নি এমন সব অর্ডার
+  const deliveryOrders = useMemo(() => msgs.filter(m => m.kind === 'order' && m.order_data && m.order_status !== 'CANCELLED' && (showDelivered || m.delivery_status !== 'DELIVERED')).reverse(), [msgs, showDelivered]);
 
   const addMsg = (m: Msg) => setMsgs(prev => prev.some(x => x.id === m.id) ? prev : [...prev, m]);
 
@@ -119,6 +218,23 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
     notifyPush('order_status', m.id);
   };
 
+  const setDelivery = async (m: Msg, status: 'PACKED' | 'DELIVERED') => {
+    if (status === 'DELIVERED' && !confirm(`${m.order_data?.shop_name || 'এই দোকানের'} মাল ডেলিভারি হয়ে গেছে?`)) return;
+    setBusyId(m.id);
+    const { data, error } = await supabase.rpc('ifza_order_set_delivery', { p_id: m.id, p_status: status });
+    setBusyId(null);
+    if (error) return alert('হয়নি: ' + error.message);
+    if (data) setMsgs(prev => prev.map(x => x.id === m.id ? (data as Msg) : x));
+    notifyPush('order_delivery', m.id);
+  };
+
+  const addNote = async (m: Msg, body: string) => {
+    const { data, error } = await supabase.rpc('ifza_order_note', { p_order: m.id, p_body: body });
+    if (error) { alert('যায়নি: ' + error.message); return false; }
+    if (data) { addMsg(data as Msg); notifyPush('chat', (data as Msg).id); }
+    return true;
+  };
+
   const makeMemo = (m: Msg) => {
     const o = m.order_data;
     if (!o || !onOpenMemo) return;
@@ -129,7 +245,39 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
     onOpenMemo(o.company);
   };
 
+  const card = (m: Msg, showNotes: boolean) => (
+    <OrderCard m={m} user={user} notes={notesOf(m.id)} busy={busyId === m.id} showNotes={showNotes}
+      onStatus={setStatus} onDelivery={setDelivery} onNote={addNote} onMemo={isAdmin && onOpenMemo ? makeMemo : undefined} />
+  );
+
   if (loading) return <div className="p-6 text-sm font-bold text-slate-400">চ্যাট লোড হচ্ছে…</div>;
+
+  // ডেলিভারি ম্যান: উপরে দুইটা ভাগ — সব অর্ডার, আর অ্যাডমিনের সাথে কথা
+  const deliveryTabs = isDelivery && (
+    <div className="flex gap-2 mb-3">
+      <button onClick={() => setDView('orders')} className={`flex-1 py-2 rounded-xl text-[13px] font-black border ${dView === 'orders' ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-600 border-slate-200'}`}>🧾 অর্ডার ({msgs.filter(m => m.kind === 'order' && m.order_status !== 'CANCELLED' && m.delivery_status !== 'DELIVERED').length})</button>
+      <button onClick={() => setDView('chat')} className={`flex-1 py-2 rounded-xl text-[13px] font-black border ${dView === 'chat' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>💬 অ্যাডমিন</button>
+    </div>
+  );
+
+  if (isDelivery && dView === 'orders') {
+    return (
+      <div>
+        <PushBanner />
+        {deliveryTabs}
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-[12px] font-bold text-slate-500">SR-দের পাঠানো অর্ডার। মাল গুছিয়ে আর ডেলিভারি দিয়ে বোতাম চাপুন, SR আর অ্যাডমিন জানতে পারবেন।</p>
+        </div>
+        <label className="flex items-center gap-2 mb-3 text-[12px] font-bold text-slate-600">
+          <input type="checkbox" checked={showDelivered} onChange={e => setShowDelivered(e.target.checked)} /> ডেলিভারি হয়ে যাওয়াগুলোও দেখান
+        </label>
+        {deliveryOrders.length === 0 && <p className="p-6 text-center text-sm font-bold text-slate-400 bg-white rounded-2xl border border-slate-200">এখন কোনো অর্ডার নেই।</p>}
+        <div className="space-y-3">
+          {deliveryOrders.map(m => <div key={m.id}>{card(m, true)}</div>)}
+        </div>
+      </div>
+    );
+  }
 
   // অ্যাডমিন: আগে অপেক্ষায় থাকা অর্ডার, তারপর স্টাফের তালিকা
   if (isAdmin && !active) {
@@ -153,6 +301,7 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
                 <div className="text-right shrink-0">
                   <p className="font-black text-slate-900">{tk(m.order_data?.total || 0)}</p>
                   <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${statusCls[m.order_status || 'PENDING']}`}>{statusBn[m.order_status || 'PENDING']}</span>
+                  {m.delivery_status && <span className={`block mt-1 text-[10px] font-black px-2 py-0.5 rounded-full ${delivCls[m.delivery_status]}`}>{delivBn[m.delivery_status]}</span>}
                 </div>
               </button>
             ))}
@@ -184,10 +333,12 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
   const otherStaff = isAdmin ? staff.find(s => s.id === active) : null;
   const otherName = isAdmin ? (otherStaff?.name || 'স্টাফ') : 'অ্যাডমিন';
   const defaultCompany = isAdmin ? (otherStaff?.company || '') : (user.company || '');
+  const orderShop = (id: number | null | undefined) => (id ? msgs.find(x => x.id === id)?.order_data?.shop_name : '') || '';
 
   return (
     <div>
     {!isAdmin && <PushBanner />}
+    {deliveryTabs}
     <div className="bg-white rounded-2xl border border-slate-200 flex flex-col" style={{ height: 'calc(100vh - 170px)', minHeight: 420 }}>
       <div className="p-4 border-b border-slate-100 flex items-center gap-3">
         {isAdmin && <button onClick={() => setActive(null)} className="text-xl font-black text-slate-500">←</button>}
@@ -199,56 +350,20 @@ const SrChat: React.FC<Props> = ({ user, onOpenMemo }) => {
         {thread.map(m => {
           const mineSide = m.sender_id === user.id;
           if (m.kind === 'order' && m.order_data) {
-            const o = m.order_data; const st = m.order_status || 'PENDING';
-            const open = st === 'PENDING' || st === 'SEEN';
             return (
               <div key={m.id} className={`flex ${mineSide ? 'justify-end' : 'justify-start'}`}>
-                <div className="w-full max-w-[92%] sm:max-w-[80%] rounded-2xl border-2 border-amber-300 bg-white overflow-hidden">
-                  <div className="px-3 py-2 bg-amber-50 border-b border-amber-200 flex items-start gap-2">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[10px] font-black text-amber-700">🧾 অর্ডার · {m.sender_name} · {o.company}{isTranstecCo(o.company) ? ` (${o.rate_mode === 'TP' ? 'TP' : 'ETP'} দর)` : ''}</p>
-                      <p className="font-black text-[15px] text-slate-900">{o.shop_name}</p>
-                      {o.shop_address && <p className="text-[10px] font-bold text-slate-500">{o.shop_address}</p>}
-                    </div>
-                    <span className={`text-[10px] font-black px-2 py-1 rounded-full shrink-0 ${statusCls[st]}`}>{statusBn[st]}</span>
-                  </div>
-                  <table className="w-full text-[12px]">
-                    <tbody>
-                      {(o.lines || []).map((l, i) => (
-                        <tr key={i} className="border-b border-slate-100">
-                          <td className="px-3 py-1.5 font-bold text-slate-800">{l.name}</td>
-                          <td className="px-1 py-1.5 text-right font-bold text-slate-500 whitespace-nowrap">{l.qty} × {tk(l.price)}</td>
-                          <td className="px-3 py-1.5 text-right font-black text-slate-900 whitespace-nowrap">{tk(l.amount)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <div className="px-3 py-2 flex items-center justify-between bg-slate-50">
-                    <span className="text-[12px] font-black text-slate-600">মোট বিল</span>
-                    <span className="text-[16px] font-black text-slate-900">{tk(o.total)}</span>
-                  </div>
-                  {o.note && <p className="px-3 py-1 text-[12px] font-bold text-slate-600">📝 {o.note}</p>}
-                  {(st === 'DONE' || st === 'CANCELLED') && m.order_status_by && <p className="px-3 pb-1 text-[10px] font-bold text-slate-400">{statusBn[st]} — {m.order_status_by}{m.order_status_at ? `, ${timeBn(m.order_status_at)}` : ''}</p>}
-                  {open && (
-                    <div className="px-3 py-2 flex flex-wrap gap-2 border-t border-slate-100">
-                      {isAdmin && st === 'PENDING' && <button disabled={busyId === m.id} onClick={() => setStatus(m, 'SEEN')} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-[12px] font-black disabled:opacity-50">👀 দেখেছি</button>}
-                      {isAdmin && onOpenMemo && <button disabled={busyId === m.id} onClick={() => makeMemo(m)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[12px] font-black disabled:opacity-50">📝 মেমো বানান</button>}
-                      {isAdmin && <button disabled={busyId === m.id} onClick={() => setStatus(m, 'DONE')} className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-700 text-[12px] font-black disabled:opacity-50" title="মেমো আগেই অন্যভাবে হয়ে থাকলে">✓ মেমো হয়ে গেছে</button>}
-                      {(isAdmin || (mineSide && st === 'PENDING')) && <button disabled={busyId === m.id} onClick={() => setStatus(m, 'CANCELLED')} className="px-3 py-1.5 rounded-lg bg-white border border-rose-300 text-rose-600 text-[12px] font-black disabled:opacity-50">❌ বাতিল</button>}
-                    </div>
-                  )}
-                  <p className="px-3 pb-2 text-[9px] font-bold text-slate-400">{timeBn(m.created_at)}{mineSide ? (m.read_at ? ' · ✓✓ পড়েছে' : ' · ✓ গেছে') : ''}</p>
-                </div>
+                <div className="w-full max-w-[92%] sm:max-w-[80%]">{card(m, false)}</div>
               </div>
             );
           }
           return (
             <div key={m.id} className={`flex ${mineSide ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[80%] rounded-2xl px-3 py-2 ${mineSide ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-800'}`}>
+                {m.reply_to && <p className={`text-[10px] font-black mb-0.5 ${mineSide ? 'text-amber-300' : 'text-amber-700'}`}>↪ অর্ডার: {orderShop(m.reply_to)}</p>}
                 {!mineSide && <p className="text-[10px] font-black opacity-60">{m.sender_name}</p>}
                 <p className="text-[14px] font-bold whitespace-pre-wrap break-words">{m.body}</p>
                 <p className={`text-[9px] font-bold mt-1 ${mineSide ? 'text-slate-300' : 'text-slate-400'}`}>
-                  {timeBn(m.created_at)}{mineSide ? (m.read_at ? ' · ✓✓ পড়েছে' : ' · ✓ গেছে') : ''}
+                  {timeBn(m.created_at)}{mineSide && !m.reply_to ? (m.read_at ? ' · ✓✓ পড়েছে' : ' · ✓ গেছে') : ''}
                 </p>
               </div>
             </div>

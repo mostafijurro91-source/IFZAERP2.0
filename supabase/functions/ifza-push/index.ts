@@ -1,5 +1,5 @@
 // IFZA ERP — ফোনের নোটিফিকেশন (Web Push) পাঠায়।
-// ব্রাউজার একটা ঘটনা ঘটার পর (চ্যাট মেসেজ বা অর্ডার, অর্ডারের অবস্থা বদল, কালেকশন জমা, বা পরীক্ষা) এই ফাংশনকে ডাকে:
+// ব্রাউজার একটা ঘটনা ঘটার পর (চ্যাট মেসেজ, অর্ডার বা অর্ডারের কথা, অর্ডার/ডেলিভারির অবস্থা বদল, কালেকশন জমা, বা পরীক্ষা) এই ফাংশনকে ডাকে:
 // { event, id }। ফাংশন নিজে ডাটাবেস থেকে রেকর্ডটা পড়ে, যে ডেকেছে সে-ই ঘটনাটা ঘটিয়েছে কি না মিলিয়ে, ঠিক মানুষদের ফোনে পাঠায়।
 // একই ঘটনায় দুবার পাঠায় না (ifza_push_log)। VAPID চাবি থাকে ifza_push_config-এ (শুধু সার্ভার পড়তে পারে)।
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -42,6 +42,7 @@ Deno.serve(async (req) => {
   const id = String(body.id ?? "");
 
   const admins = async () => ((await db.from("users").select("id").eq("role", "ADMIN")).data || []).map((u: any) => u.id);
+  const deliveryMen = async () => ((await db.from("users").select("id").eq("role", "DELIVERY")).data || []).map((u: any) => u.id);
   let to: string[] = [];
   let title = "", text = "", tab = "dashboard", tag = "";
   const fresh = (at: string) => Date.now() - new Date(at).getTime() < 10 * 60e3;
@@ -53,10 +54,18 @@ Deno.serve(async (req) => {
     if (!m || m.sender_id !== me.id || !fresh(m.created_at)) return json({ ok: false, error: "not yours" }, 403);
     to = m.from_admin ? [m.staff_id] : await admins();
     if (m.kind === "order") {
+      // নতুন অর্ডার: অ্যাডমিন আর ডেলিভারি ম্যান দুজনেই পান (অ্যাডমিন পাঠালে SR-ও)
+      to = [...(await admins()), ...(await deliveryMen()), ...(m.from_admin ? [m.staff_id] : [])];
       const o: any = m.order_data || {};
       title = `🧾 নতুন অর্ডার: ${m.sender_name || "SR"}`;
       text = `${o.shop_name || "দোকান"} — ${(o.lines || []).length}টা পণ্য, মোট ${money(o.total)} (${o.company || ""})`;
       tag = "order-" + m.id;
+    } else if (m.reply_to) {
+      // অর্ডারের নিচে কথা: অ্যাডমিন, ডেলিভারি ম্যান আর সেই SR
+      const { data: o } = await db.from("ifza_messages").select("order_data").eq("id", m.reply_to).maybeSingle();
+      to = [...(await admins()), ...(await deliveryMen()), m.staff_id];
+      title = `💬 ${m.sender_name || "নতুন কথা"} (অর্ডার: ${(o as any)?.order_data?.shop_name || ""})`;
+      text = String(m.body).slice(0, 160); tag = "order-" + m.reply_to;
     } else {
       title = `💬 ${m.sender_name || "নতুন মেসেজ"}`; text = String(m.body).slice(0, 160); tag = "chat-" + m.staff_id;
     }
@@ -67,9 +76,19 @@ Deno.serve(async (req) => {
     if (!(role === "ADMIN" || m.sender_id === me.id)) return json({ ok: false, error: "not allowed" }, 403);
     const o: any = m.order_data || {};
     to = role === "ADMIN" ? [m.sender_id] : await admins();
+    if (m.order_status === "DONE" || m.order_status === "CANCELLED") to = [...to, ...(await deliveryMen())];
     const word: Record<string, string> = { SEEN: "👀 অর্ডার দেখা হয়েছে", DONE: "✅ অর্ডারের মেমো হয়েছে", CANCELLED: "❌ অর্ডার বাতিল" };
     title = word[m.order_status] || "অর্ডার";
     text = `${o.shop_name || "দোকান"} — মোট ${money(o.total)}${m.order_status_by ? ` (${m.order_status_by})` : ""}`;
+    tab = "chat"; tag = "order-" + m.id;
+  } else if (event === "order_delivery") {
+    const { data: m } = await db.from("ifza_messages").select("*").eq("id", id).maybeSingle();
+    if (!m || m.kind !== "order" || !["PACKED", "DELIVERED"].includes(m.delivery_status) || !m.delivery_status_at || !fresh(m.delivery_status_at)) return json({ ok: false, error: "not allowed" }, 403);
+    if (!["ADMIN", "DELIVERY"].includes(role)) return json({ ok: false, error: "not allowed" }, 403);
+    const o: any = m.order_data || {};
+    to = [m.sender_id, m.staff_id, ...(await admins())];
+    title = m.delivery_status === "DELIVERED" ? "🚚 অর্ডার ডেলিভারি হয়েছে" : "📦 অর্ডারের মাল গোছানো হয়েছে";
+    text = `${o.shop_name || "দোকান"} — মোট ${money(o.total)}${m.delivery_status_by ? ` (${m.delivery_status_by})` : ""}`;
     tab = "chat"; tag = "order-" + m.id;
   } else if (event === "collection") {
     const { data: r } = await db.from("collection_requests").select("*").eq("id", id).maybeSingle();
@@ -85,7 +104,7 @@ Deno.serve(async (req) => {
 
   // একই ঘটনা একবারই
   if (event !== "test") {
-    const ref = event === "order_status" ? `${id}:${title}` : id;
+    const ref = event === "order_status" || event === "order_delivery" ? `${id}:${title}` : id;
     const { error: dup } = await db.from("ifza_push_log").insert({ event, ref });
     if (dup) return json({ ok: true, sent: 0, duplicate: true });
   }
@@ -108,7 +127,7 @@ Deno.serve(async (req) => {
       else { failed++; console.log("push fail", code, String(e?.body || e).slice(0, 200)); }
     }
   }));
-  if (event !== "test") await db.from("ifza_push_log").update({ sent }).eq("event", event).eq("ref", event === "order_status" ? `${id}:${title}` : id);
+  if (event !== "test") await db.from("ifza_push_log").update({ sent }).eq("event", event).eq("ref", event === "order_status" || event === "order_delivery" ? `${id}:${title}` : id);
   console.log("ifza-push", event, "to", to.length, "devices", (subs || []).length, "sent", sent, "gone", gone, "failed", failed);
   return json({ ok: true, sent, devices: (subs || []).length, gone, failed });
 });

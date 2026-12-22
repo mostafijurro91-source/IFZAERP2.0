@@ -73,5 +73,5 @@ export const isPushSubscribed = async () => {
 };
 
 /** ঘটনা ঘটার পর অন্যদের ফোনে নোটিফিকেশন পাঠাতে সার্ভারকে জানায় (ব্যর্থ হলেও কাজ আটকায় না)। */
-export const notifyPush = (event: 'chat' | 'order_status' | 'collection' | 'test', id?: string | number) =>
+export const notifyPush = (event: 'chat' | 'order_status' | 'order_delivery' | 'collection' | 'test', id?: string | number) =>
   supabase.functions.invoke('ifza-push', { body: { event, id: id ?? '' } }).then(r => r.data).catch(() => null);
