@@ -8,6 +8,7 @@ import SmsSendButton from './SmsSendButton';
 import PhotoMemoImport, { PhotoMemoPayload } from './PhotoMemoImport';
 import { getWaiverMax, recordWaiver } from '../lib/waiver';
 import { notifyPush } from '../lib/push';
+import { getCableRules, CableRules, CableLot, cableCap, stepPrices, stepsFactor, pctOff, r2, shopSteps, getOpenLots } from '../lib/cableRules';
 import * as html2canvasModule from 'html2canvas';
 
 const html2canvas = (html2canvasModule as any).default || html2canvasModule;
@@ -19,6 +20,8 @@ interface CartItem extends Product {
   sellingPrice: number;
   discountPercent: number;
   action: ItemAction;
+  lotId?: number | null;     // ক্যাবল: বাইরে থেকে কেনা কোন লটের মাল (না থাকলে কোম্পানির বিলের মাল)
+  lotAuto?: boolean;         // লটটা নিজে থেকে বসেছে (হাতে বদলালে false)
 }
 
 interface SalesProps {
@@ -99,6 +102,11 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
         if (it) setShopCablePct(Number(it.discount));
       });
   }, [selectedCust, dbCo]);
+  // 🧮 ক্যাবলের ছাড়ের সীমা (MRP থেকে ১০% → ৪% → ৪%, বড় অর্ডারে আরও ২%) — সেটিং থেকে
+  const [cableRules, setCableRules] = useState<CableRules | null>(null);
+  const [cableLots, setCableLots] = useState<CableLot[]>([]);
+  const cableYear = Number(bdToday().slice(0, 4));
+  useEffect(() => { if (isCable) { getCableRules().then(setCableRules); getOpenLots().then(setCableLots); } }, [isCable]);
   // প্রতিটা পণ্যের শুরুর দর: ক্যাবল MRP থেকে, অন্যগুলো TP থেকে
   const lineDefaults = (p: any, o: any = offer) => {
     const base = isCable ? (Number(p.mrp) || Number(p.tp) || 0) : (Number(p.tp) || 0);
@@ -107,11 +115,55 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
     else if (isCable) pct = shopCablePct ?? (o ? Number(o.pct) || 0 : pct);
     else if (o && Number(o.pct) > 0) pct = Number(o.pct);
     else if (Number(p.etp) > 0 && Number(p.tp) > 0) pct = Math.round(((Number(p.tp) - Number(p.etp)) / Number(p.tp)) * 10000) / 100;
-    const price = Math.round(base * (1 - pct / 100) * 100) / 100;
+    let price = Math.round(base * (1 - pct / 100) * 100) / 100;
+    // ক্যাবল: শুরুর দর কখনো সীমার নিচে বসে না (আগের দোকানের % বেশি হলেও)
+    if (isCable && cableRules) {
+      const bf = stepsFactor(shopSteps(cableRules, cableYear).base);
+      if (price < r2(base * bf)) { price = r2(base * bf); pct = pctOff(bf); }
+    }
     return { tp: base, sellingPrice: price, discountPercent: pct };
   };
 
   useEffect(() => { loadData(); }, [company]);
+  // ক্যাবলের সীমা: কার্ট দেখে এখনকার সর্বোচ্চ ছাড়, কোন লাইন সীমার নিচে
+  const lotCostOf = (i: CartItem) => i.lotId ? (cableLots.find(l => l.id === i.lotId)?.unit_cost ?? null) : null;
+  const cap = useMemo(() => (isCable && cableRules)
+    ? cableCap(cart.map(i => ({ ...i, lotCost: lotCostOf(i) })), cableRules, cableYear, Number(globalCommission) || 0) : null,
+    [isCable, cableRules, cart, globalCommission, cableLots]);
+  // লট নিজে থেকে: কোম্পানির সীমার নিচে দাম দিলে, সেই দামে লস হয় না এমন সবচেয়ে সস্তা খোলা লট বসে (বাকি মাল থাকলে); দাম সীমায় উঠলে আবার কোম্পানির মাল
+  useEffect(() => {
+    if (!cap || !cableLots.length) return;
+    let changed = false;
+    const next = cart.map(i => {
+      if (i.action !== 'SALE' || i.lotAuto === false) return i;
+      const m = Number(i.mrp) || Number(i.tp) || 0;
+      const coFloor = r2(m * cap.f);
+      const price = Number(i.sellingPrice) || 0;
+      if (price < coFloor - 0.5) {
+        const cur = i.lotId ? cableLots.find(l => l.id === i.lotId) : null;
+        if (cur && cur.unit_cost <= price + 0.5) return i;
+        const pick = cableLots.filter(l => l.product_id === i.id && l.unit_cost <= price + 0.5 && l.remaining >= i.qty).sort((a, b) => a.unit_cost - b.unit_cost)[0];
+        if (pick && pick.id !== i.lotId) { changed = true; return { ...i, lotId: pick.id, lotAuto: true }; }
+        return i;
+      }
+      if (i.lotId && i.lotAuto) { changed = true; return { ...i, lotId: null, lotAuto: true }; }
+      return i;
+    });
+    if (changed) setCart(next);
+  }, [cart, cap, cableLots]);
+  // সীমার নিচের লাইনগুলো সর্বনিম্ন দরে তোলা (বড় অর্ডারে বাড়তি % সহ); তবু মোট কম হলে গ্লোবাল কমিশন ০
+  const fitCableCap = (useBig: boolean) => {
+    if (!cableRules || !cap) return;
+    setCart(prev => prev.map(i => {
+      if (i.action !== 'SALE') return i;
+      const m = Number(i.mrp) || Number(i.tp) || 0;
+      const lc = lotCostOf(i);
+      const floor = useBig && cap.big ? (lc ? Math.min(r2(m * cap.bigF), lc) : r2(m * cap.bigF)) : cap.floorOf({ ...i, lotCost: lc });
+      if (!useBig && Number(i.sellingPrice) >= floor - 0.5) return i;
+      return { ...i, sellingPrice: floor, discountPercent: Number(i.tp) > 0 ? r2(((Number(i.tp) - floor) / Number(i.tp)) * 100) : 0 };
+    }));
+    if (Number(globalCommission) > 0) setGlobalCommission(0);
+  };
   useEffect(() => { fetchRecentMemos(); }, [company, historyDate]);
 
   useEffect(() => {
@@ -426,6 +478,11 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
         warnings.push(`• আজ এই দোকানে ঠিক এই টাকার (৳${Math.round(Number(totals.netTotal))}) একটা মেমো আগেই সেভ হয়েছে — দুবার হচ্ছে না তো?`);
       }
     } catch { /* চেক না হলেও মেমো সেভ করা যাবে */ }
+    if (cap && cap.over) {
+      const msg = `ক্যাবলের ছাড় সীমার বেশি: সর্বোচ্চ ${cap.maxPct}% (MRP থেকে ${cap.st.base.join('% → ')}%${cap.big ? ` → বড় অর্ডারে ${cap.st.big.join('% → ')}%` : ''}; লটের মাল লটের কেনা দাম পর্যন্ত)। এই মেমো সর্বনিম্ন ৳${Math.round(cap.minNet)} হওয়ার কথা, হচ্ছে ৳${Math.round(Number(totals.netTotal))}।`;
+      if (role !== 'ADMIN') { alert(`⛔ ${msg}\n\n"সীমার ভেতরে আনুন" চাপুন, অথবা অ্যাডমিনকে দিয়ে সেভ করান।`); return; }
+      warnings.unshift(`• ⛔ ${msg} এতে আপনার লস হবে।`);
+    }
     if (memoShort > 0) warnings.push(memoShort > waiverMax ? `• দোকান কম দিয়েছে ৳${memoShort}, যা মকুবের সীমা ৳${waiverMax}-এর বেশি` : `• দোকান কম দিয়েছে ৳${memoShort} — মকুব হিসেবে আলাদা লেখা হবে`);
     const askMsg = warnings.length
       ? `⚠️ একটু দেখে নিন:\n${warnings.slice(0, 8).join('\n')}${warnings.length > 8 ? `\n…আরও ${warnings.length - 8}টা` : ''}\n\nতবুও কি মেমোটি সেভ করবেন?`
@@ -455,6 +512,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
         return {
           id: i.id, name: i.name, qty: i.qty, price, mrp: i.mrp, tp: tpRate,
           discount: i.discountPercent, action: i.action, total: itemTotal,
+          ...(isCable && i.lotId && i.action !== 'REPLACE' ? { lot_id: i.lotId } : {}),
           ...(claim > 0 ? { claim: Math.round(claim * 100) / 100 } : {})
         };
       });
@@ -551,6 +609,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
       setShowGift(false);
       loadData();
       fetchRecentMemos();
+      if (isCable) getOpenLots().then(setCableLots);
     } catch (e: any) { alert("ত্রুটি: " + e.message); } finally { setIsSaving(false); }
   };
 
@@ -679,7 +738,9 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
             const fresh = !!offer && offer.ym === thisM;
             let text = '';
             if (isTranstec && rateMode === 'TP') text = 'TP দরে (পুরো দাম) বসছে';
-            else if (isCable && shopCablePct !== null) text = `এই দোকানে আগের মতো MRP থেকে ${shopCablePct}% ছাড়`;
+            else if (isCable && shopCablePct !== null) text = cableRules && shopCablePct > pctOff(stepsFactor(shopSteps(cableRules, cableYear).base)) + 0.01
+              ? `এই দোকানে আগে MRP থেকে ${r2(shopCablePct)}% ছাড় গেছে, এখন সীমা ${pctOff(stepsFactor(shopSteps(cableRules, cableYear).base))}% পর্যন্ত বসছে`
+              : `এই দোকানে আগের মতো MRP থেকে ${shopCablePct}% ছাড়`;
             else if (offer && (isCable || pct > 0)) text = `${isCable ? 'MRP' : 'TP'} থেকে ${pct}% ছাড়`;
             else text = isCable ? 'পণ্যের নিজের % বসছে' : 'প্রতিটা পণ্যের ETP দরে বসছে';
             const needSet = role === 'ADMIN' && !isTranstec && !fresh;
@@ -854,11 +915,50 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                       <button onClick={() => updateCartItem(idx, { action: 'REPLACE', sellingPrice: 0, discountPercent: 0 })} title="Replace" className={`py-1 rounded text-[8px] font-black border transition-all ${item.action === 'REPLACE' ? 'bg-cyan-600 border-cyan-600 text-white shadow-lg' : 'bg-white/5 border-white/5 text-slate-500'}`}>Rp</button>
                     </div>
                   </div>
+                  {cap && item.action === 'SALE' && (() => {
+                    const floor = cap.floorOf({ ...item, lotCost: lotCostOf(item) });
+                    const low = cap.badLines.includes(idx);
+                    const lots = cableLots.filter(l => l.product_id === item.id);
+                    return (
+                      <div className="px-1 mt-1 space-y-1">
+                        {lots.length > 0 && (
+                          <select value={item.lotId ? String(item.lotId) : ''} onChange={e => { const v = e.target.value; setCart(prev => prev.map((c, k) => k === idx ? { ...c, lotId: v ? Number(v) : null, lotAuto: false } : c)); }}
+                            className="w-full bg-black/40 border border-amber-500/30 rounded-lg p-1 text-[9px] font-bold text-amber-200 outline-none">
+                            <option value="">কোম্পানির বিলের মাল</option>
+                            {lots.map(l => <option key={l.id} value={l.id}>লট #{l.id}: {l.source} {l.buy_pct}% কমে কেনা (দাম ৳{l.unit_cost}, বাকি {l.remaining})</option>)}
+                          </select>
+                        )}
+                        <p className={`text-[9px] font-bold ${low ? 'text-rose-400' : 'text-slate-400'}`}>{low ? '⛔ ' : ''}সর্বনিম্ন দর ৳{floor}{item.lotId ? ' (লটের কেনা দাম)' : ''}{item.lotId && item.lotAuto ? ' · লট নিজে বসেছে' : ''}{low ? ` — এখন ৳${r2(Number(item.sellingPrice))}, সীমার নিচে` : ''}</p>
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
             </div>
 
             <div className="p-4 bg-black/40 border-t border-white/10 space-y-3">
+              {cap && cableRules && cart.some(i => i.action === 'SALE') && (() => {
+                // 🧮 ক্যাবলের দাম ধাপে ধাপে: MRP ১০০ টাকা হলে কত পর্যন্ত নামা যায়
+                const ex = stepPrices(100, cap.big ? [...cap.st.base, ...cap.st.big] : cap.st.base);
+                const bigLabel = cap.st.big.join('% + ') + '%';
+                const needBig = Math.max(0, cableRules.big_min - cap.baseValue);
+                return (
+                  <div className={`p-3 rounded-xl border text-[10px] font-bold space-y-1 ${cap.over ? 'bg-rose-500/15 border-rose-500/40 text-rose-200' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'}`}>
+                    <p className="font-black">{cap.over ? '⛔ ছাড় সীমার বেশি হয়ে গেছে' : '✅ ছাড় সীমার ভেতরে'} · সর্বোচ্চ {cap.maxPct}%</p>
+                    <p>MRP ৳১০০ → {ex.map(e => `${e.pct}% কমে ৳${e.price.toFixed(2)}`).join(' → ')}</p>
+                    <p>এই মেমো সর্বনিম্ন ৳{Math.round(cap.minNet).toLocaleString('en-IN')}, এখন ৳{Math.round(cap.net).toLocaleString('en-IN')}</p>
+                    {cap.big
+                      ? <p>🏷️ বড় অর্ডার: আরও {bigLabel} দেওয়া যাবে (এতে আপনার লাভ থাকে না)</p>
+                      : cap.st.big.length > 0 ? <p className="text-slate-400">মেমো (সর্বোচ্চ সাধারণ ছাড়ে) আরও ৳{Math.ceil(needBig).toLocaleString('en-IN')} বাড়লে বড় অর্ডারের বাড়তি {bigLabel} দেওয়া যাবে (বড় অর্ডার: ৳{cableRules.big_min.toLocaleString('en-IN')} বা বেশি)</p> : null}
+                    {cart.some(i => i.action === 'SALE' && i.lotId) && <p className="text-amber-200">📦 লটের মাল লটের কেনা দাম পর্যন্ত দেওয়া যায়</p>}
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {cap.over && <button onClick={() => fitCableCap(false)} className="px-3 py-1.5 rounded-lg bg-white text-slate-900 font-black">সীমার ভেতরে আনুন</button>}
+                      {cap.big && <button onClick={() => fitCableCap(true)} className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 font-black">বাড়তি {bigLabel} সহ সব লাইন বসান</button>}
+                    </div>
+                    {cap.over && role !== 'ADMIN' && <p className="text-rose-300">এভাবে সেভ হবে না। অ্যাডমিন সেভ করতে পারবেন।</p>}
+                  </div>
+                );
+              })()}
               {(() => {
                 // ETP-র নিচে দিলে সেই টাকা আপনার কমিশন (SQ লাইট ৮%, ট্রান্সটেক ৭%) থেকে যায়; উপরে দিলে বাড়তি লাভ
                 if (!/sq light|trans/i.test(dbCo)) return null;

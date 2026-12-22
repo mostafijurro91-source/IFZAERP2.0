@@ -1,5 +1,6 @@
 
 import ProfitLossReport from './ProfitLossReport';
+import CableProfitReport from './CableProfitReport';
 import YearEndForm from './YearEndForm';
 import { isWaiverTx } from '../lib/waiver';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
@@ -17,7 +18,7 @@ interface ReportsProps {
   userName?: string;
 }
 
-type ReportType = 'MAIN' | 'CUSTOMER_DUES' | 'STOCK_REPORT' | 'DELIVERY_LOG_A4' | 'PURCHASE_HISTORY' | 'BOOKING_LOG' | 'COLLECTION_REPORT' | 'CUSTOMER_LEDGER' | 'COMPANY_SALES' | 'PRODUCT_SALES_REPORT' | 'TOP_CUSTOMERS' | 'PROFIT_LOSS' | 'YEAR_END_FORM';
+type ReportType = 'MAIN' | 'CUSTOMER_DUES' | 'STOCK_REPORT' | 'DELIVERY_LOG_A4' | 'PURCHASE_HISTORY' | 'BOOKING_LOG' | 'COLLECTION_REPORT' | 'CUSTOMER_LEDGER' | 'COMPANY_SALES' | 'PRODUCT_SALES_REPORT' | 'TOP_CUSTOMERS' | 'PROFIT_LOSS' | 'YEAR_END_FORM' | 'CABLE_PL';
 
 const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
   const [activeReport, setActiveReport] = useState<ReportType>('MAIN');
@@ -74,7 +75,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
   };
 
   const fetchReport = async (type: ReportType) => {
-    if (type === 'PROFIT_LOSS' || type === 'YEAR_END_FORM') return;
+    if (type === 'PROFIT_LOSS' || type === 'YEAR_END_FORM' || type === 'CABLE_PL') return;
     setLoading(true);
     setReportData([]);
     const dbCompany = mapToDbCompany(company);
@@ -627,6 +628,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
   }, [filteredData, activeReport]);
 
   if (activeReport === 'PROFIT_LOSS') return <ProfitLossReport onBack={() => setActiveReport('MAIN')} />;
+  if (activeReport === 'CABLE_PL' && userRole === 'ADMIN') return <CableProfitReport onBack={() => setActiveReport('MAIN')} />;
   if (activeReport === 'YEAR_END_FORM' && userRole === 'ADMIN') return <YearEndForm onBack={() => setActiveReport('MAIN')} />;
 
   if (activeReport === 'MAIN') {
@@ -641,6 +643,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
       { id: 'PRODUCT_SALES_REPORT', title: 'ITEM SALES', icon: '📈', desc: 'পণ্য বিক্রয় রিপোর্ট', color: 'from-sky-500 to-indigo-400' },
       { id: 'TOP_CUSTOMERS', title: 'TOP 10 RANKING', icon: '🏆', desc: 'বেস্ট কাস্টমার র‍্যাংকিং', color: 'from-yellow-400 to-orange-500' },
       ...(userRole === 'ADMIN' ? [{ id: 'PROFIT_LOSS', title: 'লাভ-লোকসান', icon: '📊', desc: 'মাস ও বছরের লাভ, খরচ, গিফট', color: 'from-emerald-600 to-lime-500' }] : []),
+      ...(userRole === 'ADMIN' ? [{ id: 'CABLE_PL', title: 'Cables লাভ-লস', icon: '📉', desc: 'ছাড়, কাগজে আর আসল লাভ-লস, টার্গেট', color: 'from-rose-500 to-orange-400' }] : []),
       ...(userRole === 'ADMIN' ? [{ id: 'YEAR_END_FORM', title: 'হালনাগাদ ফর্ম', icon: '📝', desc: 'দোকানের নাম, ফোন আর বাকি মেলানোর কাগজ', color: 'from-amber-500 to-yellow-400' }] : [])
     ];
 
