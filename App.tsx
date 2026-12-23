@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
 import Sales from './components/Sales';
@@ -51,6 +51,12 @@ const App: React.FC = () => {
   const [dbError, setDbError] = useState(false);
   const [toast, setToast] = useState<{title: string, message: string, tab?: string} | null>(null);
   const online = useOnline();
+  // ⬆️ মেনু থেকে নতুন পাতা খুললে সবসময় একদম ওপর থেকে শুরু হয় (আগের পাতার স্ক্রল জায়গা থেকে নয়)
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    try { window.scrollTo(0, 0); } catch { /* ignore */ }
+  }, [activeTab]);
 
   // 🔔 নোটিফিকেশন: নতুন কালেকশন জমা, চ্যাট মেসেজ আর অর্ডার এলে সাথে সাথে জানা যায়;
   // অর্ডার দেখা হলে, মেমো হলে বা বাতিল হলে যে পাঠিয়েছে সে জানতে পারে। পাতার ভেতরে বার্তা + শব্দ, ফোনে অনুমতি থাকলে ফোনের নোটিফিকেশনও।
@@ -329,7 +335,7 @@ const App: React.FC = () => {
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-4 md:p-8 custom-scroll bg-[#f8fafc]">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 md:p-8 custom-scroll bg-[#f8fafc]">
           <div key={activeTab} className="max-w-7xl mx-auto ifza-page">
             {activeTab === 'dashboard' && user.role === 'STAFF' && <Targets user={user} mine />}
             {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <PushSetup />}
