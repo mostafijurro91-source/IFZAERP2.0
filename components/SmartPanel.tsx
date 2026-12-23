@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { isWaiverTx, recordWaiver } from '../lib/waiver';
+import { isNonCashTx as isWaiverTx, recordWaiver } from '../lib/waiver';
 import { Company, User } from '../types';
 import { supabase, mapToDbCompany, bdMonth } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';

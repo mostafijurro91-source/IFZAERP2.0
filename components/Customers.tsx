@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { nonCashKind } from '../lib/waiver';
 import { Company, UserRole, formatCurrency, Transaction, Customer, CustomerFinancials } from '../types';
 import { supabase, mapToDbCompany, CUSTOMER_COLS } from '../lib/supabase';
 import ShopLinkModal from './ShopLinkModal';
@@ -255,7 +256,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
         const returnAmount = Math.abs(tx.items?.reduce((s: number, it: any) => it.action === 'RETURN' ? s + parseAmount(it.total) : s, 0) || 0);
 
         if (tx.payment_type === 'COLLECTION') {
-          lifetimePaid += amt;
+          if (!nonCashKind(tx)) lifetimePaid += amt;   // রিপ্লেস মাল/গিফট নগদ জমা নয়, কিন্তু বাকি কমায়
           totalDue -= amt;
         } else if (tx.payment_type === 'DUE') {
           totalDue += amt;
@@ -735,7 +736,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
 
                         const returnItem = tx.items?.find((it: any) => it.action === 'RETURN');
                         const isMixed = salesAmount > 0 && returnAmount > 0;
-                        const desc = isMemoEditTx(tx) ? `✏️ মেমো সংশোধন (${editOfLabel(tx)})` : tx.items?.[0]?.note || (isMixed ? 'মেমো ও ফেরত' : (returnAmount > 0 && salesAmount === 0 ? `মাল ফেরত` : (tx.payment_type === 'COLLECTION' ? 'নগদ/ব্যাংক জমা' : 'পণ্য ক্রয় (মেমো)')));
+                        const desc = isMemoEditTx(tx) ? `✏️ মেমো সংশোধন (${editOfLabel(tx)})` : (tx.meta?.deposit_return === true ? `↩️ জমার সাথে মাল ফেরত` : null) || tx.items?.[0]?.note || (isMixed ? 'মেমো ও ফেরত' : (returnAmount > 0 && salesAmount === 0 ? `মাল ফেরত` : (tx.payment_type === 'COLLECTION' ? 'নগদ/ব্যাংক জমা' : 'পণ্য ক্রয় (মেমো)')));
 
                         return (
                           <tr key={tx.id} className="group hover:bg-slate-50/50 transition-colors">

@@ -2,7 +2,7 @@
 import ProfitLossReport from './ProfitLossReport';
 import CableProfitReport from './CableProfitReport';
 import YearEndForm from './YearEndForm';
-import { isWaiverTx } from '../lib/waiver';
+import { isNonCashTx as isWaiverTx } from '../lib/waiver';   // নগদ ছাড়া সব (মকুব, রিপ্লেস মাল, গিফট) আদায়ের যোগফলের বাইরে
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Company, formatCurrency, UserRole, Product, Customer } from '../types';
 import { supabase, CUSTOMER_COLS, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';

@@ -6,7 +6,8 @@ import ExpensePanel from './ExpensePanel';
 import { parseAmount, toLocale } from '../lib/utils';
 import SmsSendButton from './SmsSendButton';
 import { withShopLink } from '../lib/shopLink';
-import { getWaiverMax, isWaiverTx, requestShort, recordWaiver } from '../lib/waiver';
+import { getWaiverMax, isWaiverTx, requestShort, recordWaiver, isNonCashTx, nonCashLabel, emptyExtras, requestExtras, extrasTotals, hasExtras, extrasMeta, extrasSummary, recordDepositExtras, linesText, DepositExtras as Extras } from '../lib/waiver';
+import DepositExtras from './DepositExtras';
 
 interface CollectionsProps {
    company: Company;
@@ -32,6 +33,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
    const [amount, setAmount] = useState<string>("");
    const [shortAmt, setShortAmt] = useState<string>("");   // দোকান কত টাকা কম দিল (মকুব)
    const [waiverMax, setWaiverMax] = useState<number>(20);
+   const [extras, setExtras] = useState<Extras>(emptyExtras());   // রিপ্লেস মাল / গিফট / ফেরত মাল (নগদ নয়)
    const [collectionType, setCollectionType] = useState<'REGULAR' | 'BOOKING'>('REGULAR');
    const [showAreaDropdown, setShowAreaDropdown] = useState<boolean>(false);
    const [areaSearch, setAreaSearch] = useState<string>("");
@@ -130,7 +132,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
             if (!coTotals[co]) coTotals[co] = { collected: 0, sales: 0 };
 
             if (tx.payment_type === 'COLLECTION') {
-               if (isWaiverTx(tx)) return;   // মকুব নগদ আদায় নয়
+               if (isNonCashTx(tx)) return;   // মকুব, রিপ্লেস মাল, গিফট নগদ আদায় নয়
                coTotals[co].collected += amt;
                totalCollection += amt;
             } else if (tx.payment_type === 'DUE') {
@@ -172,13 +174,18 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
    };
 
    const handleManualSubmit = async () => {
-      const amountNum: number = parseFloat(amount);
-      if (!selectedCust || isNaN(amountNum) || amountNum <= 0) return alert("দোকান এবং সঠিক অ্যামাউন্ট দিন!");
+      const amountNum: number = amount.trim() ? parseFloat(amount) : 0;
+      const exOn: boolean = collectionType === 'REGULAR' && hasExtras(extras);
+      if (!selectedCust || isNaN(amountNum) || amountNum < 0 || (amountNum === 0 && !exOn)) return alert("দোকান এবং সঠিক অ্যামাউন্ট দিন!");
       const shortNum: number = shortAmt.trim() ? parseFloat(shortAmt) : 0;
       if (isNaN(shortNum) || shortNum < 0) return alert("'কত টাকা কম দিল' ঘরে সঠিক অঙ্ক দিন, না হলে খালি রাখুন।");
       if (shortNum > 0 && collectionType === 'BOOKING') return alert("বুকিং অগ্রিমে কম দেওয়া (মকুব) লেখা যায় না।");
       if (shortNum > 0 && !isAdmin && shortNum > waiverMax) return alert(`এক বারে সর্বোচ্চ ৳${waiverMax} কম লেখা যায়। এর বেশি হলে পুরোটা বাকি থাকবে, অথবা অ্যাডমিনকে বলুন।`);
       if (shortNum > 0 && !confirm(`জমা ৳${amountNum} আর দোকান কম দিয়েছে ৳${shortNum}।\nঅ্যাডমিন অনুমোদন করলে এই ৳${shortNum} মকুব হিসেবে আলাদা লেখা থাকবে, দোকানের বাকিতে যোগ হবে না। ঠিক আছে?`)) return;
+      if (exOn) {
+         const et = extrasTotals(extras);
+         if (!confirm(`হাতে পাওয়া নগদ: ৳${amountNum.toLocaleString()}\n${extrasSummary(extras).split(' • ').join('\n')}\n\nদোকানের বাকি কমবে মোট ৳${(amountNum + et.total + shortNum).toLocaleString()}, কিন্তু আদায়ে উঠবে শুধু নগদ ৳${amountNum.toLocaleString()}। ঠিক আছে?`)) return;
+      }
       setIsSaving(true);
       try {
          const submissionTag: string = collectionType === 'BOOKING' ? `[BOOKING] ${user.name}` : user.name;
@@ -188,11 +195,11 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
             amount: amountNum, 
             submitted_by: submissionTag, 
             status: 'PENDING',
-            meta: shortNum > 0 ? { short: Math.round(shortNum * 100) / 100 } : null,
+            meta: (shortNum > 0 || exOn) ? { ...(shortNum > 0 ? { short: Math.round(shortNum * 100) / 100 } : {}), ...(exOn ? extrasMeta(extras) : {}) } : null,
          }]).select('id').single();
          if (error) throw error;
          if (crData?.id) notifyPush('collection', crData.id);
-         setAmount(""); setShortAmt(""); alert("কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! ✅"); fetchData();
+         setAmount(""); setShortAmt(""); setExtras(emptyExtras()); alert("কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! ✅"); fetchData();
       } catch (err: any) { alert("ত্রুটি: " + err.message); } finally { setIsSaving(false); }
    };
 
@@ -220,20 +227,41 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
             doWaive = confirm(msg);
          }
 
-         const { data: txData, error: txErr } = await supabase.from('transactions').insert([{
+         const cashAmt: number = parseAmount(req.amount);
+         const ex: Extras = isBooking ? emptyExtras() : requestExtras(req);
+         const exT = extrasTotals(ex);
+         if (hasExtras(ex) && !ownEntry && !confirm(`${cleanSubmittedBy} এর জমা:\n💵 নগদ ৳${cashAmt.toLocaleString()}\n${extrasSummary(ex).split(' • ').join('\n')}\n\nOK = সব অনুমোদন (দোকানের বাকি কমবে ৳${(cashAmt + exT.total).toLocaleString()}, আদায়ে উঠবে শুধু নগদ ৳${cashAmt.toLocaleString()})\nCancel = এখন অনুমোদন নয়`)) { setIsSaving(false); return; }
+
+         // শুধু হাতে পাওয়া নগদ টাকাই "আদায়"; নগদ ০ হলে আদায়ের লেনদেন হয় না
+         let txData: any = null;
+         if (cashAmt > 0) {
+         const { data: txIns, error: txErr } = await supabase.from('transactions').insert([{
             customer_id: req.customer_id, 
             company: req.company, 
-            amount: parseAmount(req.amount),
+            amount: cashAmt,
             payment_type: 'COLLECTION', 
             submitted_by: cleanSubmittedBy,
             items: [{ note: isBooking ? `📅 বুকিং অগ্রিম জমা (${cleanSubmittedBy})` : `💰 নগদ আদায় অনুমোদন (${cleanSubmittedBy})` }],
             meta: memoId ? { dh_memo_id: memoId } : {},   // ডেলিভারি হাবের কোন মেমোর টাকা, সেটা লেনদেনের সাথেই লেখা থাকে
          }]).select().single();
          if (txErr) throw txErr;
+         txData = txIns;
+         }
+
+         // রিপ্লেস মাল / গিফট / ফেরত মাল: বাকি কমে, আদায়ে নগদ হিসেবে ওঠে না
+         let extrasOk = true;
+         if (hasExtras(ex)) {
+            try {
+               await recordDepositExtras({ customerId: req.customer_id, company: req.company, extras: ex, memo: memoId || (txData ? String(txData.id) : null), requestedBy: cleanSubmittedBy, cash: cashAmt });
+            } catch (eErr: any) {
+               extrasOk = false;
+               alert(`${cashAmt > 0 ? `নগদ ৳${cashAmt} জমা ঠিকমতো হয়েছে, কিন্তু ` : ''}রিপ্লেস/গিফট/ফেরতের অংশ লেখা যায়নি: ${eErr.message}\nএই অংশটা অপেক্ষমাণ তালিকায় রেখে দিলাম, ঠিক করে আবার অনুমোদন করুন।`);
+            }
+         }
 
          if (doWaive) {
             try {
-               await recordWaiver({ customerId: req.customer_id, company: req.company, amount: shortNum, note: `জমা ৳${parseAmount(req.amount)}-এর সাথে কম দিয়েছে`, memo: memoId || String(txData.id), requestedBy: cleanSubmittedBy });
+               await recordWaiver({ customerId: req.customer_id, company: req.company, amount: shortNum, note: `জমা ৳${parseAmount(req.amount)}-এর সাথে কম দিয়েছে`, memo: memoId || (txData ? String(txData.id) : null), requestedBy: cleanSubmittedBy });
             } catch (wErr: any) {
                alert(`জমা ৳${parseAmount(req.amount)} ঠিকমতো হয়েছে, কিন্তু ৳${shortNum} মকুব লেখা যায়নি: ${wErr.message}\nড্যাশবোর্ডে দোকানের পাশে 🤝 বোতাম দিয়ে পরে লিখতে পারেন।`);
             }
@@ -243,7 +271,12 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
          
          // (আগে এখানে delivery_tasks-এ লেখার চেষ্টা হতো, কিন্তু ডেটাবেস সেটা সবসময় ফিরিয়ে দিত; এখন উপরের meta.dh_memo_id দিয়েই চলে)
 
-         const txIdShort: string = String(txData.id).slice(-6).toUpperCase();
+         if (!extrasOk) {
+            // নগদ অংশ হয়ে গেছে: অনুরোধে শুধু বাকি অংশগুলো রেখে দিই, যাতে আবার অনুমোদন করলে নগদ দুবার না ওঠে
+            await supabase.from('collection_requests').update({ amount: 0, meta: { ...extrasMeta(ex), cash_done: cashAmt } }).eq('id', req.id);
+            fetchData();
+            return;
+         }
          await supabase.from('collection_requests').delete().eq('id', req.id);
 
          // --- ম্যানুয়াল মেসেজ টার্মিনাল ওপেন করা ---
@@ -266,7 +299,16 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                });
 
                // শেষে দোকানের নিজের লিংক: চাপলেই পাসওয়ার্ড ছাড়া নিজের বাকি, মেমো আর জমা দেখবে
-               const msg = await withShopLink(`প্রিয় কাস্টমার, আপনার ${req.company} কোম্পানির ${isBooking ? 'বুকিং বাবদ' : 'বকেয়া বাবদ'} ৳${toLocale(req.amount)} জমা গ্রহণ করা হয়েছে। আপনার বর্তমান মোট বকেয়া ৳${totalDue.toLocaleString()}। ধন্যবাদ - ইফজা ইআরপি`, req.customer_id);
+               const parts: string[] = [];
+               if (cashAmt > 0) parts.push(`নগদ ৳${toLocale(cashAmt)}`);
+               if (ex.replace.length) parts.push(`রিপ্লেস মাল (${linesText(ex.replace)}) বাবদ ৳${toLocale(exT.replace)}`);
+               if (exT.gift > 0) parts.push(`গিফট বাবদ ৳${toLocale(exT.gift)}`);
+               if (ex.ret.length) parts.push(`ফেরত মাল (${linesText(ex.ret)}) বাবদ ৳${toLocale(exT.ret)}`);
+               if (doWaive && shortNum > 0 && hasExtras(ex)) parts.push(`ছাড় ৳${toLocale(shortNum)}`);
+               const body = hasExtras(ex)
+                  ? `প্রিয় কাস্টমার, আপনার ${req.company} কোম্পানির বকেয়া থেকে ${parts.join(', ')} বাদ দেওয়া হয়েছে।`
+                  : `প্রিয় কাস্টমার, আপনার ${req.company} কোম্পানির ${isBooking ? 'বুকিং বাবদ' : 'বকেয়া বাবদ'} ৳${toLocale(req.amount)} জমা গ্রহণ করা হয়েছে।`;
+               const msg = await withShopLink(`${body} আপনার বর্তমান মোট বকেয়া ৳${totalDue.toLocaleString()}। ধন্যবাদ - ইফজা ইআরপি`, req.customer_id);
                
                // Set notification and show modal manually (No automatic API call as requested)
                setPendingNotification({ phone: req.customers.phone, msg: msg });
@@ -311,7 +353,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
       [...pendingRequests, ...confirmedToday].forEach((item: any) => {
          const rawName: string = item.submitted_by || '';
          const cleanName: string = rawName.replace(/\[DH-MEMO-[^\]]+\]/g, '').replace('[BOOKING]', '').trim();
-         if (!cleanName || isWaiverTx(item)) return;   // মকুব নগদ নয়
+         if (!cleanName || isNonCashTx(item)) return;   // মকুব, রিপ্লেস, গিফট নগদ নয় (অপেক্ষমাণ অনুরোধের amount শুধু নগদ)
          summary[cleanName] = (summary[cleanName] || 0) + parseAmount(item.amount);
       });
       return Object.entries(summary).sort((a: [string, number], b: [string, number]) => b[1] - a[1]);
@@ -444,7 +486,11 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                      </div>
                   )}
 
-                  <button disabled={isSaving || !amount || !selectedCust} onClick={handleManualSubmit} className="w-full bg-blue-600 text-white py-8 rounded-[3rem] font-black uppercase text-xs tracking-[0.4em] shadow-2xl transition-all disabled:opacity-20">
+                  {collectionType === 'REGULAR' && selectedCust && (
+                     <DepositExtras company={mapToDbCompany(targetCompany)} value={extras} onChange={setExtras} />
+                  )}
+
+                  <button disabled={isSaving || (!amount && !hasExtras(extras)) || !selectedCust} onClick={handleManualSubmit} className="w-full bg-blue-600 text-white py-8 rounded-[3rem] font-black uppercase text-xs tracking-[0.4em] shadow-2xl transition-all disabled:opacity-20">
                      {isSaving ? 'SYNCING...' : 'সেভ করুন ➔'}
                   </button>
                </div>
@@ -472,6 +518,8 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                               <div className="text-right">
                                  <p className="text-xl font-black italic tracking-tighter text-slate-900">৳{safeFormat(req.amount)}</p>
                                  {requestShort(req) > 0 && <p className="text-[10px] font-black text-amber-600">🤝 কম দিয়েছে ৳{safeFormat(requestShort(req))}</p>}
+                                 {hasExtras(requestExtras(req)) && <p className="text-[10px] font-black text-indigo-600 max-w-[240px] text-right leading-snug">{extrasSummary(requestExtras(req))}</p>}
+                                 {Number(req.meta?.cash_done) > 0 && <p className="text-[9px] font-bold text-slate-400">নগদ ৳{safeFormat(req.meta.cash_done)} আগেই জমা হয়েছে</p>}
                               </div>
                               {isAdmin && (
                                  <button onClick={() => handleApprove(req)} className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-black text-[9px] uppercase shadow-md">APPROVE</button>
@@ -497,8 +545,8 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                                  <p className="text-[8px] font-bold text-slate-400 uppercase">{tx.company} • {tx.submitted_by}</p>
                               </div>
                               <div className="flex items-center gap-4">
-                                 <p className={`text-lg font-black italic ${isWaiverTx(tx) ? 'text-amber-600' : 'text-emerald-700'}`}>{isWaiverTx(tx) ? '🤝 মকুব ' : ''}৳{safeFormat(tx.amount)}</p>
-                                 {!isWaiverTx(tx) && (<>
+                                 <p className={`text-lg font-black italic ${isNonCashTx(tx) ? 'text-indigo-600' : 'text-emerald-700'}`}>{isNonCashTx(tx) ? nonCashLabel(tx) + ' ' : ''}৳{safeFormat(tx.amount)}</p>
+                                 {!isNonCashTx(tx) && (<>
                                  <button
                                     onClick={async () => {
                                        if (!tx.customers?.phone) { alert('কাস্টমারের ফোন নাম্বার পাওয়া যায়নি!'); return; }
@@ -525,7 +573,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                                     💬
                                  </button>
                                  </>)}
-                                 {(isAdmin || (isStaff && tx.submitted_by === user.name && !isWaiverTx(tx))) && (
+                                 {(isAdmin || (isStaff && tx.submitted_by === user.name && !isNonCashTx(tx))) && (
                                     <button onClick={() => handleDeleteTransaction(tx)} className="text-rose-300 hover:text-rose-600 opacity-0 group-hover:opacity-100 transition-all">🗑️</button>
                                  )}
                               </div>

@@ -318,6 +318,21 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
         ))}
       </div>
 
+      {/* 💵 যে রিপ্লেসের জন্য দোকানকে জমা থেকে টাকা কেটে দেওয়া হয়েছে: কোম্পানি নতুন মাল দিলে স্টকে উঠবে */}
+      {(() => {
+        const cut = replacements.filter(r => r.reason === 'জমায় টাকা কাটা' && ['RECEIVED', 'SENT_TO_COMPANY'].includes(r.status));
+        if (!cut.length) return null;
+        const val = cut.reduce((a, r) => a + Number(r.qty || 0) * Number(r.unit_price || 0), 0);
+        const pcs = cut.reduce((a, r) => a + Number(r.qty || 0), 0);
+        return (
+          <div className="bg-indigo-50 border border-indigo-100 p-4 rounded-2xl">
+            <p className="text-[10px] font-black text-indigo-700">💵 দোকানকে টাকা কেটে দেওয়া রিপ্লেস: কোম্পানির কাছ থেকে মাল পাওনা</p>
+            <p className="text-xl font-black text-indigo-800">{pcs.toLocaleString('bn-BD')} পিস • ৳{Math.round(val).toLocaleString('bn-BD')}</p>
+            <p className="text-[9px] font-bold text-indigo-500">কোম্পানিতে পাঠিয়ে নতুন মাল এলে "ভালো মাল ফেরত (স্টকে)" চাপুন, তালিকা থেকে মিটে যাবে আর স্টকে যোগ হবে।</p>
+          </div>
+        );
+      })()}
+
       {/* 📊 তারিখভিত্তিক প্রোডাক্ট সারসংক্ষেপ (Date-wise Product Summary Panel) */}
       <div className="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100 space-y-6">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
@@ -463,7 +478,7 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
                          <div className="min-w-0 pr-3">
                             <h4 className="text-[11px] font-black uppercase italic text-slate-800 leading-tight truncate">{rp.product_name}</h4>
                             <p className="text-[8px] font-bold text-slate-400 mt-0.5 uppercase">📍 {rp.customers?.name || (rp.reason === 'গুদাম গণনা' ? 'গুদাম গণনা' : '')}</p>
-                            <p className="text-[8px] font-bold mt-0.5 text-slate-500">{STATUS_BN[rp.status]} · {daysSince(rp.received_at || rp.created_at)} দিন{rp.claimed_qty && Number(rp.claimed_qty) !== Number(rp.qty) ? ` · দোকান বলেছিল ${rp.claimed_qty}` : ''}{rp.good_given ? ' · ভালো মাল দেওয়া হয়েছে' : ''}</p>
+                            <p className="text-[8px] font-bold mt-0.5 text-slate-500">{STATUS_BN[rp.status]} · {daysSince(rp.received_at || rp.created_at)} দিন{rp.claimed_qty && Number(rp.claimed_qty) !== Number(rp.qty) ? ` · দোকান বলেছিল ${rp.claimed_qty}` : ''}{rp.good_given ? ' · ভালো মাল দেওয়া হয়েছে' : ''}{rp.reason === 'জমায় টাকা কাটা' ? ` · 💵 দোকানকে ৳${Math.round(Number(rp.qty || 0) * Number(rp.unit_price || 0)).toLocaleString('bn-BD')} কেটে দেওয়া` : ''}</p>
                          </div>
                          <div className="text-right">
                             <p className="text-lg font-black italic text-slate-900">{rp.qty} <span className="text-[7px] font-bold text-slate-400 uppercase ml-0.5">Pcs</span></p>
@@ -485,7 +500,7 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
                          ) : (
                            <button onClick={() => { setSelectedRp(rp); setActualQty(rp.qty); setShowVerifyModal(true); }} className="flex-1 bg-indigo-600 text-white py-2 rounded-lg font-black text-[8px] uppercase shadow-md active:scale-95 transition-all">বুঝে পেলাম ✅</button>
                          )}
-                         <button onClick={() => handleCancelClaim(rp)} title="বাতিল (মুছে যাবে না, ইতিহাসে থাকবে)" className="bg-rose-50 text-rose-500 px-3 rounded-lg font-black text-[10px] hover:bg-rose-500 hover:text-white transition-all">বাতিল</button>
+                         {rp.reason !== 'জমায় টাকা কাটা' && <button onClick={() => handleCancelClaim(rp)} title="বাতিল (মুছে যাবে না, ইতিহাসে থাকবে)" className="bg-rose-50 text-rose-500 px-3 rounded-lg font-black text-[10px] hover:bg-rose-500 hover:text-white transition-all">বাতিল</button>}
                       </div>
                    </div>
                 </div>

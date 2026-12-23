@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { isWaiverTx } from '../lib/waiver';
+import { isNonCashTx as isWaiverTx } from '../lib/waiver';   // নগদ ছাড়া সব (মকুব, রিপ্লেস মাল, গিফট) আদায়ের যোগফলের বাইরে
 import { Company, UserRole, formatCurrency } from '../types';
 import { supabase, mapToDbCompany } from '../lib/supabase';
 
