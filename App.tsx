@@ -36,6 +36,7 @@ import { playChime } from './lib/chime';
 import { ensurePushSubscription } from './lib/push';
 import PushSetup from './components/PushSetup';
 import { clearOfflineData, useOnline } from './lib/offline';
+import IfzaLogo from './components/IfzaLogo';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -241,20 +242,11 @@ const App: React.FC = () => {
       <div className="h-screen flex flex-col items-center justify-center bg-[#05070a] text-white overflow-hidden relative">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(37,99,235,0.1),transparent_70%)] animate-pulse"></div>
         <div className="text-center relative z-10">
-           <div className="flex flex-col items-center">
-              <h2 className="text-7xl font-black italic tracking-tighter text-white drop-shadow-2xl flex items-end justify-center gap-3 mb-4 animate-logo-float">
-                 <span className="logo-premium pb-1">ইফজা</span>
-                 <div className="pb-3">
-                    <span className="w-5 h-5 bg-cyan-500 rounded-full animate-dot-bounce block shadow-[0_8px_20px_rgba(37,99,235,0.5)]"></span>
-                 </div>
-              </h2>
-              <div className="h-[1px] w-40 bg-gradient-to-r from-transparent via-cyan-400/20 to-transparent mb-12 mt-4"></div>
+           <div className="flex flex-col items-center mb-10">
+              <IfzaLogo variant="dark" size="lg" />
+              <div className="h-[1px] w-40 bg-gradient-to-r from-transparent via-cyan-400/20 to-transparent mt-8"></div>
            </div>
-           <div className="flex justify-center items-center space-x-4 mb-10">
-              <span className="w-3 h-3 bg-cyan-600 rounded-full animate-bounce [animation-delay:-0.3s] shadow-[0_0_15px_rgba(37,99,235,0.3)]"></span>
-              <span className="w-3 h-3 bg-cyan-500 rounded-full animate-bounce [animation-delay:-0.15s] shadow-[0_0_15px_rgba(37,99,235,0.3)]"></span>
-              <span className="w-3 h-3 bg-cyan-400 rounded-full animate-bounce shadow-[0_0_15px_rgba(37,99,235,0.3)]"></span>
-           </div>
+           <div className="ifza-loadbar mb-10"></div>
            <p className="font-black uppercase text-[10px] tracking-[1.2em] text-cyan-400/30 italic animate-pulse">Syncing Enterprise v4</p>
         </div>
       </div>

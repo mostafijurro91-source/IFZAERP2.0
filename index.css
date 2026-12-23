@@ -108,3 +108,116 @@ body {
   transform: translateY(-3px);
   box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.1), 0 10px 15px -5px rgba(0, 0, 0, 0.04);
 }
+
+/* ============================================================
+   ✨ ইফজা লোগো (components/IfzaLogo.tsx)
+   শুধু transform আর opacity নড়ে — পুরোনো ফোনেও হালকা
+   ============================================================ */
+.ifza-logo { display: inline-flex; align-items: center; gap: 12px; user-select: none; }
+.ifza-logo__mark { width: 46px; height: 46px; flex-shrink: 0; overflow: visible;
+  animation: ifza-mark-in 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.15) both; }
+.ifza-logo--lg { gap: 20px; }
+.ifza-logo--lg .ifza-logo__mark { width: 92px; height: 92px; }
+
+.ifza-logo__halo { opacity: 0.18; transform-box: view-box; transform-origin: 32px 32px;
+  animation: ifza-halo 3.6s ease-in-out infinite; }
+.ifza-logo__ring { stroke-dasharray: 100; stroke-dashoffset: 100; transform-box: view-box; transform-origin: 32px 32px;
+  transform: rotate(-90deg); animation: ifza-ring-draw 1.4s 0.2s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
+.ifza-logo__orbit { transform-box: view-box; transform-origin: 32px 32px; opacity: 0;
+  animation: ifza-fade-in 0.6s 1.4s ease forwards, ifza-spin 5s 1.4s linear infinite; }
+.ifza-logo__fan { transform-box: view-box; transform-origin: 32px 32px;
+  animation: ifza-fan-start 1.6s cubic-bezier(0.3, 0, 0.2, 1) both, ifza-spin 7s 1.6s linear infinite; }
+.ifza-logo__hub { transform-box: view-box; transform-origin: 32px 32px; animation: ifza-hub 2.4s ease-in-out infinite; }
+
+.ifza-logo__text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
+.ifza-logo__word {
+  font-family: 'Hind Siliguri', sans-serif; font-weight: 700; font-size: 34px; letter-spacing: -0.5px;
+  padding: 4px 2px 2px; display: inline-block;
+  background: linear-gradient(100deg, #1e3a8a 0%, #2563eb 35%, #7dd3fc 50%, #2563eb 65%, #1e3a8a 100%);
+  background-size: 250% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: ifza-word-in 0.8s 0.35s cubic-bezier(0.2, 0.9, 0.25, 1) both, ifza-shine 5s 1.2s ease-in-out infinite;
+}
+.ifza-logo--dark .ifza-logo__word {
+  background-image: linear-gradient(100deg, #60a5fa 0%, #93c5fd 35%, #ffffff 50%, #93c5fd 65%, #60a5fa 100%);
+}
+.ifza-logo--lg .ifza-logo__word { font-size: 72px; letter-spacing: -1px; }
+.ifza-logo__tag {
+  margin-top: 4px; font-size: 8px; font-weight: 800; letter-spacing: 0.42em; text-transform: uppercase;
+  color: #64748b; animation: ifza-word-in 0.8s 0.6s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.ifza-logo--dark .ifza-logo__tag { color: rgba(125, 211, 252, 0.6); }
+
+@keyframes ifza-mark-in { 0% { opacity: 0; transform: scale(0.4) rotate(-120deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes ifza-ring-draw { to { stroke-dashoffset: 0; } }
+@keyframes ifza-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes ifza-fan-start { 0% { transform: rotate(-540deg); } 100% { transform: rotate(0deg); } }
+@keyframes ifza-fade-in { to { opacity: 1; } }
+@keyframes ifza-halo { 0%, 100% { opacity: 0.12; transform: scale(0.96); } 50% { opacity: 0.3; transform: scale(1.06); } }
+@keyframes ifza-hub { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@keyframes ifza-word-in { 0% { opacity: 0; transform: translateX(-10px); } 100% { opacity: 1; transform: translateX(0); } }
+@keyframes ifza-shine { 0%, 15% { background-position: 100% center; } 60%, 100% { background-position: 0% center; } }
+
+/* শুরুর পর্দার লোডিং লাইন (ওঠানামা করা বলের বদলে) */
+.ifza-loadbar { position: relative; width: 180px; height: 4px; margin: 0 auto; border-radius: 99px;
+  background: rgba(56, 189, 248, 0.12); overflow: hidden; }
+.ifza-loadbar::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 99px;
+  background: linear-gradient(90deg, transparent, #38bdf8, #ffffff, #38bdf8, transparent);
+  animation: ifza-load 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@keyframes ifza-load { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+
+/* ============================================================
+   📋 পাশের মেনু (Sidebar.tsx) — বড়, পরিষ্কার বাংলা লেখা আর মসৃণ হোভার
+   ============================================================ */
+.ifza-nav-item {
+  position: relative; width: 100%; display: flex; align-items: center; gap: 12px;
+  padding: 8px 12px 8px 10px; border-radius: 16px; text-align: left;
+  font-family: 'Hind Siliguri', 'Plus Jakarta Sans', sans-serif; font-size: 15px; font-weight: 600; line-height: 1.35;
+  color: #334155; background: transparent; -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.3s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: ifza-nav-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.ifza-nav-item::before { /* বাঁ পাশের নীল দাগ */
+  content: ''; position: absolute; left: 0; top: 50%; width: 4px; height: 0; border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, #38bdf8, #2563eb); transform: translateY(-50%);
+  transition: height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ifza-nav-icon {
+  width: 38px; height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  border-radius: 12px; font-size: 19px; background: #f1f5f9;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.25s ease, box-shadow 0.25s ease;
+}
+.ifza-nav-label { flex: 1; min-width: 0; }
+.ifza-nav-arrow { font-size: 18px; line-height: 1; color: #2563eb; opacity: 0; transform: translateX(-6px);
+  transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+@media (hover: hover) {
+  .ifza-nav-item:not(.is-active):hover { background: linear-gradient(90deg, #eff6ff, #f8fafc); color: #1d4ed8; transform: translateX(4px); }
+  .ifza-nav-item:not(.is-active):hover::before { height: 60%; }
+  .ifza-nav-item:not(.is-active):hover .ifza-nav-icon { background: #ffffff; box-shadow: 0 6px 14px -4px rgba(37, 99, 235, 0.35); transform: scale(1.1) rotate(-6deg); }
+  .ifza-nav-item:not(.is-active):hover .ifza-nav-arrow { opacity: 1; transform: translateX(0); }
+}
+.ifza-nav-item:not(.is-active):active { background: #eff6ff; transform: scale(0.98); }
+
+.ifza-nav-item.is-active {
+  color: #ffffff; background: linear-gradient(120deg, #1d4ed8 0%, #2563eb 50%, #0ea5e9 100%);
+  box-shadow: 0 10px 22px -8px rgba(37, 99, 235, 0.6); overflow: hidden;
+}
+.ifza-nav-item.is-active .ifza-nav-icon { background: rgba(255, 255, 255, 0.22); transform: scale(1.05); }
+.ifza-nav-item.is-active .ifza-nav-arrow { opacity: 0.9; transform: translateX(0); color: #ffffff; }
+.ifza-nav-item.is-active::after { /* বেছে নিলে একবার আলোর ঝলক */
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: translateX(-120%); animation: ifza-nav-shine 0.9s 0.1s ease-out forwards; pointer-events: none;
+}
+@keyframes ifza-nav-in { 0% { opacity: 0; transform: translateX(-14px); } 100% { opacity: 1; transform: translateX(0); } }
+@keyframes ifza-nav-shine { to { transform: translateX(320%); } }
+
+/* যাঁরা ফোনে "কম নড়াচড়া" চালু রাখেন, তাঁদের জন্য সব থামানো */
+@media (prefers-reduced-motion: reduce) {
+  .ifza-logo *, .ifza-logo__mark, .ifza-logo__word, .ifza-logo__tag, .ifza-nav-item, .ifza-nav-item::after, .ifza-loadbar::after {
+    animation: none !important;
+  }
+  .ifza-logo__ring { stroke-dashoffset: 0; }
+  .ifza-logo__orbit { opacity: 1; }
+  .ifza-nav-item, .ifza-nav-icon, .ifza-nav-arrow { transition: none !important; }
+}

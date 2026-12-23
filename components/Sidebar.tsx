@@ -5,6 +5,7 @@ import { supabase, mapToDbCompany, bdToday, bdDayStart, bdDayEnd } from '../lib/
 import { parseAmount } from '../lib/utils';
 import { APK_URL, canOfferAndroidApp } from '../lib/offline';
 import { teamUnreadCount } from './TeamChat';
+import IfzaLogo from './IfzaLogo';
 
 interface SidebarProps {
   activeTab: string;
@@ -147,19 +148,8 @@ const Sidebar: React.FC<SidebarProps> = ({
             <button onClick={onClose} className="md:hidden text-slate-400 p-2 text-xl hover:text-red-500 transition-colors">✕</button>
           </div>
  
-          <div className="flex flex-col items-center mb-8 mt-4 group cursor-pointer h-24">
-            <div className="text-center relative">
-              <h1 className="text-3xl font-black italic tracking-tighter text-slate-800 flex items-end justify-center gap-2">
-                <span className="logo-premium pb-0.5">ইফজা</span>
-                <div className="pb-1.5">
-                  <span className="w-2.5 h-2.5 bg-blue-500 rounded-full animate-dot-bounce block shadow-[0_4px_10px_rgba(37,99,235,0.3)]"></span>
-                </div>
-              </h1>
-              <div className="flex flex-col items-center mt-3">
-                <div className="h-[1px] w-16 bg-gradient-to-r from-transparent via-blue-400/20 to-transparent mb-2"></div>
-                <p className="text-[7px] text-slate-400 font-extrabold uppercase tracking-[0.6em] leading-none opacity-40">Enterprise V4</p>
-              </div>
-            </div>
+          <div className="flex justify-center mb-6 mt-2">
+            <IfzaLogo variant="light" size="sm" tagline="Enterprise V4" />
           </div>
           
           {!isCustomer && (
@@ -186,7 +176,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        <nav className="flex-1 px-4 space-y-1.5 overflow-y-auto custom-scroll pb-10 mt-4">
+        <nav className="flex-1 px-3 space-y-1 overflow-y-auto custom-scroll pb-10 mt-2">
           {menu.map((item, idx) => {
             let badgeCount = 0;
             let badgeColor = "bg-red-600";
@@ -199,24 +189,18 @@ const Sidebar: React.FC<SidebarProps> = ({
               <button 
                 key={item.id} 
                 onClick={() => { setActiveTab(item.id); if(window.innerWidth < 768) onClose(); }}
-                className={`w-full flex items-center gap-4 px-6 py-4 rounded-2xl text-[11px] font-black uppercase transition-all relative group animate-reveal stagger-${(idx % 4) + 1} ${
-                  activeTab === item.id 
-                  ? 'bg-blue-600 text-white shadow-[0_10px_25px_rgba(37,99,235,0.3)] translate-x-2' 
-                  : 'text-slate-700 hover:bg-slate-50 hover:translate-x-1'
-                }`}
+                className={`ifza-nav-item ${activeTab === item.id ? 'is-active' : ''}`}
+                style={{ animationDelay: `${Math.min(idx, 14) * 35}ms` }}
               >
-                <span className={`text-lg transition-transform duration-500 ${activeTab === item.id ? 'scale-125' : 'opacity-50 grayscale group-hover:grayscale-0 group-hover:opacity-100'}`}>
-                  {item.label.split(' ')[0]}
-                </span>
-                <span className="flex-1 text-left tracking-tight">{item.label.split(' ').slice(1).join(' ')}</span>
+                <span className="ifza-nav-icon">{item.label.split(' ')[0]}</span>
+                <span className="ifza-nav-label">{item.label.split(' ').slice(1).join(' ')}</span>
                 
                 {badgeCount > 0 && (
-                  <div className={`flex items-center justify-center min-w-[1.4rem] h-[1.4rem] px-1.5 rounded-full ${badgeColor} text-white text-[9px] font-black animate-pulse border-2 border-white shadow-sm`}>
+                  <div className={`flex items-center justify-center min-w-[1.5rem] h-[1.5rem] px-1.5 rounded-full ${badgeColor} text-white text-[11px] font-black animate-pulse border-2 border-white shadow-sm`}>
                     {item.badge === 'due' ? '!' : badgeCount}
                   </div>
                 )}
-                
-                {activeTab === item.id && <div className="absolute left-1 w-1 h-6 bg-white/40 rounded-full"></div>}
+                <span className="ifza-nav-arrow" aria-hidden="true">›</span>
               </button>
             );
           })}
