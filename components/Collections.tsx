@@ -505,7 +505,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                      </div>
                   </div>
 
-                  <div className="flex-1 overflow-y-auto p-8 space-y-4 ifza-scrollbox" style={{ maxHeight: 760 }}>
+                  <div className="flex-1 overflow-y-auto p-8 space-y-4">
                      {pendingRequests.map((req: any) => (
                         <div key={req.id} className="bg-white p-6 rounded-[2.5rem] border-2 border-slate-50 shadow-sm flex flex-col sm:flex-row justify-between items-center gap-6 group animate-reveal hover:border-blue-100">
                            <div className="min-w-0 flex-1">
@@ -537,7 +537,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
 
                   <div className="p-10 border-t bg-emerald-50/30">
                      <h4 className="text-[11px] font-black text-emerald-600 uppercase italic tracking-widest mb-6">আজকের কনফার্মড আদায়</h4>
-                     <div className="space-y-4 ifza-scrollbox pr-1" style={{ maxHeight: 440 }}>
+                     <div className="space-y-4">
                         {confirmedToday.map((tx: any) => (
                            <div key={tx.id} className="p-5 rounded-[2rem] border-2 bg-white border-emerald-100 flex justify-between items-center group">
                               <div className="min-w-0 flex-1">

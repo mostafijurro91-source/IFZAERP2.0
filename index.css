@@ -276,11 +276,16 @@ div.ifza-page > *:nth-child(n+4) { animation-delay: 0.5s; }
 }
 
 /* ↕ লম্বা তালিকা নিজের ঘরের ভেতরে স্ক্রল হয় (পুরো পাতা লম্বা হয় না) */
-.ifza-scrollbox { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+.ifza-scrollbox { overflow-y: auto; overscroll-behavior: auto; -webkit-overflow-scrolling: touch;
   scrollbar-width: thin; scrollbar-color: rgba(37, 99, 235, 0.35) transparent; }
 .ifza-scrollbox::-webkit-scrollbar { width: 6px; }
 .ifza-scrollbox::-webkit-scrollbar-track { background: transparent; }
 .ifza-scrollbox::-webkit-scrollbar-thumb { background: rgba(37, 99, 235, 0.35); border-radius: 20px; }
 .ifza-scrollbox--amber { scrollbar-color: rgba(217, 119, 6, 0.45) transparent; }
 .ifza-scrollbox--amber::-webkit-scrollbar-thumb { background: rgba(217, 119, 6, 0.45); }
+/* ফোনে (ছোট পর্দা) ঘরের ভেতরে আলাদা স্ক্রল নেই — তালিকা পাতার সাথেই নামে, আঙুল আটকে যায় না।
+   শুধু মকুবের আলাদা তালিকাটা ফোনেও ছোট ঘরে থাকে */
+@media (max-width: 767px) {
+  .ifza-scrollbox:not(.ifza-scrollbox--phone) { max-height: none !important; overflow: visible !important; }
+}
 @media print { .ifza-scrollbox { max-height: none !important; overflow: visible !important; } }
