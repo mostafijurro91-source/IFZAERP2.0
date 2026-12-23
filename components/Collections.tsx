@@ -199,7 +199,11 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
          }]).select('id').single();
          if (error) throw error;
          if (crData?.id) notifyPush('collection', crData.id);
-         setAmount(""); setShortAmt(""); setExtras(emptyExtras()); alert("কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! ✅"); fetchData();
+         setAmount(""); setShortAmt(""); setExtras(emptyExtras());
+         alert(exOn
+            ? `অনুমোদনের জন্য পাঠানো হয়েছে ✅\nএখনো দোকানের বাকি থেকে কিছুই কাটা হয়নি। "অপেক্ষমাণ রিকোয়েস্ট" তালিকায় APPROVE চাপলে তবেই ৳${(amountNum + extrasTotals(extras).total + shortNum).toLocaleString()} কমবে।`
+            : "কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! ✅");
+         fetchData();
       } catch (err: any) { alert("ত্রুটি: " + err.message); } finally { setIsSaving(false); }
    };
 
@@ -489,9 +493,19 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                   {collectionType === 'REGULAR' && selectedCust && (
                      <DepositExtras company={mapToDbCompany(targetCompany)} value={extras} onChange={setExtras} />
                   )}
+                  {collectionType === 'REGULAR' && selectedCust && hasExtras(extras) && (() => {
+                     const cash = parseFloat(amount) || 0; const sh = parseFloat(shortAmt) || 0;
+                     const cut = cash + extrasTotals(extras).total + sh;
+                     return (
+                        <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 text-[12px] font-bold text-amber-800 leading-relaxed">
+                           ⏳ এখনো কিছুই কাটা হয়নি। নিচের "অনুমোদনের জন্য পাঠান" চাপুন, তারপর অপেক্ষমাণ তালিকায় APPROVE দিলে তবেই বাকি কমবে।<br />
+                           এখন বাকি ৳{safeFormat(currentBalances.reg)} → অনুমোদনের পরে হবে <b>৳{safeFormat(currentBalances.reg - cut)}</b> (কমবে ৳{safeFormat(cut)}, এর মধ্যে নগদ ৳{safeFormat(cash)})
+                        </div>
+                     );
+                  })()}
 
                   <button disabled={isSaving || (!amount && !hasExtras(extras)) || !selectedCust} onClick={handleManualSubmit} className="w-full bg-blue-600 text-white py-8 rounded-[3rem] font-black uppercase text-xs tracking-[0.4em] shadow-2xl transition-all disabled:opacity-20">
-                     {isSaving ? 'SYNCING...' : 'সেভ করুন ➔'}
+                     {isSaving ? 'SYNCING...' : (hasExtras(extras) ? 'অনুমোদনের জন্য পাঠান ➔' : 'সেভ করুন ➔')}
                   </button>
                </div>
             </div>
@@ -516,7 +530,13 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                            </div>
                            <div className="flex items-center gap-3">
                               <div className="text-right">
+                                 {hasExtras(requestExtras(req)) ? (<>
+                                    <p className="text-[10px] font-black text-slate-500">অনুমোদন দিলে বাকি কমবে</p>
+                                    <p className="text-xl font-black italic tracking-tighter text-slate-900">৳{safeFormat(parseAmount(req.amount) + extrasTotals(requestExtras(req)).total + requestShort(req))}</p>
+                                    <p className="text-[10px] font-black text-emerald-700">💵 নগদ ৳{safeFormat(req.amount)}</p>
+                                 </>) : (
                                  <p className="text-xl font-black italic tracking-tighter text-slate-900">৳{safeFormat(req.amount)}</p>
+                                 )}
                                  {requestShort(req) > 0 && <p className="text-[10px] font-black text-amber-600">🤝 কম দিয়েছে ৳{safeFormat(requestShort(req))}</p>}
                                  {hasExtras(requestExtras(req)) && <p className="text-[10px] font-black text-indigo-600 max-w-[240px] text-right leading-snug">{extrasSummary(requestExtras(req))}</p>}
                                  {Number(req.meta?.cash_done) > 0 && <p className="text-[9px] font-bold text-slate-400">নগদ ৳{safeFormat(req.meta.cash_done)} আগেই জমা হয়েছে</p>}

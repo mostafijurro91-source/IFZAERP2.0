@@ -151,7 +151,9 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
       if (error) throw error;
       if (crData?.id) notifyPush('collection', crData.id);
 
-      alert("কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! অ্যাডমিন এটি আপলোড করলে সাকসেসফুল হবে। ✅");
+      alert(exOn
+        ? `অনুমোদনের জন্য পাঠানো হয়েছে ✅\nএখনো দোকানের বাকি থেকে কিছুই কাটা হয়নি। অ্যাডমিন অনুমোদন দিলে তবেই ৳${(amount + extrasTotals(ex).total + short).toLocaleString()} কমবে।`
+        : "কালেকশন রিকোয়েস্ট পাঠানো হয়েছে! অ্যাডমিন এটি আপলোড করলে সাকসেসফুল হবে। ✅");
       setDepositAmount(prev => ({ ...prev, [memo.id]: "" }));
       setShortAmount(prev => ({ ...prev, [memo.id]: "" }));
       setExtrasMap(prev => ({ ...prev, [memo.id]: emptyExtras() }));
@@ -352,6 +354,7 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
                               <button 
                                 onClick={() => handleDeposit(memo)}
                                 disabled={isSaving}
+                                title={hasExtras(extrasMap[memo.id] || emptyExtras()) ? 'অ্যাডমিন অনুমোদন দিলে তবেই বাকি কমবে' : undefined}
                                 className="w-full sm:w-auto bg-slate-900 hover:bg-blue-600 text-white px-8 py-4 sm:py-0 rounded-xl font-black uppercase text-[11px] sm:text-[10px] italic shadow-lg active:scale-95 transition-all whitespace-nowrap min-h-[50px] sm:min-h-0"
                               >
                                 {isSaving ? '...' : 'জমা দিন'}

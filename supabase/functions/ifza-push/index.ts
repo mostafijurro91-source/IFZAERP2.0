@@ -100,7 +100,18 @@ Deno.serve(async (req) => {
     const { data: r } = await db.from("collection_requests").select("*").eq("id", id).maybeSingle();
     if (!r || !fresh(r.created_at) || !["ADMIN", "STAFF", "DELIVERY"].includes(role)) return json({ ok: false, error: "not allowed" }, 403);
     const who = String(r.submitted_by || "").replace(/^\[[^\]]*\]\s*/, "") || me.name;
-    to = await admins(); title = "💰 নতুন কালেকশন জমা"; text = `${who} ${money(r.amount)} জমা দিয়েছেন (${r.company || ""})। অনুমোদন করুন।`; tab = "collections"; tag = "coll-" + r.id;
+    // নগদের সাথে রিপ্লেস মাল / গিফট / ফেরত মাল থাকলে সেটাও জানাই; অনুমোদনের আগে কিছুই কাটা হয় না
+    const m: any = r.meta || {};
+    const sumL = (l: any) => Array.isArray(l) ? l.reduce((t: number, x: any) => t + (Number(x?.qty) || 0) * (Number(x?.price) || 0), 0) : 0;
+    const extra: string[] = [];
+    if (sumL(m.replace) > 0 || (Array.isArray(m.replace) && m.replace.length)) extra.push(`রিপ্লেস মাল ${money(sumL(m.replace))}`);
+    if (Number(m.gift) > 0) extra.push(`গিফট ${money(m.gift)}`);
+    if (Array.isArray(m.ret) && m.ret.length) extra.push(`ফেরত মাল ${money(sumL(m.ret))}`);
+    to = await admins(); title = extra.length ? "💰 জমা: নগদ আর রিপ্লেস/গিফট" : "💰 নতুন কালেকশন জমা";
+    text = extra.length
+      ? `${who}: নগদ ${money(r.amount)} + ${extra.join(" + ")} (${r.company || ""})। অনুমোদন দিলে তবেই বাকি কমবে।`
+      : `${who} ${money(r.amount)} জমা দিয়েছেন (${r.company || ""})। অনুমোদন করুন।`;
+    tab = "collections"; tag = "coll-" + r.id;
   } else {
     return json({ ok: false, error: "unknown event" }, 400);
   }
