@@ -470,7 +470,7 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
               <h4 className="text-[9px] font-black uppercase tracking-widest text-slate-400 italic">১. কাস্টমার থেকে সংগ্রহ ({pendingClaims.length})</h4>
               <div className="w-1 h-1 bg-indigo-500 rounded-full animate-ping"></div>
            </div>
-           <div className="grid grid-cols-1 gap-3">
+           <div className="grid grid-cols-1 gap-3 ifza-scrollbox pr-1" style={{ maxHeight: 620 }}>
               {pendingClaims.map(rp => (
                 <div key={rp.id} className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-all group relative overflow-hidden">
                    <div className="relative z-10">
@@ -515,7 +515,7 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
               <h4 className="text-[9px] font-black uppercase tracking-widest text-slate-400 italic">২. কোম্পানির নিকট প্রেরিত ({sentClaims.length})</h4>
               <div className="w-1 h-1 bg-emerald-500 rounded-full"></div>
            </div>
-           <div className="grid grid-cols-1 gap-3">
+           <div className="grid grid-cols-1 gap-3 ifza-scrollbox pr-1" style={{ maxHeight: 620 }}>
               {sentClaims.map(rp => (
                 <div key={rp.id} className="bg-slate-900 p-4 rounded-2xl shadow-md text-white relative overflow-hidden group">
                    <div className="relative z-10">
@@ -548,9 +548,9 @@ const Replacements: React.FC<ReplacementsProps> = ({ company, role, user }) => {
       {/* 📜 ৩. শেষ হওয়া রিপ্লেস (ইতিহাস) */}
       <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-4">
         <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 italic mb-3">৩. শেষ হওয়া রিপ্লেস — সর্বশেষ {closedClaims.length}টি</h4>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto ifza-scrollbox" style={{ maxHeight: 440 }}>
           <table className="w-full text-[11px]">
-            <thead className="text-slate-400"><tr><th className="p-2 text-left">তারিখ</th><th className="p-2 text-left">পণ্য</th><th className="p-2 text-left">দোকান</th><th className="p-2 text-right">পিস</th><th className="p-2 text-left">ফলাফল</th><th className="p-2 text-left">নোট</th></tr></thead>
+            <thead className="text-slate-400 sticky top-0 bg-white"><tr><th className="p-2 text-left">তারিখ</th><th className="p-2 text-left">পণ্য</th><th className="p-2 text-left">দোকান</th><th className="p-2 text-right">পিস</th><th className="p-2 text-left">ফলাফল</th><th className="p-2 text-left">নোট</th></tr></thead>
             <tbody>
               {closedClaims.map(rp => (
                 <tr key={rp.id} className="border-t">

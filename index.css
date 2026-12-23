@@ -274,3 +274,13 @@ div.ifza-page > *:nth-child(n+4) { animation-delay: 0.5s; }
   .ifza-page > *, .ifza-stat { animation: none !important; opacity: 1 !important; transform: none !important; }
   .ifza-header-line, .ifza-hero-shine, .ifza-tap-glow { display: none !important; }
 }
+
+/* ↕ লম্বা তালিকা নিজের ঘরের ভেতরে স্ক্রল হয় (পুরো পাতা লম্বা হয় না) */
+.ifza-scrollbox { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin; scrollbar-color: rgba(37, 99, 235, 0.35) transparent; }
+.ifza-scrollbox::-webkit-scrollbar { width: 6px; }
+.ifza-scrollbox::-webkit-scrollbar-track { background: transparent; }
+.ifza-scrollbox::-webkit-scrollbar-thumb { background: rgba(37, 99, 235, 0.35); border-radius: 20px; }
+.ifza-scrollbox--amber { scrollbar-color: rgba(217, 119, 6, 0.45) transparent; }
+.ifza-scrollbox--amber::-webkit-scrollbar-thumb { background: rgba(217, 119, 6, 0.45); }
+@media print { .ifza-scrollbox { max-height: none !important; overflow: visible !important; } }

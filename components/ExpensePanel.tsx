@@ -22,7 +22,6 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
   const [saving, setSaving] = useState(false);
   const [wMax, setWMax] = useState<number>(20);
   const [wMaxInput, setWMaxInput] = useState<string>('');
-  const [showAllWaivers, setShowAllWaivers] = useState(false);
   useEffect(() => { getWaiverMax(true).then(n => { setWMax(n); setWMaxInput(String(n)); }); }, []);
   const saveMax = async () => {
     const n = Number(wMaxInput);
@@ -146,19 +145,23 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
         {staffNet.length > 0 && (
           <div>
             <p className="text-xs font-black text-slate-500 mb-2">অনুমোদনের অপেক্ষায় — কার কাছ থেকে কত নগদ আসার কথা</p>
-            <table className="w-full text-sm"><thead className="text-[11px] text-slate-400"><tr><th className="text-left p-1">স্টাফ</th><th className="text-right p-1">আদায়</th><th className="text-right p-1">খরচ</th><th className="text-right p-1">নগদ দেবে</th></tr></thead>
+            <div className="ifza-scrollbox" style={{ maxHeight: 260 }}>
+            <table className="w-full text-sm"><thead className="text-[11px] text-slate-400 sticky top-0 bg-white"><tr><th className="text-left p-1">স্টাফ</th><th className="text-right p-1">আদায়</th><th className="text-right p-1">খরচ</th><th className="text-right p-1">নগদ দেবে</th></tr></thead>
               <tbody>{staffNet.map(([n, v]) => <tr key={n} className="border-t"><td className="p-1 font-bold">{n}</td><td className="p-1 text-right">{tk(v.coll)}</td><td className="p-1 text-right text-rose-600">− {tk(v.exp)}</td><td className="p-1 text-right font-black">{tk(v.coll - v.exp)}</td></tr>)}</tbody></table>
+            </div>
           </div>
         )}
         {pending.length > 0 && (
           <div>
             <p className="text-xs font-black text-slate-500 mb-2">অনুমোদনের অপেক্ষায় খরচ ({pending.length})</p>
+            <div className="ifza-scrollbox" style={{ maxHeight: 320 }}>
             {pending.map(r => (
               <div key={r.id} className="flex items-center justify-between gap-2 p-2 border-t text-sm">
                 <div><b>{KIND[r.kind]}</b> {tk(r.amount)}<div className="text-[11px] text-slate-500">{r.submitted_by}{r.customers?.name ? ` · ${r.customers.name}` : ''}{r.note ? ` · ${r.note}` : ''} · {new Date(r.created_at).toLocaleDateString('bn-BD')}</div></div>
                 {isAdmin ? <div className="flex gap-1 shrink-0"><button onClick={() => decide(r, 'APPROVED')} className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-black">অনুমোদন</button><button onClick={() => decide(r, 'REJECTED')} className="px-3 py-1 rounded-lg border text-rose-600 text-xs font-black">বাতিল</button></div>
                   : <span className="text-[11px] text-amber-600 font-bold">অপেক্ষায়</span>}
               </div>))}
+            </div>
           </div>
         )}
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-3">
@@ -171,22 +174,28 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <p className="text-[11px] font-black text-amber-700 mb-1">দোকান অনুযায়ী</p>
-                  {waiverByShop.slice(0, 8).map(([n, v]) => <div key={n} className="flex justify-between text-xs border-t border-amber-100 py-1"><span className="truncate pr-2">{n} <span className="text-amber-500">({v.n} বার)</span></span><b>{tk(v.amt)}</b></div>)}
+                  <p className="text-[11px] font-black text-amber-700 mb-1">দোকান অনুযায়ী ({waiverByShop.length}টা দোকান)</p>
+                  <div className="ifza-scrollbox ifza-scrollbox--amber" style={{ maxHeight: 200 }}>
+                  {waiverByShop.map(([n, v]) => <div key={n} className="flex justify-between text-xs border-t border-amber-100 py-1"><span className="truncate pr-2">{n} <span className="text-amber-500">({v.n} বার)</span></span><b>{tk(v.amt)}</b></div>)}
+                  </div>
                 </div>
                 <div>
                   <p className="text-[11px] font-black text-amber-700 mb-1">কার জমায় (SR / ডেলিভারি)</p>
+                  <div className="ifza-scrollbox ifza-scrollbox--amber" style={{ maxHeight: 200 }}>
                   {waiverByStaff.map(([n, v]) => <div key={n} className="flex justify-between text-xs border-t border-amber-100 py-1"><span className="truncate pr-2">{n} <span className="text-amber-500">({v.n} বার)</span></span><b>{tk(v.amt)}</b></div>)}
+                  </div>
                 </div>
               </div>
               <div>
-                <p className="text-[11px] font-black text-amber-700 mb-1">প্রতিটা মকুব আলাদা</p>
-                {(showAllWaivers ? waivers : waivers.slice(0, 8)).map(r => (
+                <p className="text-[11px] font-black text-amber-700 mb-1">প্রতিটা মকুব আলাদা ({waivers.length}টা)</p>
+                <div className="ifza-scrollbox ifza-scrollbox--amber" style={{ maxHeight: 260 }}>
+                {waivers.map(r => (
                   <div key={r.id} className={`text-xs border-t border-amber-100 py-1 ${r.status === 'REJECTED' ? 'line-through opacity-50' : ''}`}>
                     <b>{tk(r.amount)}</b> · {r.customers?.name || '—'} · {r.exp_date} · জমা দিয়েছেন {r.submitted_by || '—'}{r.approved_by ? ` · অনুমোদন ${r.approved_by}` : ''}{r.note ? ` · ${r.note}` : ''}
                   </div>
                 ))}
-                {waivers.length > 8 && <button onClick={() => setShowAllWaivers(v => !v)} className="text-[11px] font-black text-amber-700 mt-1">{showAllWaivers ? 'কম দেখান' : `সব ${waivers.length}টা দেখুন`}</button>}
+                </div>
+                {waivers.length > 6 && <p className="text-[10px] font-bold text-amber-500 mt-1">↕ ঘরের ভেতরে স্ক্রল করে সব দেখুন</p>}
               </div>
             </>
           )}
@@ -200,8 +209,10 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
         </div>
         {giftByShop.length > 0 && (
           <div>
-            <p className="text-xs font-black text-slate-500 mb-2">এই মাসে কোন দোকানে কত টাকার গিফট</p>
-            {giftByShop.slice(0, 10).map(([n, v]) => <div key={n} className="flex justify-between text-sm border-t py-1"><span>{n}</span><b>{tk(v)}</b></div>)}
+            <p className="text-xs font-black text-slate-500 mb-2">এই মাসে কোন দোকানে কত টাকার গিফট ({giftByShop.length}টা দোকান)</p>
+            <div className="ifza-scrollbox" style={{ maxHeight: 240 }}>
+            {giftByShop.map(([n, v]) => <div key={n} className="flex justify-between text-sm border-t py-1"><span>{n}</span><b>{tk(v)}</b></div>)}
+            </div>
           </div>
         )}
       </div>

@@ -38,7 +38,6 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
   const [rp, setRp] = useState({ inHand: 0, old30: 0, shopSaid: 0 });
   const [stock, setStock] = useState<{ negative: any[]; low: any[]; slowCount: number; slowValue: number }>({ negative: [], low: [], slowCount: 0, slowValue: 0 });
   const [pendingColl, setPendingColl] = useState({ n: 0, amt: 0 });
-  const [showAll, setShowAll] = useState(false);
   const [smsState, setSmsState] = useState<Record<string, 'sending' | 'sent' | 'error'>>({});
   // ৫০ টাকা পর্যন্ত ছোট বাকি — অ্যাডমিন চাইলে নিজে এক এক করে মকুব লিখতে পারেন (নিজে থেকে কিছু হয় না)
   const [small, setSmall] = useState<{ id: string; name: string; address: string; due: number }[]>([]);
@@ -214,7 +213,6 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
     return <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-6 text-sm font-bold text-slate-400">🧠 স্মার্ট হিসাব তৈরি হচ্ছে…</div>;
   }
 
-  const shown = showAll ? rows : rows.slice(0, 12);
 
   return (
     <div className="space-y-4 mb-6">
@@ -262,7 +260,7 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
             <span className="text-amber-700 font-black shrink-0">{showSmall ? '▲' : '▼'}</span>
           </button>
           {showSmall && (
-            <div className="divide-y divide-amber-100 bg-white">
+            <div className="divide-y divide-amber-100 bg-white ifza-scrollbox ifza-scrollbox--amber" style={{ maxHeight: 320 }}>
               {small.map(r => (
                 <div key={r.id} className="p-3 flex items-center gap-3">
                   <div className="flex-1 min-w-0">
@@ -299,8 +297,8 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
         {rows.length === 0 ? (
           <p className="p-4 text-sm font-bold text-slate-400">এই কোম্পানিতে ৫০০ টাকার বেশি বাকি কারো নেই।</p>
         ) : (
-          <div className="divide-y divide-slate-100">
-            {shown.map(r => (
+          <div className="divide-y divide-slate-100 ifza-scrollbox" style={{ maxHeight: 480 }}>
+            {rows.map(r => (
               <div key={r.id} className="p-3 flex items-center gap-3">
                 <span className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-black shrink-0 ${gradeCls[r.grade]}`}>{r.grade}</span>
                 <div className="flex-1 min-w-0">
@@ -321,10 +319,8 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
             ))}
           </div>
         )}
-        {rows.length > 12 && (
-          <button onClick={() => setShowAll(v => !v)} className="w-full p-3 text-[12px] font-black text-cyan-700 border-t border-slate-100">
-            {showAll ? 'কম দেখান' : `আরও ${rows.length - 12}টা দোকান দেখুন`}
-          </button>
+        {rows.length > 6 && (
+          <p className="px-4 py-2 text-[11px] font-black text-slate-400 border-t border-slate-100">মোট {rows.length}টা দোকান · ↕ তালিকার ভেতরে স্ক্রল করে সব দেখুন</p>
         )}
       </div>
 
@@ -334,21 +330,20 @@ const SmartPanel: React.FC<Props> = ({ company, user, onGo }) => {
           <div>
             <h4 className="font-black text-[13px] text-slate-900 mb-2">⏳ শীঘ্র শেষ হবে (গত ৩০ দিনের বিক্রি ধরে)</h4>
             {stock.low.length === 0 ? <p className="text-[12px] font-bold text-slate-400">এমন কিছু নেই।</p> :
-              stock.low.slice(0, 8).map(p => (
+              <div className="ifza-scrollbox space-y-1" style={{ maxHeight: 220 }}>{stock.low.map(p => (
                 <p key={p.id} className="text-[12px] font-bold text-slate-600 flex justify-between gap-2">
                   <span className="truncate">{p.name}</span><span className="shrink-0">স্টক {p.stock} · ~{p.daysLeft} দিন</span>
                 </p>
-              ))}
+              ))}</div>}
           </div>
           <div>
             <h4 className="font-black text-[13px] text-slate-900 mb-2">⚠️ স্টক মাইনাসে (গুদামে গুনে ঠিক করুন)</h4>
             {stock.negative.length === 0 ? <p className="text-[12px] font-bold text-slate-400">এমন কিছু নেই।</p> :
-              stock.negative.slice(0, 8).map(p => (
+              <div className="ifza-scrollbox space-y-1" style={{ maxHeight: 220 }}>{stock.negative.map(p => (
                 <p key={p.id} className="text-[12px] font-bold text-slate-600 flex justify-between gap-2">
                   <span className="truncate">{p.name}</span><span className="shrink-0 text-rose-600">{p.stock}</span>
                 </p>
-              ))}
-            {stock.negative.length > 8 && <p className="text-[11px] font-bold text-slate-400 mt-1">…আরও {stock.negative.length - 8}টা, "স্টক মিলানো" পাতায় দেখুন</p>}
+              ))}</div>}
           </div>
         </div>
       )}
