@@ -2,32 +2,15 @@
 import React, { useState, useEffect } from 'react';
 import { Company, UserRole } from '../types';
 import { supabase } from '../lib/supabase';
-import Tracking from './Tracking';
-
-const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-  if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
-  const R = 6371e3; 
-  const φ1 = lat1 * Math.PI / 180;
-  const φ2 = lat2 * Math.PI / 180;
-  const Δφ = (lat2 - lat1) * Math.PI / 180;
-  const Δλ = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-            Math.cos(φ1) * Math.cos(φ2) *
-            Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-};
 
 const Team: React.FC = () => {
   const [users, setUsers] = useState<any[]>([]);
-  const [shops, setShops] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [refreshTimer, setRefreshTimer] = useState(0);
   const [pwFor, setPwFor] = useState<any | null>(null);
   const [newPw, setNewPw] = useState('');
   const [pwSaving, setPwSaving] = useState(false);
-  const [view, setView] = useState<'team' | 'map'>('team');
   const [formData, setFormData] = useState({ username: '', password: '', name: '', role: 'STAFF' as UserRole, company: 'Transtec' as Company });
 
   useEffect(() => {
@@ -35,7 +18,6 @@ const Team: React.FC = () => {
     const channel = supabase
       .channel('team-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, () => { fetchUsers(); setRefreshTimer(0); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, () => { fetchUsers(); setRefreshTimer(0); })
       .subscribe();
 
     const interval = setInterval(() => {
@@ -57,12 +39,8 @@ const Team: React.FC = () => {
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      const [{ data: userData }, { data: shopData }] = await Promise.all([
-        supabase.rpc('ifza_admin_users'),
-        supabase.from('customers').select('id, name, address, lat, lng')
-      ]);
+      const { data: userData } = await supabase.rpc('ifza_admin_users');
       setUsers(userData || []);
-      setShops(shopData || []);
     } finally { setLoading(false); }
   };
 
@@ -93,18 +71,8 @@ const Team: React.FC = () => {
     finally { setPwSaving(false); }
   };
 
-  const switcher = (
-    <div className="flex gap-2 mb-6">
-      <button onClick={() => setView('team')} className={`flex-1 py-3 rounded-2xl text-[12px] font-black ${view === 'team' ? 'bg-slate-900 text-white' : 'bg-white text-slate-500 border border-slate-200'}`}>👥 টিম ও পাসওয়ার্ড</button>
-      <button onClick={() => setView('map')} className={`flex-1 py-3 rounded-2xl text-[12px] font-black ${view === 'map' ? 'bg-slate-900 text-white' : 'bg-white text-slate-500 border border-slate-200'}`}>📍 লাইভ ম্যাপ ও চলার পথ</button>
-    </div>
-  );
-
-  if (view === 'map') return <div>{switcher}<Tracking /></div>;
-
   return (
     <div className="space-y-8 pb-32">
-      {switcher}
       <div className="bg-slate-900 p-8 rounded-[3.5rem] flex flex-col md:flex-row justify-between items-center gap-6 shadow-2xl border border-white/5">
         <div className="flex items-center gap-6">
            <div className="w-16 h-16 bg-blue-600 rounded-3xl flex items-center justify-center text-3xl shadow-xl italic font-black text-white transition-transform hover:rotate-3">T</div>
@@ -122,23 +90,7 @@ const Team: React.FC = () => {
           <div className="col-span-full py-32 text-center animate-pulse text-slate-300 font-black uppercase italic">টিম ডাটা লোড হচ্ছে...</div>
         ) : users.map(u => {
           const isLive = u.last_seen && (Date.now() - new Date(u.last_seen).getTime()) / 60000 < 10;
-          
-          let nearestShop: any = null;
-          let minDistance = 500; 
 
-          if (u.last_lat && u.last_lng) {
-            shops.forEach(shop => {
-              if (shop.lat && shop.lng) {
-                const dist = calculateDistance(u.last_lat, u.last_lng, shop.lat, shop.lng);
-                if (dist < minDistance) {
-                  minDistance = dist;
-                  nearestShop = shop;
-                }
-              }
-            });
-          }
-
-          const currentArea = nearestShop ? `${nearestShop.name} (${nearestShop.address || 'এরিয়া নেই'})` : "রাস্তায় আছেন";
 
           return (
           <div key={u.id} className="bg-white p-10 rounded-[3.5rem] border shadow-sm group hover:shadow-2xl transition-all duration-500 hover:-translate-y-1">
@@ -161,21 +113,12 @@ const Team: React.FC = () => {
                    </span>
                 </div>
 
-                <div className="pt-4 border-t border-slate-200">
-                   <p className="text-[10px] font-black italic leading-tight text-blue-600">
-                      🛰️ {u.name} এখন {currentArea}
-                   </p>
-                </div>
-
                 <div className="flex justify-between items-center">
                    <span className="text-[9px] font-black text-slate-400 uppercase">Password</span>
                    <span className="text-xs font-black text-slate-800">{u.password}</span>
                 </div>
                 <button onClick={() => { setPwFor(u); setNewPw(''); }} className="w-full mt-2 flex items-center justify-center bg-amber-500 text-white py-3.5 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl active:scale-95 transition-all">🔑 পাসওয়ার্ড বদলান</button>
 
-                {u.last_lat && (
-                   <a href={`https://www.google.com/maps?q=${u.last_lat},${u.last_lng}`} target="_blank" className="w-full mt-4 flex items-center justify-center bg-slate-900 text-white py-3.5 rounded-2xl text-[9px] font-black uppercase tracking-widest shadow-xl active:scale-95 transition-all">🗺️ গুগল ম্যাপে দেখুন</a>
-                )}
               </div>
           </div>
            );

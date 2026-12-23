@@ -191,7 +191,7 @@ const App: React.FC = () => {
     }
   }, [activeTab, selectedCompany, user, initialized]);
 
-  // 🛰️ Online Pulse (Heartbeat) - Updates last_seen & location every 1 minute
+  // 🛰️ Online Pulse (Heartbeat) - Updates last_seen every 1 minute (no location)
   useEffect(() => {
     if (!user || !initialized) return;
 
@@ -206,15 +206,8 @@ const App: React.FC = () => {
           window.location.reload();
           return;
         }
-        // Request current position
-        navigator.geolocation.getCurrentPosition(async (pos) => {
-          const { latitude, longitude } = pos.coords;
-          // The server only lets each person update their own location.
-          await supabase.rpc('ifza_ping_location', { p_lat: latitude, p_lng: longitude });
-        }, async () => {
-          // Fallback if position fails (just update last_seen)
-          await supabase.rpc('ifza_ping_location', {});
-        }, { enableHighAccuracy: true });
+        // Only marks this person online (staff location tracking was removed on 23 Dec 2026).
+        await supabase.rpc('ifza_ping_location', {});
       } catch (e) {}
     };
 
