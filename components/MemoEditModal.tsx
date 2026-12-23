@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import { sendSMS } from '../lib/sms';
 import { withShopLink } from '../lib/shopLink';
@@ -182,10 +183,12 @@ const MemoEditModal: React.FC<Props> = ({ memo, phone, shopName, userName, onClo
     } finally { setSaving(false); }
   };
 
-  return (
-    <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[6000] flex items-start sm:items-center justify-center p-2 sm:p-6 overflow-y-auto text-black">
-      <div className="bg-white rounded-3xl w-full max-w-2xl p-4 sm:p-8 space-y-4 my-4 shadow-2xl">
-        <div className="flex justify-between items-start gap-3">
+  // পাতার অন্য অংশের ভেতরে না রেখে সরাসরি body-তে বসাই, যাতে কোনো ঘরের "overflow hidden" এটাকে আটকে না দেয়।
+  // মাঝের অংশ নিজে স্ক্রল হয়; ওপরের নাম আর নিচের হিসাব + সেভ বোতাম সবসময় দেখা যায়।
+  const ui = (
+    <div className="fixed inset-0 bg-slate-950/90 z-[6000] flex justify-center items-stretch sm:items-center p-2 sm:p-4 text-black">
+      <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[96vh] shadow-2xl flex flex-col overflow-hidden" style={{ maxHeight: 'calc(100dvh - 1rem)' }}>
+        <div className="flex justify-between items-start gap-3 px-4 sm:px-6 pt-4 pb-3 border-b shrink-0">
           <div>
             <h3 className="text-xl font-black text-slate-900">✏️ মেমো সংশোধন</h3>
             <p className="text-[12px] font-bold text-slate-500 mt-1">{memoNo} · {name} · {memo.company}</p>
@@ -193,6 +196,8 @@ const MemoEditModal: React.FC<Props> = ({ memo, phone, shopName, userName, onClo
           </div>
           <button onClick={onClose} className="text-3xl text-slate-300 hover:text-rose-500 font-black leading-none">✕</button>
         </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-4" style={{ WebkitOverflowScrolling: 'touch' }}>
 
         {loading ? <p className="py-10 text-center font-black text-cyan-600 animate-pulse">লোড হচ্ছে…</p>
           : err ? <p className="py-6 text-center font-bold text-rose-600">{err}</p>
@@ -268,26 +273,10 @@ const MemoEditModal: React.FC<Props> = ({ memo, phone, shopName, userName, onClo
                 </label>
               </div>
 
-              <div className="rounded-2xl bg-slate-900 text-white p-4 space-y-1">
-                <p className="flex justify-between font-bold text-sm"><span>এখনকার বিল</span><span>{tk(curAmt)}</span></p>
-                <p className="flex justify-between font-black text-lg"><span>নতুন বিল</span><span>{tk(newAmt)}</span></p>
-                <p className={`flex justify-between font-black text-sm ${delta < 0 ? 'text-emerald-300' : delta > 0 ? 'text-amber-300' : 'text-slate-400'}`}>
-                  <span>দোকানের বাকি</span>
-                  <span>{delta < 0 ? `${tk(-delta)} কমবে` : delta > 0 ? `${tk(delta)} বাড়বে` : 'একই থাকবে'}</span>
-                </p>
-              </div>
-
               <label className="flex items-center gap-3 p-3 rounded-2xl bg-blue-50 border border-blue-100 font-bold text-[13px] text-blue-800">
                 <input type="checkbox" checked={sendSms} onChange={(e) => setSendSms(e.target.checked)} className="w-5 h-5" />
                 সেভের পর দোকানে SMS যাবে: "হিসাব পরিবর্তন করা হয়েছে, বর্তমান বাকি…" {mobile ? `(${mobile})` : '(মোবাইল নম্বর নেই)'}
               </label>
-
-              {bad.length > 0 && <p className="text-[12px] font-bold text-rose-600">{bad.join(' · ')}</p>}
-
-              <button onClick={save} disabled={saving || !changedAny || bad.length > 0}
-                className="w-full py-4 rounded-2xl bg-emerald-600 disabled:bg-slate-300 text-white font-black text-[14px] shadow-xl active:scale-95">
-                {saving ? 'সেভ হচ্ছে…' : 'সংশোধন সেভ করুন ✓'}
-              </button>
 
               {Array.isArray(state?.edits) && state.edits.length > 0 && (
                 <div className="pt-2 border-t">
@@ -303,9 +292,32 @@ const MemoEditModal: React.FC<Props> = ({ memo, phone, shopName, userName, onClo
               <p className="text-[10px] text-slate-400">আসল মেমো বদলাবে না। সংশোধনটা আজকের তারিখে আলাদা "সংশোধনী" হয়ে লেখা হবে, তাই আগের মাসের হিসাব বদলাবে না।</p>
             </>
           )}
+        </div>
+
+        {!loading && !err && !done && (
+          <div className="shrink-0 border-t bg-white px-4 sm:px-6 py-3 space-y-2">
+              <div className="rounded-2xl bg-slate-900 text-white px-4 py-2 space-y-0.5">
+                <p className="flex justify-between font-bold text-sm"><span>এখনকার বিল</span><span>{tk(curAmt)}</span></p>
+                <p className="flex justify-between font-black text-base"><span>নতুন বিল</span><span>{tk(newAmt)}</span></p>
+                <p className={`flex justify-between font-black text-sm ${delta < 0 ? 'text-emerald-300' : delta > 0 ? 'text-amber-300' : 'text-slate-400'}`}>
+                  <span>দোকানের বাকি</span>
+                  <span>{delta < 0 ? `${tk(-delta)} কমবে` : delta > 0 ? `${tk(delta)} বাড়বে` : 'একই থাকবে'}</span>
+                </p>
+              </div>
+
+              {bad.length > 0 && <p className="text-[12px] font-bold text-rose-600">{bad.join(' · ')}</p>}
+
+              <button onClick={save} disabled={saving || !changedAny || bad.length > 0}
+                className="w-full py-4 rounded-2xl bg-emerald-600 disabled:bg-slate-300 text-white font-black text-[14px] shadow-xl active:scale-95">
+                {saving ? 'সেভ হচ্ছে…' : 'সংশোধন সেভ করুন ✓'}
+              </button>
+
+          </div>
+        )}
       </div>
     </div>
   );
+  return createPortal(ui, document.body);
 };
 
 export default MemoEditModal;
