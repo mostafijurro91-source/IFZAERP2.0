@@ -49,8 +49,13 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
         query = query.eq('company', mapToDbCompany(selectedCompany));
       }
 
-      const { data, error } = await query;
+      const { data: rawData, error } = await query;
       if (error) throw error;
+      // মেমো সংশোধনী আলাদা মেমো নয়: তালিকায় দেখাই না, আসল মেমোর টাকা সংশোধনের পরের টাকা ধরি
+      const data = (rawData || [])
+        .filter((m: any) => !(m.meta?.memo_edit === true || m.meta?.memo_edit === 'true'))
+        .map((m: any) => (Number(m.meta?.edit_count) > 0 && m.meta?.current_amount !== undefined && m.meta?.current_amount !== null
+          ? { ...m, amount: Number(m.meta.current_amount), original_amount: m.amount } : m));
 
       // আজকের ডেলিভারি টাস্ক এবং কালকেশন রিকোয়েস্ট ফিল্টার করে আনা
       const memoIds = data?.map(m => m.id) || [];
@@ -298,7 +303,9 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
                            </span>
                         </td>
                         <td className="p-5 text-right border-r border-slate-100 font-black italic text-lg decoration-slate-400">
+                          {memo.original_amount !== undefined && <span className="block text-[11px] text-slate-400 line-through">৳{Number(memo.original_amount).toLocaleString()}</span>}
                           ৳{Number(memo.amount).toLocaleString()}
+                          {memo.original_amount !== undefined && <span className="block text-[9px] text-amber-700 not-italic">✏️ সংশোধিত</span>}
                         </td>
                         <td className="p-5">
                           {memo.status === 'PENDING' ? (

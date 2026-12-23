@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Company, UserRole, formatCurrency, Transaction, Customer, CustomerFinancials } from '../types';
 import { supabase, mapToDbCompany, CUSTOMER_COLS } from '../lib/supabase';
 import ShopLinkModal from './ShopLinkModal';
+import MemoEditModal, { canEditMemo, isMemoEditTx, editOfLabel } from './MemoEditModal';
 // import removed to fix vercel build error
 import { jsPDF } from 'jspdf';
 import * as html2canvasModule from 'html2canvas';
@@ -37,6 +38,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
   const [showModal, setShowModal] = useState(false);
   const [showLedger, setShowLedger] = useState(false);
   const [selectedLedgerCust, setSelectedLedgerCust] = useState<Customer | null>(null);
+  const [editingMemo, setEditingMemo] = useState<any>(null);
   const [ledgerHistory, setLedgerHistory] = useState<Transaction[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -733,7 +735,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
 
                         const returnItem = tx.items?.find((it: any) => it.action === 'RETURN');
                         const isMixed = salesAmount > 0 && returnAmount > 0;
-                        const desc = tx.items?.[0]?.note || (isMixed ? 'মেমো ও ফেরত' : (returnAmount > 0 && salesAmount === 0 ? `মাল ফেরত` : (tx.payment_type === 'COLLECTION' ? 'নগদ/ব্যাংক জমা' : 'পণ্য ক্রয় (মেমো)')));
+                        const desc = isMemoEditTx(tx) ? `✏️ মেমো সংশোধন (${editOfLabel(tx)})` : tx.items?.[0]?.note || (isMixed ? 'মেমো ও ফেরত' : (returnAmount > 0 && salesAmount === 0 ? `মাল ফেরত` : (tx.payment_type === 'COLLECTION' ? 'নগদ/ব্যাংক জমা' : 'পণ্য ক্রয় (মেমো)')));
 
                         return (
                           <tr key={tx.id} className="group hover:bg-slate-50/50 transition-colors">
@@ -816,7 +818,16 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
                                     📄
                                   </button>
                                 )}
-                                {isAdmin && (
+                                {isAdmin && canEditMemo(tx) && (
+                                  <button
+                                    onClick={() => setEditingMemo(tx)}
+                                    className="w-8 h-8 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center text-[11px] transition-all hover:bg-amber-500 hover:text-white"
+                                    title="মেমো সংশোধন: ফেরত, পিস বা দাম বদল"
+                                  >
+                                    ✏️
+                                  </button>
+                                )}
+                                {isAdmin && !isMemoEditTx(tx) && !(Number(tx.meta?.edit_count) > 0) && (
                                   <button
                                     onClick={() => handleDeleteLedgerEntry(tx)}
                                     className="w-8 h-8 bg-rose-50 text-rose-500 rounded-xl flex items-center justify-center text-[10px] opacity-0 group-hover:opacity-100 transition-all hover:bg-rose-500 hover:text-white"
@@ -961,6 +972,16 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
             </div>
           </div>
         </div>
+      )}
+      {editingMemo && (
+        <MemoEditModal
+          memo={editingMemo}
+          phone={selectedLedgerCust?.phone}
+          shopName={selectedLedgerCust?.name}
+          userName={userName}
+          onClose={() => setEditingMemo(null)}
+          onSaved={() => { if (selectedLedgerCust) fetchCustomerLedger(selectedLedgerCust); }}
+        />
       )}
     </div>
   );

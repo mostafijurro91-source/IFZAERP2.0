@@ -6,6 +6,7 @@ import { parseAmount } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import SmsSendButton from './SmsSendButton';
 import PhotoMemoImport, { PhotoMemoPayload } from './PhotoMemoImport';
+import MemoEditModal, { canEditMemo, isMemoEditTx, editOfLabel } from './MemoEditModal';
 import { getWaiverMax, recordWaiver } from '../lib/waiver';
 import { notifyPush } from '../lib/push';
 import { getCableRules, CableRules, CableLot, cableCap, stepPrices, stepsFactor, pctOff, r2, shopSteps, getOpenLots } from '../lib/cableRules';
@@ -65,6 +66,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
   const [giftAmount, setGiftAmount] = useState<number>(0); 
   const [showGift, setShowGift] = useState(false); 
   const [viewingArchiveMemo, setViewingArchiveMemo] = useState<any>(null);
+  const [editingMemo, setEditingMemo] = useState<any>(null);
+  const [archiveOriginal, setArchiveOriginal] = useState<any>(null); // সংশোধিত মেমোর "এখনকার হিসাব" দেখার সময় আসল মেমো
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [pendingNotification, setPendingNotification] = useState<{phone: string, msg: string} | null>(null);
   // চ্যাটের অর্ডার থেকে মেমো বানানো হলে সেই অর্ডারের নম্বর (মেমো সেভ হলে অর্ডার "মেমো হয়েছে" হয়)
@@ -274,6 +277,24 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
     } catch (err) { 
       console.error("Catch Error:", err);
     }
+  };
+
+  // সংশোধিত মেমোর এখনকার লাইন দিয়ে মেমো দেখানো/প্রিন্ট (আসল মেমো ডেটাবেসে যেমন আছে তেমনই থাকে)
+  const showCurrentMemo = async () => {
+    const m = viewingArchiveMemo;
+    if (!m) return;
+    const { data, error } = await supabase.rpc('ifza_memo_state', { p_memo: m.id });
+    if (error || !data?.ok) { alert('সংশোধিত হিসাব আনা যায়নি: ' + (error?.message || data?.error || '')); return; }
+    const items = (Array.isArray(data.state?.items) ? data.state.items : []).filter((it: any) => Number(it.qty) > 0);
+    const cur = Number(data.state?.amount) || 0;
+    const tpSub = items.reduce((s: number, i: any) => s + (Number(i.tp || 0) * Number(i.qty || 0) * (i.action === 'REPLACE' ? 0 : (i.action === 'RETURN' ? -1 : 1))), 0);
+    const diff = cur - (Number(m.amount) || 0);
+    setArchiveOriginal(m);
+    setViewingArchiveMemo({
+      ...m, items, amount: cur, _corrected: true,
+      meta: { ...(m.meta || {}), total_commission: tpSub - cur,
+        final_balance: m.meta?.final_balance !== undefined && m.meta?.final_balance !== null ? Number(m.meta.final_balance) + diff : null },
+    });
   };
 
   const handleViewArchiveMemo = (memo: any) => {
@@ -1111,6 +1132,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                     <span className="px-2 py-1 bg-cyan-50 text-cyan-600 rounded-lg text-[9px] font-black uppercase border border-cyan-100 italic">
                       {getMemoNo(memo.id, memo.created_at, memo.meta)}
                     </span>
+                    {isMemoEditTx(memo) && <p className="mt-1 text-[9px] font-black text-amber-700">✏️ {editOfLabel(memo)}</p>}
+                    {Number(memo.meta?.edit_count) > 0 && <p className="mt-1 text-[9px] font-black text-amber-700">✏️ {memo.meta.edit_count} বার সংশোধিত</p>}
                   </td>
                   <td className="px-8 py-6">
                     <p className="uppercase font-black text-slate-900 leading-none mb-1">{memo.customers?.name}</p>
@@ -1122,7 +1145,12 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                     </span>
                   </td>
                   <td className="px-8 py-6 text-right font-black italic text-base text-slate-900 tracking-tighter">
-                    {formatCurrency(memo.amount)}
+                    {Number(memo.meta?.edit_count) > 0 && memo.meta?.current_amount !== undefined ? (
+                      <>
+                        <span className="block text-[11px] text-slate-400 line-through">{formatCurrency(memo.amount)}</span>
+                        {formatCurrency(memo.meta.current_amount)}
+                      </>
+                    ) : formatCurrency(memo.amount)}
                   </td>
                   <td className="px-8 py-6 text-right font-black italic text-base text-red-600 bg-slate-50 shadow-inner">
                     {memo.meta?.final_balance ? formatCurrency(memo.meta.final_balance) : '--'}
@@ -1136,13 +1164,22 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                       >
                         👁️
                       </button>
-                      <button
+                      {role === 'ADMIN' && canEditMemo(memo) && (
+                        <button
+                          onClick={() => setEditingMemo(memo)}
+                          className="w-10 h-10 bg-amber-50 text-amber-600 rounded-xl hover:bg-amber-500 hover:text-white transition-all shadow-sm flex items-center justify-center text-sm active:scale-90"
+                          title="মেমো সংশোধন: ফেরত, পিস বা দাম বদল"
+                        >
+                          ✏️
+                        </button>
+                      )}
+                      {!isMemoEditTx(memo) && Number(memo.meta?.edit_count || 0) === 0 && <button
                         onClick={() => handleDeleteMemo(memo)}
                         className="w-10 h-10 bg-red-50 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all shadow-sm flex items-center justify-center text-sm active:scale-90"
                         title="Delete Memo & Revert Stock"
                       >
                         🗑️
-                      </button>
+                      </button>}
                     </div>
                   </td>
                 </tr>
@@ -1156,10 +1193,16 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
       {showInvoicePreview && (viewingArchiveMemo || (selectedCust && cart.length > 0)) && (
         <div className="fixed inset-0 bg-black/98 backdrop-blur-3xl z-[5000] flex flex-col items-center p-4 overflow-y-auto no-print">
           <div className="w-full max-w-[148mm] flex justify-between items-center mb-8 sticky top-0 z-[5001] bg-slate-900/90 p-6 rounded-[2.5rem] border border-white/10">
-            <button onClick={() => { setShowInvoicePreview(false); setViewingArchiveMemo(null); }} className="text-white font-black uppercase text-[10px] px-6 transition-colors hover:text-cyan-400">← ফিরে যান</button>
+            <button onClick={() => { setShowInvoicePreview(false); setViewingArchiveMemo(null); setArchiveOriginal(null); }} className="text-white font-black uppercase text-[10px] px-6 transition-colors hover:text-cyan-400">← ফিরে যান</button>
             <div className="flex gap-3">
               <button onClick={printA3} className="bg-cyan-600 text-white px-8 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl active:scale-95">প্রিন্ট A5 🖨</button>
               <button disabled={isDownloading} onClick={downloadPDF} className="bg-white text-slate-900 px-8 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl active:scale-95">PDF ডাউনলোড ⎙</button>
+              {viewingArchiveMemo && (archiveOriginal || Number(viewingArchiveMemo.meta?.edit_count) > 0) && (
+                <button onClick={archiveOriginal ? () => { setViewingArchiveMemo(archiveOriginal); setArchiveOriginal(null); } : showCurrentMemo}
+                  className="bg-amber-500 text-white px-6 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl active:scale-95">
+                  {archiveOriginal ? 'আসল মেমো দেখুন' : `✏️ সংশোধিত হিসাব (${viewingArchiveMemo.meta.edit_count} বার)`}
+                </button>
+              )}
               {!viewingArchiveMemo && (
                 <button disabled={isSaving} onClick={handleFinalSave} className="bg-emerald-600 text-white px-10 py-4 rounded-xl font-black text-[10px] uppercase shadow-xl transition-all hover:bg-emerald-700">কনফার্ম সেভ ✓</button>
               )}
@@ -1188,7 +1231,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
             const archiveWaiver = isArchive ? Number(viewingArchiveMemo.meta?.waiver_amount ?? 0) : (memoShort || 0);
 
             const previewMemoNo = () => {
-              if (isArchive) return getMemoNo(viewingArchiveMemo.id, viewingArchiveMemo.created_at, viewingArchiveMemo.meta);
+              if (isArchive) return getMemoNo(viewingArchiveMemo.id, viewingArchiveMemo.created_at, viewingArchiveMemo.meta) + (viewingArchiveMemo._corrected ? ' (সংশোধিত)' : '');
               if (nextMemoSerial) return getMemoNo("", new Date().toISOString(), { daily_serial: nextMemoSerial });
               return `INV-${new Date().getFullYear().toString().slice(-2)}${(new Date().getMonth()+1).toString().padStart(2,'0')}${new Date().getDate().toString().padStart(2,'0')}-...`;
             };
@@ -1350,6 +1393,14 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
             </div>
           </div>
         </div>
+      )}
+      {editingMemo && (
+        <MemoEditModal
+          memo={editingMemo}
+          userName={user.name}
+          onClose={() => setEditingMemo(null)}
+          onSaved={() => { fetchRecentMemos(); loadData(); }}
+        />
       )}
       <PhotoMemoImport
         open={showPhotoMemo}
