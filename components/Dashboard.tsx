@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { isNonCashTx as isWaiverTx } from '../lib/waiver';   // নগদ ছাড়া সব (মকুব, রিপ্লেস মাল, গিফট) আদায়ের যোগফলের বাইরে
 import { Company, UserRole, formatCurrency } from '../types';
+import CountUp from './CountUp';
 import { supabase, mapToDbCompany } from '../lib/supabase';
 
 // Inlined parseAmount to fix Vercel missing utils.ts error
@@ -290,6 +291,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
       <div className={`p-8 md:p-12 rounded-[2.5rem] bg-gradient-to-br ${brandTheme.gradient} text-white shadow-2xl relative overflow-hidden group`}>
         <div className="absolute right-[-40px] top-[-40px] text-[200px] opacity-10 font-bold italic group-hover:scale-110 group-hover:rotate-12 transition-all duration-[3000ms] animate-float pointer-events-none">{brandTheme.icon}</div>
         <div className="absolute inset-0 bg-white/5 backdrop-blur-sm pointer-events-none"></div>
+        <div className="ifza-hero-shine" aria-hidden="true"></div>
         <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.4em] text-white/70 mb-2">Business Dashboard</p>
@@ -315,7 +317,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
           { label: 'আজকের আদায়', val: stats.todayCollection, icon: '💸', color: 'text-emerald-600', bg: 'bg-emerald-50', iconBg: 'bg-emerald-100' },
           { label: 'মোট বকেয়া', val: stats.regularDue, icon: '⏳', color: 'text-rose-600', bg: 'bg-rose-50', iconBg: 'bg-rose-100' }
         ].map((card, i) => (
-          <div key={i} className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1 group relative overflow-hidden">
+          <div key={i} className="ifza-stat bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1 group relative overflow-hidden" style={{ animationDelay: `${0.12 + i * 0.1}s` }}>
             <div className={`absolute top-0 right-0 w-32 h-32 ${card.bg} rounded-bl-[4rem] -z-0 opacity-40 group-hover:scale-125 transition-transform duration-500`}></div>
             <div className="relative z-10 flex flex-col gap-4">
               <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl ${card.color} ${card.iconBg} shadow-sm group-hover:rotate-6 transition-transform`}>
@@ -323,7 +325,7 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
               </div>
               <div>
                 <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1">{card.label}</p>
-                <p className={`text-2xl md:text-3xl font-black tracking-tight ${card.color}`}>{formatCurrency(card.val)}</p>
+                <p className={`text-2xl md:text-3xl font-black tracking-tight ${card.color}`}><CountUp value={card.val} format={formatCurrency} /></p>
               </div>
             </div>
           </div>
@@ -403,14 +405,14 @@ const Dashboard: React.FC<DashboardProps> = ({ company, role }) => {
               { label: 'কোম্পানির কাছে পাওনা কমিশন', val: stats.rebateDue, icon: '💰', color: 'text-amber-600', bg: 'bg-amber-50' }
             ] : [])
           ].map((item, i) => (
-            <div key={i} className={`p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between group hover:shadow-md transition-all ${item.bg}`}>
+            <div key={i} className={`ifza-stat p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between group hover:shadow-md transition-all ${item.bg}`} style={{ animationDelay: `${0.2 + i * 0.06}s` }}>
               <div className="flex items-center gap-4">
                 <div className={`w-10 h-10 rounded-full flex items-center justify-center bg-white shadow-sm text-xl ${item.color} group-hover:scale-110 transition-transform`}>
                   {item.icon}
                 </div>
                 <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">{item.label}</p>
               </div>
-              <p className={`text-lg font-black tracking-tight ${item.color}`}>{formatCurrency(item.val)}</p>
+              <p className={`text-lg font-black tracking-tight ${item.color}`}><CountUp value={item.val} format={formatCurrency} /></p>
             </div>
           ))}
         </div>

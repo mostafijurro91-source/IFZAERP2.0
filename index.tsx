@@ -2,6 +2,9 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
+import { installTapGlow } from './lib/tapGlow';
+
+installTapGlow(); // বোতামে চাপের নরম ঢেউ
 
 // 📲 "হোম স্ক্রিনে বসান" বোতামের জন্য ব্রাউজারের ইনস্টল সুযোগটা ধরে রাখি
 window.addEventListener('beforeinstallprompt', (e: any) => {

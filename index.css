@@ -221,3 +221,56 @@ body {
   .ifza-logo__orbit { opacity: 1; }
   .ifza-nav-item, .ifza-nav-icon, .ifza-nav-arrow { transition: none !important; }
 }
+
+/* ============================================================
+   🌟 আরো কিছু হালকা অ্যানিমেশন (সাদা চেহারা ঠিক রেখে)
+   ============================================================ */
+
+/* পাতা বদলালে ভেতরের অংশগুলো একে একে নরমভাবে উঠে আসে
+   (শুধু শুরুতে নড়ে — শেষে কোনো transform থাকে না, তাই পপ-আপ/মেমো ঘর ঠিক জায়গায় থাকে) */
+.ifza-page > * { animation: ifza-page-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.ifza-page > *:nth-child(2) { animation-delay: 0.07s; }
+.ifza-page > *:nth-child(3) { animation-delay: 0.14s; }
+.ifza-page > *:nth-child(n+4) { animation-delay: 0.2s; }
+@keyframes ifza-page-in { 0% { opacity: 0; transform: translateY(18px); } 100% { opacity: 1; transform: none; } }
+
+/* ওপরের শিরোনাম বদলালে পাশ থেকে আসে */
+.ifza-title-in { animation: ifza-title-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@keyframes ifza-title-in { 0% { opacity: 0; transform: translateX(-10px); } 100% { opacity: 1; transform: none; } }
+
+/* ওপরের সাদা পট্টির নিচে চলতে থাকা পাতলা নীল আলো */
+.ifza-header-line { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; pointer-events: none; }
+.ifza-header-line::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 35%;
+  background: linear-gradient(90deg, transparent, #38bdf8, #2563eb, #38bdf8, transparent);
+  animation: ifza-line-run 4.5s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@keyframes ifza-line-run { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+
+/* ড্যাশবোর্ডের কার্ডগুলো একে একে টুপ করে আসে */
+.ifza-stat { animation: ifza-stat-in 0.6s cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
+@keyframes ifza-stat-in { 0% { opacity: 0; transform: translateY(16px) scale(0.96); } 100% { opacity: 1; transform: none; } }
+
+/* টাকার অঙ্ক গোনা শেষ হলে ছোট্ট একটা ঝাঁকি */
+.ifza-count-done { display: inline-block; animation: ifza-count-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes ifza-count-pop { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+
+/* ড্যাশবোর্ডের রঙিন বড় কার্ডে মাঝে মাঝে আলোর ঝলক */
+.ifza-hero-shine { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.ifza-hero-shine::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: 0; width: 30%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-150%) skewX(-12deg); animation: ifza-hero-sweep 7s 1s ease-in-out infinite; }
+@keyframes ifza-hero-sweep { 0% { transform: translateX(-150%) skewX(-12deg); } 30%, 100% { transform: translateX(450%) skewX(-12deg); } }
+
+/* বোতামে চাপ দিলে নরম নীল ঢেউ (lib/tapGlow.ts) */
+.ifza-tap-glow { position: fixed; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.45), rgba(37, 99, 235, 0.18) 60%, transparent 70%);
+  pointer-events: none; z-index: 2147483647; animation: ifza-tap 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+@keyframes ifza-tap { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(6); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ifza-page > *, .ifza-title-in, .ifza-header-line::after, .ifza-stat, .ifza-count-done, .ifza-hero-shine::after, .ifza-tap-glow { animation: none !important; }
+  .ifza-header-line, .ifza-tap-glow { display: none; }
+}
+@media print {
+  .ifza-page > *, .ifza-stat { animation: none !important; opacity: 1 !important; transform: none !important; }
+  .ifza-header-line, .ifza-hero-shine, .ifza-tap-glow { display: none !important; }
+}

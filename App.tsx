@@ -303,11 +303,12 @@ const App: React.FC = () => {
             📴 নেট নেই: শেষবার দেখা তথ্য দেখাচ্ছে। নতুন মেমো বা জমা নেট এলে করুন।
           </div>
         )}
-        <header className="no-print h-20 bg-white border-b border-slate-200 flex justify-between items-center px-6 md:px-10 shrink-0 z-40 shadow-sm">
+        <header className="no-print h-20 bg-white border-b border-slate-200 flex justify-between items-center px-6 md:px-10 shrink-0 z-40 shadow-sm relative">
+          <span className="ifza-header-line" aria-hidden="true"></span>
           <div className="flex items-center gap-4">
             <button onClick={() => setIsSidebarOpen(true)} className="md:hidden p-2.5 bg-slate-900 text-white rounded-xl shadow-lg">☰</button>
             <div>
-              <h1 className="text-sm font-black text-slate-900 uppercase italic tracking-widest">{activeTab.replace(/_/g, ' ')}</h1>
+              <h1 key={activeTab} className="ifza-title-in text-sm font-black text-slate-900 uppercase italic tracking-widest">{activeTab.replace(/_/g, ' ')}</h1>
               <p className="text-[8px] font-black text-cyan-600 uppercase tracking-[0.2em] mt-1.5 italic">• Node: {selectedCompany}</p>
             </div>
           </div>
@@ -329,7 +330,7 @@ const App: React.FC = () => {
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 md:p-8 custom-scroll bg-[#f8fafc]">
-          <div className="max-w-7xl mx-auto">
+          <div key={activeTab} className="max-w-7xl mx-auto ifza-page">
             {activeTab === 'dashboard' && user.role === 'STAFF' && <Targets user={user} mine />}
             {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <PushSetup />}
             {activeTab === 'dashboard' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SmartPanel company={selectedCompany} user={user} onGo={setActiveTab} />}
