@@ -5,7 +5,7 @@ import { DepositExtras as Extras, ExtraLine, extrasTotals } from '../lib/waiver'
 // 🔁🎁↩️ জমার সাথে নগদ ছাড়া অংশ: দোকান ভাঙা রিপ্লেস মাল দিয়ে টাকা কেটেছে, গিফট বাবদ বাদ, বা ভালো মাল ফেরত দিয়েছে।
 // এগুলো দিয়ে দোকানের বাকি কমে, কিন্তু "আদায়" হিসেবে ধরা হয় না — আদায় মানে শুধু হাতে আসা নগদ টাকা।
 
-type Props = { company: string; value: Extras; onChange: (v: Extras) => void; small?: boolean };
+type Props = { company: string; value: Extras; onChange: (v: Extras) => void; small?: boolean; onSubmit?: () => void; submitting?: boolean; cash?: number };
 
 const tk = (n: number) => '৳' + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('bn-BD');
 
@@ -58,7 +58,7 @@ const Lines: React.FC<{ lines: ExtraLine[]; onRemove: (i: number) => void }> = (
   </div>
 );
 
-const DepositExtras: React.FC<Props> = ({ company, value, onChange, small }) => {
+const DepositExtras: React.FC<Props> = ({ company, value, onChange, small, onSubmit, submitting, cash }) => {
   const t = extrasTotals(value);
   const [open, setOpen] = useState<boolean>(t.total > 0);
   const [products, setProducts] = useState<any[]>([]);
@@ -105,6 +105,14 @@ const DepositExtras: React.FC<Props> = ({ company, value, onChange, small }) => 
       {t.total > 0 && (
         <div className="bg-white rounded-xl p-3 text-[11px] font-black flex justify-between border border-indigo-100">
           <span>নগদ ছাড়া মোট</span><span className="text-indigo-700">{tk(t.total)}</span>
+        </div>
+      )}
+      {t.total > 0 && onSubmit && (
+        <div className="space-y-2">
+          <p className="text-[11px] font-black text-amber-700">⚠️ "+ যোগ" চাপলে শুধু তালিকায় ওঠে, এখনো পাঠানো হয়নি। নিচের সবুজ বোতাম চাপুন, তাহলে অ্যাডমিনের "অপেক্ষমাণ রিকোয়েস্ট" তালিকায় APPROVE-এর জন্য যাবে।</p>
+          <button type="button" disabled={submitting} onClick={onSubmit} className="w-full bg-emerald-600 text-white py-4 rounded-2xl font-black text-sm shadow-lg disabled:opacity-40 active:scale-95">
+            {submitting ? 'পাঠানো হচ্ছে...' : `✅ অনুমোদনের জন্য পাঠান (নগদ ${tk(cash || 0)} + ${tk(t.total)})`}
+          </button>
         </div>
       )}
     </div>

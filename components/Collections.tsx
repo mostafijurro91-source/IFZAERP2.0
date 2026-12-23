@@ -182,10 +182,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
       if (shortNum > 0 && collectionType === 'BOOKING') return alert("বুকিং অগ্রিমে কম দেওয়া (মকুব) লেখা যায় না।");
       if (shortNum > 0 && !isAdmin && shortNum > waiverMax) return alert(`এক বারে সর্বোচ্চ ৳${waiverMax} কম লেখা যায়। এর বেশি হলে পুরোটা বাকি থাকবে, অথবা অ্যাডমিনকে বলুন।`);
       if (shortNum > 0 && !confirm(`জমা ৳${amountNum} আর দোকান কম দিয়েছে ৳${shortNum}।\nঅ্যাডমিন অনুমোদন করলে এই ৳${shortNum} মকুব হিসেবে আলাদা লেখা থাকবে, দোকানের বাকিতে যোগ হবে না। ঠিক আছে?`)) return;
-      if (exOn) {
-         const et = extrasTotals(extras);
-         if (!confirm(`হাতে পাওয়া নগদ: ৳${amountNum.toLocaleString()}\n${extrasSummary(extras).split(' • ').join('\n')}\n\nদোকানের বাকি কমবে মোট ৳${(amountNum + et.total + shortNum).toLocaleString()}, কিন্তু আদায়ে উঠবে শুধু নগদ ৳${amountNum.toLocaleString()}। ঠিক আছে?`)) return;
-      }
+      // রিপ্লেস/গিফট থাকলে আলাদা প্রশ্ন নয়: ফর্মেই হিসাব দেখানো আছে, আর অনুমোদন আলাদা ধাপ
       setIsSaving(true);
       try {
          const submissionTag: string = collectionType === 'BOOKING' ? `[BOOKING] ${user.name}` : user.name;
@@ -234,7 +231,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
          const cashAmt: number = parseAmount(req.amount);
          const ex: Extras = isBooking ? emptyExtras() : requestExtras(req);
          const exT = extrasTotals(ex);
-         if (hasExtras(ex) && !ownEntry && !confirm(`${cleanSubmittedBy} এর জমা:\n💵 নগদ ৳${cashAmt.toLocaleString()}\n${extrasSummary(ex).split(' • ').join('\n')}\n\nOK = সব অনুমোদন (দোকানের বাকি কমবে ৳${(cashAmt + exT.total).toLocaleString()}, আদায়ে উঠবে শুধু নগদ ৳${cashAmt.toLocaleString()})\nCancel = এখন অনুমোদন নয়`)) { setIsSaving(false); return; }
+         // APPROVE চাপাই অনুমোদন; কার্ডে নগদ আর রিপ্লেস/গিফট আলাদা দেখানো থাকে
 
          // শুধু হাতে পাওয়া নগদ টাকাই "আদায়"; নগদ ০ হলে আদায়ের লেনদেন হয় না
          let txData: any = null;
@@ -491,7 +488,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                   )}
 
                   {collectionType === 'REGULAR' && selectedCust && (
-                     <DepositExtras company={mapToDbCompany(targetCompany)} value={extras} onChange={setExtras} />
+                     <DepositExtras company={mapToDbCompany(targetCompany)} value={extras} onChange={setExtras} onSubmit={handleManualSubmit} submitting={isSaving} cash={parseFloat(amount) || 0} />
                   )}
                   {collectionType === 'REGULAR' && selectedCust && hasExtras(extras) && (() => {
                      const cash = parseFloat(amount) || 0; const sh = parseFloat(shortAmt) || 0;

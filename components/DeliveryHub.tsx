@@ -132,7 +132,6 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
     if (isNaN(short) || short < 0) { alert("'কত টাকা কম দিল' ঘরে সঠিক অঙ্ক দিন, না হলে খালি রাখুন"); return; }
     if (short > 0 && !isAdmin && short > waiverMax) { alert(`এক বারে সর্বোচ্চ ৳${waiverMax} কম লেখা যায়। এর বেশি হলে কম অংশটা দোকানের বাকিতে থাকবে।`); return; }
     if (short > 0 && !confirm(`জমা ৳${amount} আর দোকান কম দিয়েছে ৳${short}।\nঅ্যাডমিন অনুমোদন করলে এই ৳${short} মকুব হিসেবে আলাদা লেখা থাকবে। ঠিক আছে?`)) return;
-    if (exOn && !confirm(`হাতে পাওয়া নগদ: ৳${amount.toLocaleString()}\n${extrasSummary(ex).split(' • ').join('\n')}\n\nদোকানের বাকি কমবে মোট ৳${(amount + extrasTotals(ex).total + short).toLocaleString()}, কিন্তু আদায়ে উঠবে শুধু নগদ ৳${amount.toLocaleString()}। ঠিক আছে?`)) return;
 
     try {
       setIsSaving(true);
@@ -350,7 +349,7 @@ const DeliveryHub: React.FC<DeliveryHubProps> = ({ company, user, companies }) =
                                   </button>
                                 );
                               })()}
-                              <DepositExtras small company={memo.company} value={extrasMap[memo.id] || emptyExtras()} onChange={v => setExtrasMap(prev => ({ ...prev, [memo.id]: v }))} />
+                              <DepositExtras small company={memo.company} value={extrasMap[memo.id] || emptyExtras()} onChange={v => setExtrasMap(prev => ({ ...prev, [memo.id]: v }))} onSubmit={() => handleDeposit(memo)} submitting={isSaving} cash={parseFloat(depositAmount[memo.id] || '0') || 0} />
                               <button 
                                 onClick={() => handleDeposit(memo)}
                                 disabled={isSaving}
