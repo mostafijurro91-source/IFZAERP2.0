@@ -228,10 +228,10 @@ body {
 
 /* পাতা বদলালে ভেতরের অংশগুলো একে একে নরমভাবে উঠে আসে
    (শুধু শুরুতে নড়ে — শেষে কোনো transform থাকে না, তাই পপ-আপ/মেমো ঘর ঠিক জায়গায় থাকে) */
-.ifza-page > * { animation: ifza-page-in 1.1s cubic-bezier(0.25, 0.75, 0.3, 1) backwards; }
-.ifza-page > *:nth-child(2) { animation-delay: 0.18s; }
-.ifza-page > *:nth-child(3) { animation-delay: 0.36s; }
-.ifza-page > *:nth-child(n+4) { animation-delay: 0.5s; }
+div.ifza-page > * { animation: ifza-page-in 1.1s cubic-bezier(0.25, 0.75, 0.3, 1) backwards; }
+div.ifza-page > *:nth-child(2) { animation-delay: 0.18s; }
+div.ifza-page > *:nth-child(3) { animation-delay: 0.36s; }
+div.ifza-page > *:nth-child(n+4) { animation-delay: 0.5s; }
 @keyframes ifza-page-in { 0% { opacity: 0; transform: translateY(48px); } 100% { opacity: 1; transform: none; } }
 
 /* ওপরের শিরোনাম বদলালে পাশ থেকে আসে */
