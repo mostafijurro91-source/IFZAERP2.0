@@ -22,6 +22,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.ezihisab.app">
 
+    <!-- Needed when the app falls back to its built-in WebView (phones without a TWA-capable browser). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     
 
     
