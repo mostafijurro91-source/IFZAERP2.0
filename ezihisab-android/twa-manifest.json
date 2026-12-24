@@ -1,0 +1,46 @@
+{
+  "packageId": "com.ezihisab.app",
+  "host": "ezihisab.com",
+  "name": "ইজি হিসাব",
+  "launcherName": "ইজি হিসাব",
+  "display": "standalone",
+  "themeColor": "#0F766E",
+  "themeColorDark": "#0B3B37",
+  "navigationColor": "#FFFFFF",
+  "navigationColorDark": "#000000",
+  "navigationDividerColor": "#FFFFFF",
+  "navigationDividerColorDark": "#000000",
+  "backgroundColor": "#FFFFFF",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://ezihisab.com/icon-512.png",
+  "maskableIconUrl": "https://ezihisab.com/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./ezihisab-upload.keystore",
+    "alias": "ezihisab"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "ezihisab",
+  "webManifestUrl": "https://ezihisab.com/manifest.webmanifest",
+  "fallbackType": "webview",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ezihisab.com/",
+  "minSdkVersion": 24,
+  "orientation": "portrait",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [
+    "www.ezihisab.com"
+  ],
+  "retainedBundles": [],
+  "displayOverride": [],
+  "appVersion": "1.0.0"
+}
