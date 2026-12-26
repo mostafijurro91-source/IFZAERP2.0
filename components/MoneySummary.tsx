@@ -30,6 +30,105 @@ async function monthlyProfit(): Promise<{ avg: number; months: number; thisMonth
   return { avg, months: have.length, thisMonth: by[ym] || 0 };
 }
 
+
+// 🤝 মানুষের কাছ থেকে নেওয়া ধার: কার কাছ থেকে কত নিয়েছি, কত শোধ করেছি। কিছু মোছা হয় না, ভুল লেনদেন "বাতিল" করলে দাগ কাটা থাকে।
+const LoansPanel: React.FC<{ onChange: () => void }> = ({ onChange }) => {
+  const [list, setList] = useState<any[] | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const [add, setAdd] = useState<{ lender: string; amount: string; date: string; phone: string; note: string } | null>(null);
+  const [mv, setMv] = useState<{ id: number; kind: string; amount: string; date: string; note: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = async () => { const { data, error } = await supabase.rpc('ifza_money_loans_list'); if (error) return alert('ধারের তালিকা আনা যায়নি: ' + error.message); setList(data || []); };
+  useEffect(() => { load(); }, []);
+  const num = (v: string) => Number(String(v).replace(/[,\s৳]/g, ''));
+  const doAdd = async () => {
+    if (!add) return; const a = num(add.amount);
+    if (!add.lender.trim()) return alert('যার কাছ থেকে নিয়েছেন তার নাম লিখুন');
+    if (!Number.isFinite(a) || a <= 0) return alert('ঠিক টাকার অঙ্ক লিখুন (শুধু সংখ্যা)');
+    setBusy(true);
+    const { error } = await supabase.rpc('ifza_money_loan_add', { p_lender: add.lender, p_amount: a, p_date: add.date || null, p_phone: add.phone || null, p_note: add.note || null });
+    setBusy(false); if (error) return alert('সেভ হয়নি: ' + error.message);
+    setAdd(null); await load(); onChange();
+  };
+  const doMove = async () => {
+    if (!mv) return; const a = num(mv.amount);
+    if (!Number.isFinite(a) || a <= 0) return alert('ঠিক টাকার অঙ্ক লিখুন (শুধু সংখ্যা)');
+    setBusy(true);
+    const { error } = await supabase.rpc('ifza_money_loan_move', { p_loan: mv.id, p_kind: mv.kind, p_amount: a, p_date: mv.date || null, p_note: mv.note || null });
+    setBusy(false); if (error) return alert('সেভ হয়নি: ' + error.message);
+    setMv(null); await load(); onChange();
+  };
+  const cancelMove = async (m: any) => {
+    const why = window.prompt(`${m.kind === 'TAKE' ? 'নেওয়া' : 'শোধ'} ${tk(m.amount)} বাতিল করবেন? মোছা হবে না, দাগ কাটা থাকবে। কেন বাতিল (ঐচ্ছিক):`, '');
+    if (why === null) return;
+    const { error } = await supabase.rpc('ifza_money_loan_move_cancel', { p_move: m.id, p_note: why || null });
+    if (error) return alert('হয়নি: ' + error.message);
+    await load(); onChange();
+  };
+  const total = (list || []).reduce((s, l) => s + Math.max(Number(l.left) || 0, 0), 0);
+  return (
+    <div className="rounded-2xl border-2 border-rose-200 p-4 mt-4">
+      <div className="flex flex-wrap items-center gap-2 mb-2">
+        <h3 className="font-black text-rose-600">🤝 মানুষের কাছ থেকে নেওয়া ধার</h3>
+        <span className="ml-auto font-black">মোট শোধ বাকি {tk(total)}</span>
+      </div>
+      {list === null ? <div className="text-sm text-slate-400">আনছি…</div> : list.length === 0 && !add ? <p className="text-sm text-slate-500">এখনো কোনো ধার লেখা হয়নি।</p> : null}
+      {(list || []).map(l => {
+        const left = Number(l.left) || 0;
+        return (
+          <div key={l.id} className="border-b last:border-0 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex-1 min-w-[160px]">
+                <div className="font-bold">{l.lender}{l.phone ? <span className="text-xs text-slate-500"> · {l.phone}</span> : null}</div>
+                <div className="text-[11px] text-slate-500">নিয়েছি {tk(l.taken)} · শোধ করেছি {tk(l.repaid)}{l.note ? ` · ${l.note}` : ''}</div>
+              </div>
+              <b className={left > 0 ? 'text-rose-600 text-lg' : 'text-emerald-700'}>{left > 0 ? `বাকি ${tk(left)}` : 'পুরো শোধ ✅'}</b>
+              <div className="flex gap-1 no-print">
+                <button onClick={() => setMv({ id: l.id, kind: 'REPAY', amount: '', date: bdToday(), note: '' })} className="bg-emerald-600 text-white px-3 py-2 rounded-xl text-xs font-black">শোধ দিলাম</button>
+                <button onClick={() => setMv({ id: l.id, kind: 'TAKE', amount: '', date: bdToday(), note: '' })} className="border px-3 py-2 rounded-xl text-xs font-bold">আরও নিলাম</button>
+                <button onClick={() => setOpen(open === l.id ? null : l.id)} className="border px-3 py-2 rounded-xl text-xs">{open === l.id ? 'বন্ধ' : 'খাতা'}</button>
+              </div>
+            </div>
+            {mv && mv.id === l.id && (
+              <div className="flex flex-wrap gap-2 items-center mt-2 no-print">
+                <span className="text-sm font-bold">{mv.kind === 'REPAY' ? 'কত শোধ দিলেন:' : 'আরও কত নিলেন:'}</span>
+                <input autoFocus inputMode="numeric" value={mv.amount} onChange={x => setMv({ ...mv, amount: x.target.value })} className="border-2 border-slate-800 rounded-xl p-2 w-32 font-black text-right" placeholder="টাকা" />
+                <input type="date" value={mv.date} onChange={x => setMv({ ...mv, date: x.target.value })} className="border rounded-xl p-2 text-sm" />
+                <input value={mv.note} onChange={x => setMv({ ...mv, note: x.target.value })} className="border rounded-xl p-2 w-40 text-sm" placeholder="নোট (ঐচ্ছিক)" />
+                <button disabled={busy} onClick={doMove} className="bg-emerald-600 text-white px-4 py-2 rounded-xl font-black text-sm">সেভ</button>
+                <button onClick={() => setMv(null)} className="border px-3 py-2 rounded-xl text-sm">না</button>
+              </div>
+            )}
+            {open === l.id && (
+              <div className="mt-2 text-xs space-y-1">{(l.moves || []).map((m: any) => (
+                <div key={m.id} className={`flex flex-wrap gap-2 items-center ${m.cancelled ? 'line-through text-slate-400' : ''}`}>
+                  <span>{fdate(m.on)}</span><b>{m.kind === 'TAKE' ? 'নিলাম' : 'শোধ দিলাম'} {tk(m.amount)}</b>
+                  {m.note && <span>({m.note})</span>}{m.by && <span className="text-slate-500">· {m.by}</span>}
+                  {m.cancelled ? <span className="no-underline">বাতিল{m.cancel_note ? `: ${m.cancel_note}` : ''}</span> : <button onClick={() => cancelMove(m)} className="no-print border px-2 py-0.5 rounded text-[10px]">ভুল হলে বাতিল</button>}
+                </div>))}</div>
+            )}
+          </div>
+        );
+      })}
+      <div className="mt-3 no-print">
+        {add ? (
+          <div className="rounded-xl border-2 border-dashed p-3 flex flex-wrap gap-2 items-center">
+            <input autoFocus value={add.lender} onChange={x => setAdd({ ...add, lender: x.target.value })} className="border rounded-xl p-2 flex-1 min-w-[150px]" placeholder="যার কাছ থেকে নিয়েছি (নাম)" />
+            <input inputMode="numeric" value={add.amount} onChange={x => setAdd({ ...add, amount: x.target.value })} className="border-2 border-slate-800 rounded-xl p-2 w-32 font-black text-right" placeholder="কত টাকা" />
+            <input type="date" value={add.date} onChange={x => setAdd({ ...add, date: x.target.value })} className="border rounded-xl p-2 text-sm" />
+            <input inputMode="tel" value={add.phone} onChange={x => setAdd({ ...add, phone: x.target.value })} className="border rounded-xl p-2 w-36 text-sm" placeholder="ফোন (ঐচ্ছিক)" />
+            <input value={add.note} onChange={x => setAdd({ ...add, note: x.target.value })} className="border rounded-xl p-2 w-40 text-sm" placeholder="নোট (ঐচ্ছিক)" />
+            <button disabled={busy} onClick={doAdd} className="bg-emerald-600 text-white px-4 py-2 rounded-xl font-black">সেভ</button>
+            <button onClick={() => setAdd(null)} className="border px-3 py-2 rounded-xl">না</button>
+          </div>
+        ) : (
+          <button onClick={() => setAdd({ lender: '', amount: '', date: bdToday(), phone: '', note: '' })} className="border-2 border-dashed border-rose-300 px-5 py-3 rounded-2xl font-bold">+ নতুন ধার লিখুন</button>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ compact, onOpen }) => {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState('');
@@ -79,6 +178,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
           </div>
           <div className="text-xs text-slate-600 font-bold space-y-1 text-right">
             {!capMissing && loss > 0 && <div>আর আয় করতে হবে: <b>{tk(loss)}</b></div>}
+            {Number(d.loans_total) > 0 && <div>মানুষের ধার শোধ বাকি: <b>{tk(d.loans_total)}</b></div>}
             {months && <div>এই গতিতে প্রায় {months.toLocaleString('bn-BD')} মাস</div>}
             {prev && !capMissing && <div>{fdate(prev.day)} থেকে লস {Number(prev.loss) > loss ? `${tk(Number(prev.loss) - loss)} কমেছে ✅` : Number(prev.loss) < loss ? `${tk(loss - Number(prev.loss))} বেড়েছে` : 'একই আছে'}</div>}
             {missing.length > 0 && <div className="text-amber-700">⚠ {missing.length.toLocaleString('bn-BD')}টা ঘর এখনো লেখা হয়নি</div>}
@@ -169,7 +269,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
   const debtEntries = entries.filter(e => e.side === 'DEBT');
   const capEntries = entries.filter(e => e.side === 'CAPITAL');
   const totalAssets = Number(d.stock_total) + Number(d.dues_total) + Number(d.other_assets);
-  const totalDebts = Number(d.shop_advance) + Number(d.booking_liability) + Number(d.debts);
+  const totalDebts = Number(d.shop_advance) + Number(d.booking_liability) + Number(d.debts) + (Number(d.loans_total) || 0);
 
   return (
     <div className="print-report bg-white p-4 md:p-8 rounded-[2.5rem] shadow-xl border text-slate-900 pb-32">
@@ -232,10 +332,13 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
           <h3 className="font-black text-rose-600 mb-2">➖ আমাকে দিতে হবে</h3>
           {debtEntries.map(e => <React.Fragment key={e.id}>{EntryRow({ e })}</React.Fragment>)}
           <Line label="বুকিংয়ের অগ্রিম (দোকানকে ফ্যান দিতে হবে)" v={Number(d.booking_liability)} sub={`${Number(bk.shops || 0).toLocaleString('bn-BD')} দোকান ${tk(bk.paid || 0)} দিয়েছে, ফ্যান দেওয়া হয়েছে ${Number(bk.given_pcs || 0).toLocaleString('bn-BD')} পিস (${tk(bk.given_value || 0)})। ফ্যান দিলে এটা কমবে।`} />
+          {Line({ label: 'মানুষের কাছ থেকে নেওয়া ধার', v: Number(d.loans_total) || 0, sub: Number(d.loans_count) > 0 ? `${Number(d.loans_count).toLocaleString('bn-BD')} জনের কাছে শোধ বাকি, নিচের তালিকায় নাম ধরে` : 'নিচের "ধার" তালিকায় লিখুন' })}
           {Number(d.shop_advance) > 0 && <Line label="দোকানের জমা অগ্রিম (বাকির চেয়ে বেশি দিয়েছে)" v={Number(d.shop_advance)} sub={dues.filter(x => Number(x.advance) > 0).map(x => `${x.company} ${tk(x.advance)}`).join(' · ')} />}
           <div className="flex justify-between pt-3 font-black"><span>মোট</span><span>{tk(totalDebts)}</span></div>
         </div>
       </div>
+
+      <LoansPanel onChange={load} />
 
       {/* ৫. নিজের পুঁজি */}
       <div className="rounded-2xl border-2 border-slate-800 p-4 mt-4">
@@ -292,6 +395,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
         <div>• মাল: গুদামের স্টক × কেনা দাম। পণ্যে DP লেখা থাকলে DP, না থাকলে ERP-র কেনা দামের নিয়ম (লাইট TP-র ৭.৪% কম, ট্রান্সটেক TP-র ৭% কম, ক্যাবল MRP-র ১৩.৬% কম)। বিক্রির দামে ধরলে পুঁজি বেশি দেখাত, তাই কেনা দাম।</div>
         <div>• দোকানের বাকি: সব মেমো − সব জমা (বুকিং বাদ)। কোনো দোকান বাকির চেয়ে বেশি দিলে সেটা "দোকানের জমা অগ্রিম" হিসেবে দেনায় ধরা।</div>
         <div>• বুকিং: দোকান থেকে নেওয়া অগ্রিম টাকা দেনা, কারণ সেই টাকার ফ্যান এখনো দিতে হবে। বুকিংয়ের টাকা কোম্পানিকে দিয়ে থাকলে "বুকিংয়ের জন্য কোম্পানিকে দেওয়া অগ্রিম" ঘরে লিখুন।</div>
+        <div>• মানুষের ধার: নেওয়া টাকা − শোধ করা টাকা। ভুল লেনদেন "বাতিল" করলে হিসাবে ধরা হয় না, কিন্তু দাগ কাটা থাকে।</div>
         <div>• কোম্পানির দেনা, হাতের নগদ, ব্যাংক আর নিজের পুঁজি ERP জানে না, তাই আপনি লেখেন। প্রতিটা বদল তারিখসহ খাতায় থাকে।</div>
         <div>• গড় মাসিক লাভ "মাসের লাভ-ক্ষতি" পাতার একই নিয়মে, খরচ বাদ দিয়ে। কোম্পানির পাওনা কমিশনও ধরা।</div>
       </div>
