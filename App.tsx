@@ -30,6 +30,7 @@ import MonthlyOffers from './components/MonthlyOffers';
 import CompanyRebate from './components/CompanyRebate';
 import Targets from './components/Targets';
 import ProfitLossReport from './components/ProfitLossReport';
+import MoneySummary from './components/MoneySummary';
 import SmartPanel from './components/SmartPanel';
 import SrChat from './components/SrChat';
 import { playChime } from './lib/chime';
@@ -337,6 +338,7 @@ const App: React.FC = () => {
 
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 md:p-8 custom-scroll bg-[#f8fafc]">
           <div key={activeTab} className="max-w-7xl mx-auto ifza-page">
+            {activeTab === 'dashboard' && user.role === 'ADMIN' && <MoneySummary compact onOpen={() => setActiveTab('money')} />}
             {activeTab === 'dashboard' && user.role === 'STAFF' && <Targets user={user} mine />}
             {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <PushSetup />}
             {activeTab === 'dashboard' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SmartPanel company={selectedCompany} user={user} onGo={setActiveTab} />}
@@ -357,6 +359,7 @@ const App: React.FC = () => {
             {activeTab === 'stock_audit' && user.role === 'ADMIN' && <StockAudit company={selectedCompany} />}
             {activeTab === 'stock_count' && ['ADMIN', 'DELIVERY'].includes(user.role) && <StockCount user={user} />}
             {activeTab === 'monthly_offers' && user.role === 'ADMIN' && <MonthlyOffers companies={companies} />}
+            {activeTab === 'money' && user.role === 'ADMIN' && <MoneySummary />}
             {activeTab === 'profit_loss' && user.role === 'ADMIN' && <ProfitLossReport onBack={() => setActiveTab('dashboard')} />}
             {activeTab === 'company_rebate' && user.role === 'ADMIN' && <CompanyRebate company={selectedCompany} />}
             {activeTab === 'customers' && <Customers company={selectedCompany} role={user.role} userName={user.name} />}

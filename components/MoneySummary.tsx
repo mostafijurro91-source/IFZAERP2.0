@@ -1,0 +1,302 @@
+import React, { useEffect, useState } from 'react';
+import { supabase, bdToday } from '../lib/supabase';
+
+// 💰 আমার পুঁজি ও লাভ-লস: মাল + দোকানের বাকি + আপনার লেখা ঘর (নগদ, ব্যাংক, কোম্পানির দেনা, নিজের পুঁজি) মিলিয়ে
+// ব্যবসায় এখন আসলে কত আছে, পুঁজির তুলনায় কত লস, আর কত আয় করলে লস পূরণ হবে।
+// মাল ধরা হয় কেনা দামে (DP; DP না থাকলে ERP-র কেনা দামের নিয়ম)। কিছুই মোছা হয় না: ঘর "বাদ দিন" করলে খাতায় থেকে যায়।
+
+const tk = (n: number) => (n < 0 ? '−৳' : '৳') + Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-IN');
+const lakh = (n: number) => { const a = Math.abs(Number(n) || 0); return a >= 100000 ? (a / 100000).toFixed(2).replace(/\.?0+$/, '') + ' লাখ' : tk(a).replace('৳', '') ; };
+const COS = ['SQ Light', 'SQ Cables', 'Transtec'];
+const SIDE_NAME: Record<string, string> = { ASSET: 'আমার আছে / পাব', DEBT: 'আমাকে দিতে হবে', CAPITAL: 'আমার নিজের পুঁজি' };
+const fdate = (s?: string | null) => { if (!s) return ''; const d = new Date(s); return isNaN(+d) ? '' : d.toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' }); };
+const daysAgo = (s?: string | null) => (s ? Math.floor((Date.now() - new Date(s).getTime()) / 86400000) : 9999);
+
+type Entry = { id: number; label: string; side: string; amount: number; note?: string; updated_at?: string; updated_by?: string };
+
+// গত ৬টা পুরো মাসের গড় আসল লাভ (লাভ-লোকসান পাতার একই নিয়ম: মালের লাভ + কমিশন − ডেলিভারি − গিফট − অন্যান্য)
+async function monthlyProfit(): Promise<{ avg: number; months: number; thisMonth: number }> {
+  const today = bdToday(); const y = Number(today.slice(0, 4)); const ym = today.slice(0, 7);
+  const [a, b] = await Promise.all([supabase.rpc('ifza_profit_loss', { p_year: y }), supabase.rpc('ifza_profit_loss', { p_year: y - 1 })]);
+  const by: Record<string, number> = {};
+  [...(a.data || []), ...(b.data || [])].forEach((d: any) => {
+    const n = (+d.trade_profit || 0) + (+d.rebate || 0) - (+d.van || 0) - (+d.gift || 0) - (+d.memo_gift || 0) - (+d.other || 0);
+    by[d.ym] = (by[d.ym] || 0) + n;
+  });
+  const past: string[] = []; let yy = y, mm = Number(today.slice(5, 7));
+  for (let i = 0; i < 6; i++) { mm -= 1; if (mm < 1) { mm = 12; yy -= 1; } past.push(`${yy}-${String(mm).padStart(2, '0')}`); }
+  const have = past.filter(k => by[k] !== undefined);
+  const avg = have.length ? have.reduce((s, k) => s + by[k], 0) / have.length : 0;
+  return { avg, months: have.length, thisMonth: by[ym] || 0 };
+}
+
+const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ compact, onOpen }) => {
+  const [d, setD] = useState<any>(null);
+  const [err, setErr] = useState('');
+  const [mp, setMp] = useState<{ avg: number; months: number; thisMonth: number } | null>(null);
+  const [edit, setEdit] = useState<Record<number, { amount: string; note: string }>>({});
+  const [adding, setAdding] = useState<{ label: string; side: string; amount: string; note: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState<any[] | null>(null);
+  const [hidden, setHidden] = useState<Entry[] | null>(null);
+
+  const load = async () => {
+    const { data, error } = await supabase.rpc('ifza_money_summary', { p_save: true });
+    if (error) { setErr(error.message); return; }
+    setErr(''); setD(data);
+  };
+  useEffect(() => { load(); monthlyProfit().then(setMp).catch(() => setMp(null)); }, []);
+
+  if (err) return compact ? null : <div className="p-6 bg-rose-50 border border-rose-200 rounded-2xl font-bold text-rose-700">হিসাব আনা যায়নি: {err}</div>;
+  if (!d) return compact ? null : <div className="p-10 text-center font-bold text-slate-400">হিসাব হচ্ছে…</div>;
+
+  const entries: Entry[] = d.entries || [];
+  const capital = Number(d.capital) || 0;
+  const loss = Number(d.loss) || 0;
+  const net = Number(d.net_worth) || 0;
+  const missing = entries.filter(e => !e.updated_at);
+  const capMissing = capital <= 0;
+  const months = mp && mp.avg > 0 && loss > 0 ? Math.ceil(loss / mp.avg) : null;
+  const hist: any[] = (d.history || []).filter((h: any) => Number(h.capital) > 0);
+  const prev = hist.find((h: any) => h.day !== d.day);
+  const first = hist.length ? hist[hist.length - 1] : null;
+
+  const headline = capMissing
+    ? { cls: 'bg-amber-50 border-amber-300', title: 'পুঁজির ঘরে টাকা লিখলে লস দেখাবে', big: `ব্যবসায় এখন আছে ${tk(net)}`, color: 'text-amber-700' }
+    : loss > 0
+      ? { cls: 'bg-rose-50 border-rose-300', title: 'পুঁজির তুলনায় লস হয়ে আছে', big: tk(loss), color: 'text-rose-600' }
+      : { cls: 'bg-emerald-50 border-emerald-300', title: 'পুঁজির চেয়ে বেশি আছে (লাভে আছেন)', big: tk(-loss), color: 'text-emerald-700' };
+
+  // ===== ড্যাশবোর্ডের ছোট কার্ড =====
+  if (compact) {
+    return (
+      <button onClick={onOpen} className={`w-full text-left rounded-[2rem] border-2 p-5 mb-6 ${headline.cls}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-black text-slate-500">💰 আমার পুঁজি ও লাভ-লস</div>
+            <div className="text-sm font-bold text-slate-700 mt-1">{headline.title}</div>
+            <div className={`text-3xl font-black ${headline.color}`}>{headline.big}</div>
+          </div>
+          <div className="text-xs text-slate-600 font-bold space-y-1 text-right">
+            {!capMissing && loss > 0 && <div>আর আয় করতে হবে: <b>{tk(loss)}</b></div>}
+            {months && <div>এই গতিতে প্রায় {months.toLocaleString('bn-BD')} মাস</div>}
+            {prev && !capMissing && <div>{fdate(prev.day)} থেকে লস {Number(prev.loss) > loss ? `${tk(Number(prev.loss) - loss)} কমেছে ✅` : Number(prev.loss) < loss ? `${tk(loss - Number(prev.loss))} বেড়েছে` : 'একই আছে'}</div>}
+            {missing.length > 0 && <div className="text-amber-700">⚠ {missing.length.toLocaleString('bn-BD')}টা ঘর এখনো লেখা হয়নি</div>}
+            <div className="underline">পুরো হিসাব দেখুন ➔</div>
+          </div>
+        </div>
+      </button>
+    );
+  }
+
+  const saveEntry = async (e: Entry) => {
+    const v = edit[e.id]; if (!v) return;
+    const amt = Number(String(v.amount).replace(/[,\s৳]/g, ''));
+    if (!Number.isFinite(amt) || amt < 0) return alert('ঠিক টাকার অঙ্ক লিখুন (শুধু সংখ্যা)');
+    setBusy(true);
+    const { error } = await supabase.rpc('ifza_money_entry_save', { p_id: e.id, p_label: e.label, p_side: e.side, p_amount: amt, p_note: v.note || null });
+    setBusy(false);
+    if (error) return alert('সেভ হয়নি: ' + error.message);
+    setEdit(x => { const y = { ...x }; delete y[e.id]; return y; }); load(); setLog(null);
+  };
+  const addEntry = async () => {
+    if (!adding) return;
+    const amt = Number(String(adding.amount).replace(/[,\s৳]/g, ''));
+    if (!adding.label.trim()) return alert('ঘরের নাম লিখুন');
+    if (!Number.isFinite(amt) || amt < 0) return alert('ঠিক টাকার অঙ্ক লিখুন (শুধু সংখ্যা)');
+    setBusy(true);
+    const { error } = await supabase.rpc('ifza_money_entry_save', { p_id: null, p_label: adding.label, p_side: adding.side, p_amount: amt, p_note: adding.note || null });
+    setBusy(false);
+    if (error) return alert('সেভ হয়নি: ' + error.message);
+    setAdding(null); load(); setLog(null);
+  };
+  const setActive = async (e: Entry, active: boolean) => {
+    if (!active && !window.confirm(`"${e.label}" হিসাব থেকে বাদ দেবেন? মোছা হবে না, নিচে "বাদ দেওয়া ঘর" অংশে থেকে যাবে।`)) return;
+    const { error } = await supabase.rpc('ifza_money_entry_active', { p_id: e.id, p_active: active });
+    if (error) return alert('হয়নি: ' + error.message);
+    load(); setLog(null); setHidden(null);
+  };
+  const openLog = async () => {
+    const { data, error } = await supabase.rpc('ifza_money_entry_log', { p_id: null });
+    if (error) return alert(error.message);
+    setLog(data || []);
+    // বাদ দেওয়া ঘরগুলো: লগের শেষ অবস্থা থেকে
+    const last: Record<number, any> = {};
+    (data || []).forEach((h: any) => { if (!last[h.entry_id]) last[h.entry_id] = h; });
+    const shownIds = new Set(entries.map(e => e.id));
+    setHidden(Object.values(last).filter((h: any) => h.active === false && !shownIds.has(h.entry_id)).map((h: any) => ({ id: h.entry_id, label: h.label, side: h.side, amount: Number(h.new_amount) || 0 })));
+  };
+
+  const EntryRow = ({ e }: { e: Entry }) => {
+    const ed = edit[e.id]; const old = daysAgo(e.updated_at);
+    return (
+      <div className={`flex flex-wrap items-center gap-2 py-3 border-b last:border-0 ${!e.updated_at ? 'bg-amber-50 -mx-3 px-3 rounded-xl' : ''}`}>
+        <div className="flex-1 min-w-[180px]">
+          <div className="font-bold text-sm">{e.label}</div>
+          <div className="text-[11px] text-slate-500">
+            {!e.updated_at ? <span className="text-amber-700 font-bold">⚠ এখনো লেখা হয়নি</span>
+              : <>শেষ বদল {fdate(e.updated_at)}{e.updated_by ? ` · ${e.updated_by}` : ''}{old > 7 && <span className="text-amber-700 font-bold"> · {old.toLocaleString('bn-BD')} দিন আগের, ঠিক আছে কিনা দেখুন</span>}</>}
+            {e.note && <div>{e.note}</div>}
+          </div>
+        </div>
+        {ed ? (
+          <div className="flex flex-wrap gap-2 items-center no-print">
+            <input autoFocus inputMode="numeric" value={ed.amount} onChange={x => setEdit(s => ({ ...s, [e.id]: { ...ed, amount: x.target.value } }))} className="border-2 border-slate-800 rounded-xl p-2 w-36 font-black text-right" placeholder="টাকা" />
+            <input value={ed.note} onChange={x => setEdit(s => ({ ...s, [e.id]: { ...ed, note: x.target.value } }))} className="border rounded-xl p-2 w-44 text-sm" placeholder="নোট (ঐচ্ছিক)" />
+            <button disabled={busy} onClick={() => saveEntry(e)} className="bg-emerald-600 text-white px-4 py-2 rounded-xl font-black text-sm">সেভ</button>
+            <button onClick={() => setEdit(s => { const y = { ...s }; delete y[e.id]; return y; })} className="border px-3 py-2 rounded-xl text-sm">না</button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <b className="text-lg">{tk(e.amount)}</b>
+            <button onClick={() => setEdit(s => ({ ...s, [e.id]: { amount: e.amount ? String(e.amount) : '', note: e.note || '' } }))} className="no-print bg-slate-900 text-white px-3 py-2 rounded-xl text-xs font-black">✏️ লিখুন</button>
+            <button onClick={() => setActive(e, false)} className="no-print border px-2 py-2 rounded-xl text-[11px] text-slate-500">বাদ দিন</button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const Line = ({ label, v, sub, minus }: { label: string; v: number; sub?: string; minus?: boolean }) => (
+    <div className="flex justify-between gap-3 py-2 border-b last:border-0">
+      <div><div className="text-sm font-bold">{label}</div>{sub && <div className="text-[11px] text-slate-500">{sub}</div>}</div>
+      <b className={minus ? 'text-rose-600' : ''}>{minus ? '− ' : ''}{tk(v)}</b>
+    </div>
+  );
+
+  const stock = (d.stock || []) as any[]; const dues = (d.dues || []) as any[]; const bk = d.booking || {};
+  const assetEntries = entries.filter(e => e.side === 'ASSET');
+  const debtEntries = entries.filter(e => e.side === 'DEBT');
+  const capEntries = entries.filter(e => e.side === 'CAPITAL');
+  const totalAssets = Number(d.stock_total) + Number(d.dues_total) + Number(d.other_assets);
+  const totalDebts = Number(d.shop_advance) + Number(d.booking_liability) + Number(d.debts);
+
+  return (
+    <div className="print-report bg-white p-4 md:p-8 rounded-[2.5rem] shadow-xl border text-slate-900 pb-32">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <h2 className="text-2xl font-black">💰 আমার পুঁজি ও লাভ-লস</h2>
+        <span className="text-xs text-slate-500">{fdate(d.day)} পর্যন্ত, প্রতিবার খুললে নতুন করে হিসাব হয়</span>
+        <button onClick={() => window.print()} className="ml-auto border px-5 py-3 rounded-xl font-bold no-print">🖨 প্রিন্ট</button>
+      </div>
+
+      {/* ১. মূল ফল */}
+      <div className={`rounded-[2rem] border-2 p-5 mb-4 ${headline.cls}`}>
+        <div className="text-sm font-bold text-slate-600">{headline.title}</div>
+        <div className={`text-4xl font-black ${headline.color}`}>{headline.big}</div>
+        {!capMissing && <div className="text-xs text-slate-600 mt-2">আপনার পুঁজি {tk(capital)} − ব্যবসায় এখন আছে {tk(net)} = {loss > 0 ? 'লস' : 'লাভ'} {tk(Math.abs(loss))}</div>}
+        {capMissing && <div className="text-xs text-slate-700 mt-2">নিচে "আমার নিজের পুঁজি" ঘরে ব্যবসায় নিজের যত টাকা দিয়েছেন লিখুন। তখন লস বা লাভ দেখাবে।</div>}
+      </div>
+
+      {/* ২. কত আয় করতে হবে (রিমেনিং) */}
+      {!capMissing && loss > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+          <div className="rounded-2xl border-2 border-slate-800 p-4">
+            <div className="text-xs font-bold text-slate-500">লস পূরণে আর আয় করতে হবে</div>
+            <div className="text-2xl font-black">{tk(loss)}</div>
+            <div className="text-[11px] text-slate-500">খরচ বাদ দিয়ে আসল লাভ ({lakh(loss)})</div>
+          </div>
+          <div className="rounded-2xl border p-4">
+            <div className="text-xs font-bold text-slate-500">গড় মাসিক আসল লাভ</div>
+            <div className="text-2xl font-black">{mp ? tk(mp.avg) : '…'}</div>
+            <div className="text-[11px] text-slate-500">{mp ? `গত ${mp.months.toLocaleString('bn-BD')} মাসের গড়, লাভ-লোকসান পাতা থেকে` : ''}{months ? ` · এই গতিতে প্রায় ${months.toLocaleString('bn-BD')} মাস লাগবে` : mp && mp.avg <= 0 ? ' · এখন গড়ে লাভ হচ্ছে না' : ''}</div>
+          </div>
+          <div className="rounded-2xl border p-4">
+            <div className="text-xs font-bold text-slate-500">লস কমছে নাকি বাড়ছে</div>
+            {prev ? <>
+              <div className={`text-2xl font-black ${Number(prev.loss) >= loss ? 'text-emerald-700' : 'text-rose-600'}`}>{Number(prev.loss) > loss ? `${tk(Number(prev.loss) - loss)} কমেছে` : Number(prev.loss) < loss ? `${tk(loss - Number(prev.loss))} বেড়েছে` : 'একই আছে'}</div>
+              <div className="text-[11px] text-slate-500">{fdate(prev.day)}-এর তুলনায়{first && first.day !== prev.day ? ` · ${fdate(first.day)} থেকে মোট ${Number(first.loss) >= loss ? 'কমেছে' : 'বেড়েছে'} ${tk(Math.abs(Number(first.loss) - loss))}` : ''}</div>
+            </> : <div className="text-sm text-slate-500 mt-1">কাল থেকে দেখাবে। প্রতিদিনের হিসাব জমা থাকছে।</div>}
+          </div>
+        </div>
+      )}
+
+      {missing.length > 0 && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-300 p-4 mb-4 text-sm">
+          <b>⚠ {missing.length.toLocaleString('bn-BD')}টা ঘর এখনো লেখা হয়নি:</b> {missing.map(m => m.label).join(', ')}। এগুলো না লিখলে হিসাব পুরো ঠিক হবে না। কোম্পানির দেনা আর হাতের টাকা বদলালে এখানে নতুন অঙ্ক লিখে দেবেন।
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* ৩. আমার আছে / পাব */}
+        <div className="rounded-2xl border p-4">
+          <h3 className="font-black text-emerald-700 mb-2">➕ আমার আছে / আমি পাব</h3>
+          <Line label="গুদামের মাল (কেনা দামে)" v={Number(d.stock_total)} sub={stock.map(s => `${s.company} ${lakh(s.value)}`).join(' · ')} />
+          <Line label="দোকানের বাকি (দোকান আমাকে দেবে)" v={Number(d.dues_total)} sub={dues.map(x => `${x.company} ${lakh(x.due)} (${Number(x.shops).toLocaleString('bn-BD')} দোকান)`).join(' · ')} />
+          {Number(d.old_dues) > 0 && <div className="text-[11px] text-amber-700 font-bold -mt-1 mb-1">এর মধ্যে {tk(d.old_dues)} এমন দোকানের, যারা ৬ মাসের বেশি এক টাকাও দেয়নি। এগুলো ওঠা কঠিন হতে পারে।</div>}
+          {assetEntries.map(e => <React.Fragment key={e.id}>{EntryRow({ e })}</React.Fragment>)}
+          <div className="flex justify-between pt-3 font-black"><span>মোট</span><span>{tk(totalAssets)}</span></div>
+        </div>
+
+        {/* ৪. আমাকে দিতে হবে */}
+        <div className="rounded-2xl border p-4">
+          <h3 className="font-black text-rose-600 mb-2">➖ আমাকে দিতে হবে</h3>
+          {debtEntries.map(e => <React.Fragment key={e.id}>{EntryRow({ e })}</React.Fragment>)}
+          <Line label="বুকিংয়ের অগ্রিম (দোকানকে ফ্যান দিতে হবে)" v={Number(d.booking_liability)} sub={`${Number(bk.shops || 0).toLocaleString('bn-BD')} দোকান ${tk(bk.paid || 0)} দিয়েছে, ফ্যান দেওয়া হয়েছে ${Number(bk.given_pcs || 0).toLocaleString('bn-BD')} পিস (${tk(bk.given_value || 0)})। ফ্যান দিলে এটা কমবে।`} />
+          {Number(d.shop_advance) > 0 && <Line label="দোকানের জমা অগ্রিম (বাকির চেয়ে বেশি দিয়েছে)" v={Number(d.shop_advance)} sub={dues.filter(x => Number(x.advance) > 0).map(x => `${x.company} ${tk(x.advance)}`).join(' · ')} />}
+          <div className="flex justify-between pt-3 font-black"><span>মোট</span><span>{tk(totalDebts)}</span></div>
+        </div>
+      </div>
+
+      {/* ৫. নিজের পুঁজি */}
+      <div className="rounded-2xl border-2 border-slate-800 p-4 mt-4">
+        <h3 className="font-black mb-2">🏦 আমার নিজের পুঁজি</h3>
+        {capEntries.map(e => <React.Fragment key={e.id}>{EntryRow({ e })}</React.Fragment>)}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm mt-3">
+          <div className="rounded-xl bg-slate-50 p-3">আমার আছে / পাব<br /><b>{tk(totalAssets)}</b></div>
+          <div className="rounded-xl bg-slate-50 p-3">− আমাকে দিতে হবে<br /><b>{tk(totalDebts)}</b></div>
+          <div className="rounded-xl bg-slate-50 p-3">= ব্যবসায় এখন আসলে আছে<br /><b className={net < 0 ? 'text-rose-600' : ''}>{tk(net)}</b></div>
+        </div>
+      </div>
+
+      {/* ৬. নতুন ঘর */}
+      <div className="mt-4 no-print">
+        {adding ? (
+          <div className="rounded-2xl border-2 border-dashed p-4 flex flex-wrap gap-2 items-center">
+            <input value={adding.label} onChange={x => setAdding({ ...adding, label: x.target.value })} className="border rounded-xl p-2 flex-1 min-w-[180px]" placeholder="ঘরের নাম, যেমন: অমুকের কাছে ধার" />
+            <select value={adding.side} onChange={x => setAdding({ ...adding, side: x.target.value })} className="border rounded-xl p-2 font-bold">
+              <option value="ASSET">{SIDE_NAME.ASSET}</option><option value="DEBT">{SIDE_NAME.DEBT}</option><option value="CAPITAL">{SIDE_NAME.CAPITAL}</option>
+            </select>
+            <input inputMode="numeric" value={adding.amount} onChange={x => setAdding({ ...adding, amount: x.target.value })} className="border-2 border-slate-800 rounded-xl p-2 w-36 font-black text-right" placeholder="টাকা" />
+            <input value={adding.note} onChange={x => setAdding({ ...adding, note: x.target.value })} className="border rounded-xl p-2 w-44 text-sm" placeholder="নোট (ঐচ্ছিক)" />
+            <button disabled={busy} onClick={addEntry} className="bg-emerald-600 text-white px-4 py-2 rounded-xl font-black">সেভ</button>
+            <button onClick={() => setAdding(null)} className="border px-3 py-2 rounded-xl">না</button>
+          </div>
+        ) : (
+          <button onClick={() => setAdding({ label: '', side: 'DEBT', amount: '', note: '' })} className="border-2 border-dashed px-5 py-3 rounded-2xl font-bold">+ নতুন ঘর যোগ করুন</button>
+        )}
+      </div>
+
+      {/* ৭. প্রতিদিনের লস / বদলের খাতা */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-6">
+        <div className="rounded-2xl border p-4">
+          <h3 className="font-black mb-2">📅 প্রতিদিনের হিসাব</h3>
+          {hist.length === 0 ? <p className="text-sm text-slate-500">পুঁজির ঘর লেখার পর থেকে প্রতিদিনের লস এখানে জমা হবে।</p> : (
+            <table className="w-full text-sm"><thead><tr className="text-left text-slate-500"><th className="py-1">তারিখ</th><th className="text-right">ব্যবসায় আছে</th><th className="text-right">লস / লাভ</th></tr></thead>
+              <tbody>{hist.slice(0, 30).map((h: any) => (
+                <tr key={h.day} className="border-t"><td className="py-1">{fdate(h.day)}</td><td className="text-right">{tk(h.net_worth)}</td>
+                  <td className={`text-right font-bold ${Number(h.loss) > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{Number(h.loss) > 0 ? 'লস ' : 'লাভ '}{tk(Math.abs(Number(h.loss)))}</td></tr>))}</tbody></table>
+          )}
+        </div>
+        <div className="rounded-2xl border p-4 no-print">
+          <h3 className="font-black mb-2">📜 কে কবে কোন ঘর বদলেছে</h3>
+          {log === null ? <button onClick={openLog} className="border px-4 py-2 rounded-xl font-bold text-sm">খাতা দেখুন</button> : log.length === 0 ? <p className="text-sm text-slate-500">এখনো কিছু বদলানো হয়নি।</p> : (
+            <div className="max-h-80 overflow-auto text-xs space-y-1">{log.map((h: any, i: number) => (
+              <div key={i} className="border-b py-1"><b>{h.label}</b>: {h.old_amount == null ? 'নতুন ' : `${tk(h.old_amount)} → `}{tk(h.new_amount)}{h.note ? ` (${h.note})` : ''}<div className="text-slate-500">{new Date(h.changed_at).toLocaleString('bn-BD')}{h.changed_by ? ` · ${h.changed_by}` : ''}</div></div>))}</div>
+          )}
+          {hidden && hidden.length > 0 && <div className="mt-3"><div className="font-bold text-sm">বাদ দেওয়া ঘর</div>{hidden.map(h => (
+            <div key={h.id} className="flex justify-between items-center text-sm py-1"><span className="line-through text-slate-500">{h.label} {tk(h.amount)}</span><button onClick={() => setActive(h, true)} className="border px-2 py-1 rounded-lg text-xs">আবার হিসাবে ধরুন</button></div>))}</div>}
+        </div>
+      </div>
+
+      <div className="text-[11px] text-slate-500 mt-6 space-y-1">
+        <div>• মাল: গুদামের স্টক × কেনা দাম। পণ্যে DP লেখা থাকলে DP, না থাকলে ERP-র কেনা দামের নিয়ম (লাইট TP-র ৭.৪% কম, ট্রান্সটেক TP-র ৭% কম, ক্যাবল MRP-র ১৩.৬% কম)। বিক্রির দামে ধরলে পুঁজি বেশি দেখাত, তাই কেনা দাম।</div>
+        <div>• দোকানের বাকি: সব মেমো − সব জমা (বুকিং বাদ)। কোনো দোকান বাকির চেয়ে বেশি দিলে সেটা "দোকানের জমা অগ্রিম" হিসেবে দেনায় ধরা।</div>
+        <div>• বুকিং: দোকান থেকে নেওয়া অগ্রিম টাকা দেনা, কারণ সেই টাকার ফ্যান এখনো দিতে হবে। বুকিংয়ের টাকা কোম্পানিকে দিয়ে থাকলে "বুকিংয়ের জন্য কোম্পানিকে দেওয়া অগ্রিম" ঘরে লিখুন।</div>
+        <div>• কোম্পানির দেনা, হাতের নগদ, ব্যাংক আর নিজের পুঁজি ERP জানে না, তাই আপনি লেখেন। প্রতিটা বদল তারিখসহ খাতায় থাকে।</div>
+        <div>• গড় মাসিক লাভ "মাসের লাভ-ক্ষতি" পাতার একই নিয়মে, খরচ বাদ দিয়ে। কোম্পানির পাওনা কমিশনও ধরা।</div>
+      </div>
+    </div>
+  );
+};
+
+export default MoneySummary;
