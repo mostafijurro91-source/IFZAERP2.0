@@ -432,7 +432,11 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
         <div className="rounded-2xl border p-4">
           <h3 className="font-black text-rose-600 mb-2">➖ আমাকে দিতে হবে</h3>
           {debtEntries.map(e => <React.Fragment key={e.id}>{EntryRow({ e })}</React.Fragment>)}
-          <Line label="বুকিংয়ের অগ্রিম (দোকানকে ফ্যান দিতে হবে)" v={Number(d.booking_liability)} sub={`${Number(bk.shops || 0).toLocaleString('bn-BD')} দোকান ${tk(bk.paid || 0)} দিয়েছে, ফ্যান দেওয়া হয়েছে ${Number(bk.given_pcs || 0).toLocaleString('bn-BD')} পিস (${tk(bk.given_value || 0)})। ফ্যান দিলে এটা কমবে।`} />
+          {d.booking_excluded ? (
+            <div className="py-2 border-b text-[11px] text-slate-500">বুকিং খাতা ({Number(bk.shops || 0).toLocaleString('bn-BD')} দোকান, জমা {tk(bk.paid || 0)}) লসের হিসাবে ধরা হয়নি, আপনার কথামতো। বুকিং থেকে নিজের নেওয়া টাকা উপরের আলাদা ঘরে ধরা আছে।</div>
+          ) : (
+            <Line label="বুকিংয়ের অগ্রিম (দোকানকে ফ্যান দিতে হবে)" v={Number(d.booking_liability)} sub={`${Number(bk.shops || 0).toLocaleString('bn-BD')} দোকান ${tk(bk.paid || 0)} দিয়েছে, ফ্যান দেওয়া হয়েছে ${Number(bk.given_pcs || 0).toLocaleString('bn-BD')} পিস (${tk(bk.given_value || 0)})।`} />
+          )}
           {Line({ label: 'কোম্পানি পাবে', v: Number(d.company_owe) || 0, sub: (d.company || []).length ? (d.company || []).map((x: any) => `${x.company} ${Number(x.balance) >= 0 ? tk(x.balance) : 'আমাকে দেবে ' + tk(-x.balance)}`).join(' · ') : 'নিচের "কোম্পানির খাতা"-য় লিখুন' })}
           {Line({ label: 'মানুষের কাছ থেকে নেওয়া ধার', v: Number(d.loans_total) || 0, sub: Number(d.loans_count) > 0 ? `${Number(d.loans_count).toLocaleString('bn-BD')} জনের কাছে শোধ বাকি, নিচের তালিকায় নাম ধরে` : 'নিচের "ধার" তালিকায় লিখুন' })}
           {Number(d.shop_advance) > 0 && <Line label="দোকানের জমা অগ্রিম (বাকির চেয়ে বেশি দিয়েছে)" v={Number(d.shop_advance)} sub={dues.filter(x => Number(x.advance) > 0).map(x => `${x.company} ${tk(x.advance)}`).join(' · ')} />}
@@ -497,7 +501,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
       <div className="text-[11px] text-slate-500 mt-6 space-y-1">
         <div>• মাল: গুদামের স্টক × কেনা দাম। পণ্যে DP লেখা থাকলে DP, না থাকলে ERP-র কেনা দামের নিয়ম (লাইট TP-র ৭.৪% কম, ট্রান্সটেক TP-র ৭% কম, ক্যাবল MRP-র ১৩.৬% কম)। বিক্রির দামে ধরলে পুঁজি বেশি দেখাত, তাই কেনা দাম।</div>
         <div>• দোকানের বাকি: সব মেমো − সব জমা (বুকিং বাদ)। কোনো দোকান বাকির চেয়ে বেশি দিলে সেটা "দোকানের জমা অগ্রিম" হিসেবে দেনায় ধরা।</div>
-        <div>• বুকিং: দোকান থেকে নেওয়া অগ্রিম টাকা দেনা, কারণ সেই টাকার ফ্যান এখনো দিতে হবে। বুকিংয়ের টাকা কোম্পানিকে দিয়ে থাকলে কোম্পানির খাতায় "টাকা দিলাম" দিয়ে লিখুন, নোটে "বুকিং" লিখে দিন।</div>
+        <div>• বুকিং: আপনার নিয়মে বুকিং খাতার টাকা লসের হিসাবে ধরা হয় না। শুধু বুকিংয়ের টাকা থেকে নিজে যা নিয়েছেন, সেটা "বুকিংয়ের টাকা থেকে আমার নেওয়া" ঘরে দেনা হিসেবে ধরা। ওই টাকা ফেরত দিলে ঘরের অঙ্ক কমিয়ে দেবেন।</div>
         <div>• মানুষের ধার: নেওয়া টাকা − শোধ করা টাকা। ভুল লেনদেন "বাতিল" করলে হিসাবে ধরা হয় না, কিন্তু দাগ কাটা থাকে।</div>
         <div>• কোম্পানি পাবে: কোম্পানির খাতার শুরুর বাকি + সব ক্রেডিট − টাকা দেওয়া − কমিশন কাটা − মাল ফেরত। কোনো মাসের হিসাব বদলায় না, শুধু নতুন লেনদেন যোগ হয়।</div>
         <div>• কোম্পানির খাতা, হাতের নগদ, ব্যাংক আর নিজের পুঁজি ERP জানে না, তাই আপনি লেখেন। প্রতিটা বদল তারিখসহ খাতায় থাকে।</div>
