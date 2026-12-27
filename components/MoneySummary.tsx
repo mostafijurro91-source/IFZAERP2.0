@@ -239,14 +239,15 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
   const missing = [...entries.filter(e => !e.updated_at), ...((d.company || []).length === 0 ? [{ id: -1, label: 'কোম্পানির খাতা (কোম্পানি কত পাবে)', side: 'DEBT', amount: 0 } as Entry] : [])];
   const capMissing = capital <= 0;
   const months = mp && mp.avg > 0 && loss > 0 ? Math.ceil(loss / mp.avg) : null;
-  const hist: any[] = (d.history || []).filter((h: any) => Number(h.capital) > 0);
+  const hist: any[] = d.history || [];
   const prev = hist.find((h: any) => h.day !== d.day);
   const first = hist.length ? hist[hist.length - 1] : null;
 
-  const headline = capMissing
-    ? { cls: 'bg-amber-50 border-amber-300', title: 'পুঁজির ঘরে টাকা লিখলে লস দেখাবে', big: `ব্যবসায় এখন আছে ${tk(net)}`, color: 'text-amber-700' }
-    : loss > 0
-      ? { cls: 'bg-rose-50 border-rose-300', title: 'পুঁজির তুলনায় লস হয়ে আছে', big: tk(loss), color: 'text-rose-600' }
+  // পুঁজি না লিখলেও লস দেখাই: পুঁজি ০ ধরলে লস = দিতে হবে − আছে। পুঁজি লিখলে লস সেই পরিমাণ বাড়ে।
+  const headline = loss > 0
+    ? { cls: 'bg-rose-50 border-rose-300', title: capMissing ? 'লস হয়ে আছে (নিজের পুঁজি এখনো ধরা হয়নি)' : 'পুঁজির তুলনায় লস হয়ে আছে', big: tk(loss), color: 'text-rose-600' }
+    : capMissing
+      ? { cls: 'bg-amber-50 border-amber-300', title: 'পুঁজির ঘরে টাকা লিখলে লস বা লাভ দেখাবে', big: `ব্যবসায় এখন আছে ${tk(net)}`, color: 'text-amber-700' }
       : { cls: 'bg-emerald-50 border-emerald-300', title: 'পুঁজির চেয়ে বেশি আছে (লাভে আছেন)', big: tk(-loss), color: 'text-emerald-700' };
 
   // ===== ড্যাশবোর্ডের ছোট কার্ড =====
@@ -260,11 +261,11 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
             <div className={`text-3xl font-black ${headline.color}`}>{headline.big}</div>
           </div>
           <div className="text-xs text-slate-600 font-bold space-y-1 text-right">
-            {!capMissing && loss > 0 && <div>আর আয় করতে হবে: <b>{tk(loss)}</b></div>}
+            {loss > 0 && <div>আর আয় করতে হবে: <b>{tk(loss)}</b></div>}
             {Number(d.company_owe) > 0 && <div>কোম্পানি পাবে: <b>{tk(d.company_owe)}</b></div>}
             {Number(d.loans_total) > 0 && <div>মানুষের ধার শোধ বাকি: <b>{tk(d.loans_total)}</b></div>}
             {months && <div>এই গতিতে প্রায় {months.toLocaleString('bn-BD')} মাস</div>}
-            {prev && !capMissing && <div>{fdate(prev.day)} থেকে লস {Number(prev.loss) > loss ? `${tk(Number(prev.loss) - loss)} কমেছে ✅` : Number(prev.loss) < loss ? `${tk(loss - Number(prev.loss))} বেড়েছে` : 'একই আছে'}</div>}
+            {prev && <div>{fdate(prev.day)} থেকে লস {Number(prev.loss) > loss ? `${tk(Number(prev.loss) - loss)} কমেছে ✅` : Number(prev.loss) < loss ? `${tk(loss - Number(prev.loss))} বেড়েছে` : 'একই আছে'}</div>}
             {missing.length > 0 && <div className="text-amber-700">⚠ {missing.length.toLocaleString('bn-BD')}টা ঘর এখনো লেখা হয়নি</div>}
             <div className="underline">পুরো হিসাব দেখুন ➔</div>
           </div>
@@ -375,16 +376,19 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
         <button onClick={() => window.print()} className="ml-auto border px-5 py-3 rounded-xl font-bold no-print">🖨 প্রিন্ট</button>
       </div>
 
-      {/* ১. মূল ফল */}
+      {/* ১. মূল ফল: পাতার একদম উপরে */}
       <div className={`rounded-[2rem] border-2 p-5 mb-4 ${headline.cls}`}>
+        <div className="text-xs font-black text-slate-500 mb-1">📌 হিসাবের ফল</div>
         <div className="text-sm font-bold text-slate-600">{headline.title}</div>
         <div className={`text-4xl font-black ${headline.color}`}>{headline.big}</div>
-        {!capMissing && <div className="text-xs text-slate-600 mt-2">আপনার পুঁজি {tk(capital)} − ব্যবসায় এখন আছে {tk(net)} = {loss > 0 ? 'লস' : 'লাভ'} {tk(Math.abs(loss))}</div>}
-        {capMissing && <div className="text-xs text-slate-700 mt-2">নিচে "আমার নিজের পুঁজি" ঘরে ব্যবসায় নিজের যত টাকা দিয়েছেন লিখুন। তখন লস বা লাভ দেখাবে।</div>}
+        {loss > 0 && <div className="text-base font-black text-slate-800 mt-1">লস পূরণে আর আয় করতে হবে: {tk(loss)}</div>}
+        <div className="text-xs text-slate-600 mt-2">আমার আছে / পাব {tk(totalAssets)} − আমাকে দিতে হবে {tk(totalDebts)} = ব্যবসায় এখন আছে {tk(net)}</div>
+        {!capMissing && <div className="text-xs text-slate-600">আমার নিজের পুঁজি {tk(capital)} − ব্যবসায় এখন আছে {tk(net)} = {loss > 0 ? 'লস' : 'লাভ'} {tk(Math.abs(loss))}</div>}
+        {capMissing && <div className="text-xs text-amber-700 font-bold mt-1">"আমার নিজের পুঁজি" ঘরে ব্যবসায় নিজের যত টাকা দিয়েছেন লিখলে লস সেই পরিমাণ বাড়বে। হাতের নগদ আর ব্যাংকের টাকা লিখলে লস কমবে।</div>}
       </div>
 
       {/* ২. কত আয় করতে হবে (রিমেনিং) */}
-      {!capMissing && loss > 0 && (
+      {loss > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
           <div className="rounded-2xl border-2 border-slate-800 p-4">
             <div className="text-xs font-bold text-slate-500">লস পূরণে আর আয় করতে হবে</div>
