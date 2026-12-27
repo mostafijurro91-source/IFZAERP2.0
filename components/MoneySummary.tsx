@@ -15,11 +15,12 @@ const daysAgo = (s?: string | null) => (s ? Math.floor((Date.now() - new Date(s)
 type Entry = { id: number; label: string; side: string; amount: number; note?: string; updated_at?: string; updated_by?: string };
 
 // গত ৬টা পুরো মাসের গড় আসল লাভ (লাভ-লোকসান পাতার একই নিয়ম: মালের লাভ + কমিশন − ডেলিভারি − গিফট − অন্যান্য)
-async function monthlyProfit(): Promise<{ avg: number; months: number; thisMonth: number }> {
+async function monthlyProfit(): Promise<{ avg: number; months: number; thisMonth: number; rebate: Record<string, number> }> {
   const today = bdToday(); const y = Number(today.slice(0, 4)); const ym = today.slice(0, 7);
   const [a, b] = await Promise.all([supabase.rpc('ifza_profit_loss', { p_year: y }), supabase.rpc('ifza_profit_loss', { p_year: y - 1 })]);
-  const by: Record<string, number> = {};
+  const by: Record<string, number> = {}; const rebate: Record<string, number> = {};
   [...(a.data || []), ...(b.data || [])].forEach((d: any) => {
+    rebate[d.ym] = (rebate[d.ym] || 0) + (+d.rebate || 0);
     const n = (+d.trade_profit || 0) + (+d.rebate || 0) - (+d.van || 0) - (+d.gift || 0) - (+d.memo_gift || 0) - (+d.other || 0);
     by[d.ym] = (by[d.ym] || 0) + n;
   });
@@ -27,7 +28,7 @@ async function monthlyProfit(): Promise<{ avg: number; months: number; thisMonth
   for (let i = 0; i < 6; i++) { mm -= 1; if (mm < 1) { mm = 12; yy -= 1; } past.push(`${yy}-${String(mm).padStart(2, '0')}`); }
   const have = past.filter(k => by[k] !== undefined);
   const avg = have.length ? have.reduce((s, k) => s + by[k], 0) / have.length : 0;
-  return { avg, months: have.length, thisMonth: by[ym] || 0 };
+  return { avg, months: have.length, thisMonth: by[ym] || 0, rebate };
 }
 
 
@@ -132,7 +133,7 @@ const LoansPanel: React.FC<{ onChange: () => void }> = ({ onChange }) => {
 const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ compact, onOpen }) => {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState('');
-  const [mp, setMp] = useState<{ avg: number; months: number; thisMonth: number } | null>(null);
+  const [mp, setMp] = useState<{ avg: number; months: number; thisMonth: number; rebate: Record<string, number> } | null>(null);
   const [edit, setEdit] = useState<Record<number, { amount: string; note: string }>>({});
   const [adding, setAdding] = useState<{ label: string; side: string; amount: string; note: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -227,16 +228,27 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
     setHidden(Object.values(last).filter((h: any) => h.active === false && !shownIds.has(h.entry_id)).map((h: any) => ({ id: h.entry_id, label: h.label, side: h.side, amount: Number(h.new_amount) || 0 })));
   };
 
+  // কমিশন মাসে মাসে বদলায়: কোম্পানি সাধারণত ১–২ মাস পরে দেয়, তাই ERP-র হিসাবে গত মাস আর এই মাসের কমিশন দেখাই
+  const ymNow = bdToday().slice(0, 7);
+  const ymPrev = (() => { let y = Number(ymNow.slice(0, 4)), m = Number(ymNow.slice(5, 7)) - 1; if (m < 1) { m = 12; y -= 1; } return `${y}-${String(m).padStart(2, '0')}`; })();
+  const MN = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+  const mName = (ym: string) => MN[Number(ym.slice(5, 7)) - 1];
+  const commEst = mp ? Math.round((mp.rebate[ymPrev] || 0) + (mp.rebate[ymNow] || 0)) : 0;
+  const isMonthly = (e: Entry) => e.side === 'ASSET' && e.label.includes('কমিশন');
+  const bdYm = (iso?: string) => (iso ? new Date(new Date(iso).getTime() + 6 * 3600 * 1000).toISOString().slice(0, 7) : '');
+
   const EntryRow = ({ e }: { e: Entry }) => {
     const ed = edit[e.id]; const old = daysAgo(e.updated_at);
+    const monthly = isMonthly(e); const staleMonth = monthly && e.updated_at && bdYm(e.updated_at) !== ymNow;
     return (
       <div className={`flex flex-wrap items-center gap-2 py-3 border-b last:border-0 ${!e.updated_at ? 'bg-amber-50 -mx-3 px-3 rounded-xl' : ''}`}>
         <div className="flex-1 min-w-[180px]">
           <div className="font-bold text-sm">{e.label}</div>
           <div className="text-[11px] text-slate-500">
             {!e.updated_at ? <span className="text-amber-700 font-bold">⚠ এখনো লেখা হয়নি</span>
-              : <>শেষ বদল {fdate(e.updated_at)}{e.updated_by ? ` · ${e.updated_by}` : ''}{old > 7 && <span className="text-amber-700 font-bold"> · {old.toLocaleString('bn-BD')} দিন আগের, ঠিক আছে কিনা দেখুন</span>}</>}
+              : <>শেষ বদল {fdate(e.updated_at)}{e.updated_by ? ` · ${e.updated_by}` : ''}{staleMonth ? <span className="text-amber-700 font-bold"> · {mName(ymNow)} মাসে এখনো বদলানো হয়নি</span> : !monthly && old > 7 && <span className="text-amber-700 font-bold"> · {old.toLocaleString('bn-BD')} দিন আগের, ঠিক আছে কিনা দেখুন</span>}</>}
             {e.note && <div>{e.note}</div>}
+            {monthly && <div className="text-sky-700">প্রতি মাসে বদলায়। কোম্পানি কমিশন দিলে বা নতুন মাসের কমিশন যোগ হলে নতুন অঙ্ক লিখুন, আগের অঙ্ক খাতায় থেকে যায়।{commEst > 0 && <> ERP-র হিসাবে {mName(ymPrev)} আর {mName(ymNow)} মাসের কমিশন মোট {tk(commEst)} (SQ Light ও Transtec; ক্যাবলের % আলাদা যোগ করবেন)।</>}</div>}
           </div>
         </div>
         {ed ? (
@@ -250,6 +262,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
           <div className="flex items-center gap-2">
             <b className="text-lg">{tk(e.amount)}</b>
             <button onClick={() => setEdit(s => ({ ...s, [e.id]: { amount: e.amount ? String(e.amount) : '', note: e.note || '' } }))} className="no-print bg-slate-900 text-white px-3 py-2 rounded-xl text-xs font-black">✏️ লিখুন</button>
+            {monthly && commEst > 0 && <button onClick={() => setEdit(s => ({ ...s, [e.id]: { amount: String(commEst), note: `ERP-র হিসাবে ${mName(ymPrev)}+${mName(ymNow)} মাসের কমিশন` } }))} className="no-print border border-sky-400 text-sky-700 px-2 py-2 rounded-xl text-[11px] font-bold">ERP-র অঙ্ক বসান</button>}
             <button onClick={() => setActive(e, false)} className="no-print border px-2 py-2 rounded-xl text-[11px] text-slate-500">বাদ দিন</button>
           </div>
         )}
