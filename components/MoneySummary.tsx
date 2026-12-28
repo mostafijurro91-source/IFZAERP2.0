@@ -59,7 +59,7 @@ const CompanyBook: React.FC<{ onChange: () => void }> = ({ onChange }) => {
     await load(); onChange();
   };
   return (
-    <div className="rounded-2xl border-2 border-indigo-200 p-4 mt-4">
+    <div id="money-company" className="rounded-2xl border-2 border-indigo-200 p-4 mt-4 scroll-mt-24">
       <h3 className="font-black text-indigo-700 mb-1">🏭 কোম্পানির খাতা (কোম্পানি কত পাবে)</h3>
       <p className="text-[11px] text-slate-500 mb-2">কোম্পানি যে মাসে যত ক্রেডিট দেয় (৫ লাখ, ৩ লাখ, ১০ লাখ), সেটা "ক্রেডিট নিলাম" দিয়ে তারিখসহ লিখুন। টাকা দিলে, কমিশন কেটে দিলে বা মাল ফেরত দিলে সেটাও লিখুন। চলতি বাকি নিজে থেকে হিসাব হয়।</p>
       {list === null && <div className="text-sm text-slate-400">আনছি…</div>}
@@ -150,7 +150,7 @@ const LoansPanel: React.FC<{ onChange: () => void }> = ({ onChange }) => {
   };
   const total = (list || []).reduce((s, l) => s + Math.max(Number(l.left) || 0, 0), 0);
   return (
-    <div className="rounded-2xl border-2 border-rose-200 p-4 mt-4">
+    <div id="money-loans" className="rounded-2xl border-2 border-rose-200 p-4 mt-4 scroll-mt-24">
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <h3 className="font-black text-rose-600">🤝 মানুষের কাছ থেকে নেওয়া ধার</h3>
         <span className="ml-auto font-black">মোট শোধ বাকি {tk(total)}</span>
@@ -387,6 +387,19 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
         {capMissing && <div className="text-xs text-amber-700 font-bold mt-1">"আমার নিজের পুঁজি" ঘরে ব্যবসায় নিজের যত টাকা দিয়েছেন লিখলে লস সেই পরিমাণ বাড়বে। হাতের নগদ আর ব্যাংকের টাকা লিখলে লস কমবে।</div>}
       </div>
 
+      {/* দ্রুত যাওয়ার বোতাম: ফোনে নিচের অংশ খুঁজতে না হয় */}
+      <div className="no-print grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+        {[
+          ['money-have', '💵 হাতে নগদ / ব্যাংক'],
+          ['money-company', '🏭 কোম্পানিকে টাকা দিলাম / ক্রেডিট'],
+          ['money-loans', '🤝 মানুষের ধার'],
+          ['money-capital', '🏦 নিজের পুঁজি'],
+        ].map(([id, label]) => (
+          <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="rounded-2xl border-2 border-slate-300 bg-white px-3 py-3 text-sm font-black text-left">{label} ➔</button>
+        ))}
+      </div>
+
       {/* ২. কত আয় করতে হবে (রিমেনিং) */}
       {loss > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
@@ -418,7 +431,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* ৩. আমার আছে / পাব */}
-        <div className="rounded-2xl border p-4">
+        <div id="money-have" className="rounded-2xl border p-4 scroll-mt-24">
           <h3 className="font-black text-emerald-700 mb-2">➕ আমার আছে / আমি পাব</h3>
           <Line label="গুদামের মাল (কেনা দামে)" v={Number(d.stock_total)} sub={stock.map(s => `${s.company} ${lakh(s.value)}`).join(' · ')} />
           <Line label="দোকানের বাকি (দোকান আমাকে দেবে)" v={Number(d.dues_total)} sub={dues.map(x => `${x.company} ${lakh(x.due)} (${Number(x.shops).toLocaleString('bn-BD')} দোকান)`).join(' · ')} />
@@ -446,7 +459,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
       <LoansPanel onChange={load} />
 
       {/* ৫. নিজের পুঁজি */}
-      <div className="rounded-2xl border-2 border-slate-800 p-4 mt-4">
+      <div id="money-capital" className="rounded-2xl border-2 border-slate-800 p-4 mt-4 scroll-mt-24">
         <h3 className="font-black mb-2">🏦 আমার নিজের পুঁজি</h3>
         {capEntries.map(e => <React.Fragment key={e.id}>{EntryRow({ e })}</React.Fragment>)}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm mt-3">
