@@ -365,7 +365,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
   const assetEntries = entries.filter(e => e.side === 'ASSET');
   const debtEntries = entries.filter(e => e.side === 'DEBT');
   const capEntries = entries.filter(e => e.side === 'CAPITAL');
-  const totalAssets = Number(d.stock_total) + Number(d.dues_total) + Number(d.other_assets) + (Number(d.company_due_me) || 0);
+  const totalAssets = Number(d.stock_total) + (Number(d.replace_total) || 0) + Number(d.dues_total) + Number(d.other_assets) + (Number(d.company_due_me) || 0);
   const totalDebts = Number(d.shop_advance) + Number(d.booking_liability) + Number(d.debts) + (Number(d.loans_total) || 0) + (Number(d.company_owe) || 0);
 
   return (
@@ -434,6 +434,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
         <div id="money-have" className="rounded-2xl border p-4 scroll-mt-24">
           <h3 className="font-black text-emerald-700 mb-2">➕ আমার আছে / আমি পাব</h3>
           <Line label="গুদামের মাল (কেনা দামে)" v={Number(d.stock_total)} sub={stock.map(s => `${s.company} ${lakh(s.value)}`).join(' · ')} />
+          <Line label="রিপ্লেসের মাল (কেনা দামে, কোম্পানি ভালো মাল ফেরত দেবে)" v={Number(d.replace_total) || 0} sub={((d.replace || []) as any[]).map((r: any) => `${r.company}: হাতে ${Number(r.hand_pcs).toLocaleString('bn-BD')} পিস ${lakh(r.hand_value)}, কোম্পানির কাছে ${Number(r.co_pcs).toLocaleString('bn-BD')} পিস ${lakh(r.co_value)}`).join(' · ') || 'স্টক মিলানো পাতায় "রিপ্লেস হাতে" আর "কোম্পানির কাছে পাওনা" বসালে এখানে দেখাবে'} />
           <Line label="দোকানের বাকি (দোকান আমাকে দেবে)" v={Number(d.dues_total)} sub={dues.map(x => `${x.company} ${lakh(x.due)} (${Number(x.shops).toLocaleString('bn-BD')} দোকান)`).join(' · ')} />
           {Number(d.old_dues) > 0 && <div className="text-[11px] text-amber-700 font-bold -mt-1 mb-1">এর মধ্যে {tk(d.old_dues)} এমন দোকানের, যারা ৬ মাসের বেশি এক টাকাও দেয়নি। এগুলো ওঠা কঠিন হতে পারে।</div>}
           {Number(d.company_due_me) > 0 && Line({ label: 'কোম্পানি আমাকে দেবে (বেশি টাকা দেওয়া আছে)', v: Number(d.company_due_me) })}
