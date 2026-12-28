@@ -25,7 +25,6 @@ import { supabase, checkSupabaseConnection, db } from './lib/supabase';
 };
 import CompanySettings from './components/CompanySettings';
 import StockAudit from './components/StockAudit';
-import StockCount from './components/StockCount';
 import MonthlyOffers from './components/MonthlyOffers';
 import CompanyRebate from './components/CompanyRebate';
 import Targets from './components/Targets';
@@ -42,7 +41,7 @@ import IfzaLogo from './components/IfzaLogo';
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [showLogin, setShowLogin] = useState(false);
-  const [activeTab, setActiveTab] = useState(() => { const q = new URLSearchParams(window.location.search).get('tab'); const t = q || localStorage.getItem('ifza_active_tab') || 'dashboard'; if (q) { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ } } if (t === 'github_sync') return 'team'; if (t === 'sr_orders') return 'chat'; if (t === 'team_chat') { try { localStorage.setItem('ifza_chat_view', 'team'); } catch { /* ignore */ } return 'chat'; } if (t === 'portal_order' || t === 'portal_order_history') return 'portal_dashboard'; return t; });
+  const [activeTab, setActiveTab] = useState(() => { const q = new URLSearchParams(window.location.search).get('tab'); const t = q || localStorage.getItem('ifza_active_tab') || 'dashboard'; if (q) { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ } } if (t === 'github_sync') return 'team'; if (t === 'stock_count') return 'stock_audit'; if (t === 'sr_orders') return 'chat'; if (t === 'team_chat') { try { localStorage.setItem('ifza_chat_view', 'team'); } catch { /* ignore */ } return 'chat'; } if (t === 'portal_order' || t === 'portal_order_history') return 'portal_dashboard'; return t; });
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
@@ -357,7 +356,7 @@ const App: React.FC = () => {
             {activeTab === 'delivery_hub' && <DeliveryHub company={selectedCompany} user={user} companies={companies} />}
             {activeTab === 'inventory' && <Inventory company={selectedCompany} role={user.role} />}
             {activeTab === 'stock_audit' && user.role === 'ADMIN' && <StockAudit company={selectedCompany} />}
-            {activeTab === 'stock_count' && ['ADMIN', 'DELIVERY'].includes(user.role) && <StockCount user={user} />}
+            {/* গুদাম গণনা পাতা মালিকের কথায় বন্ধ (২৮ ডিসে): তথ্য ডেটাবেসে রাখা আছে */}
             {activeTab === 'monthly_offers' && user.role === 'ADMIN' && <MonthlyOffers companies={companies} />}
             {activeTab === 'money' && user.role === 'ADMIN' && <MoneySummary />}
             {activeTab === 'profit_loss' && user.role === 'ADMIN' && <ProfitLossReport onBack={() => setActiveTab('dashboard')} />}
