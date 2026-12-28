@@ -15,7 +15,8 @@ import TeamChat, { teamUnreadCount } from './TeamChat';
 // SR শুধু নিজের কথোপকথন দেখে (ডাটাবেসের নিয়মেই আটকানো); অ্যাডমিন সবারটা দেখে।
 // ডেলিভারি ম্যান সব অর্ডার আর অর্ডারের নিচের কথা দেখেন, মাল গোছানো/ডেলিভারি হয়েছে চাপেন (SR-অ্যাডমিনের সাধারণ কথা দেখেন না)।
 
-interface OrderLine { product_id: string; name: string; qty: number; price: number; amount: number; raw?: string }
+// kind 'REPLACE' = দোকানের খারাপ মাল বদলে ভালো মাল দেওয়া (দাম ০, মোট বিলে ধরা হয় না; মেমোতে রিপ্লেস লাইন হয়)
+interface OrderLine { product_id: string; name: string; qty: number; price: number; amount: number; raw?: string; kind?: 'REPLACE' }
 interface OrderData { company: string; shop_id: string; shop_name: string; shop_address?: string; rate_mode?: RateMode; lines: OrderLine[]; total: number; note?: string }
 interface Msg {
   id: number; created_at: string; staff_id: string; sender_id: string; sender_name: string; from_admin: boolean; body: string; read_at: string | null;
@@ -52,6 +53,7 @@ const OrderCard: React.FC<CardProps> = ({ m, user, notes, busy, showNotes, onSta
   const cancelled = st === 'CANCELLED';
   const ds = m.delivery_status || null;
   const canNote = isAdmin || isDelivery || m.staff_id === user.id;
+  const rpPcs = (o.lines || []).filter(l => l.kind === 'REPLACE').reduce((s, l) => s + (Number(l.qty) || 0), 0);
   const sendNote = async () => {
     const b = noteText.trim(); if (!b) return;
     setSendingNote(true);
@@ -74,7 +76,13 @@ const OrderCard: React.FC<CardProps> = ({ m, user, notes, busy, showNotes, onSta
       </div>
       <table className="w-full text-[12px]">
         <tbody>
-          {(o.lines || []).map((l, i) => (
+          {(o.lines || []).map((l, i) => l.kind === 'REPLACE' ? (
+            <tr key={i} className="border-b border-cyan-100 bg-cyan-50">
+              <td className="px-3 py-1.5 font-bold text-slate-800"><span className="text-[10px] font-black text-white bg-cyan-600 rounded px-1.5 py-0.5 mr-1">🔄 রিপ্লেস</span>{l.name}</td>
+              <td className="px-1 py-1.5 text-right font-black text-cyan-800 whitespace-nowrap">{l.qty} পিস</td>
+              <td className="px-3 py-1.5 text-right font-black text-cyan-800 whitespace-nowrap">বদলে দিন</td>
+            </tr>
+          ) : (
             <tr key={i} className="border-b border-slate-100">
               <td className="px-3 py-1.5 font-bold text-slate-800">{l.name}</td>
               <td className="px-1 py-1.5 text-right font-bold text-slate-500 whitespace-nowrap">{l.qty} × {tk(l.price)}</td>
@@ -87,6 +95,7 @@ const OrderCard: React.FC<CardProps> = ({ m, user, notes, busy, showNotes, onSta
         <span className="text-[12px] font-black text-slate-600">মোট বিল</span>
         <span className="text-[16px] font-black text-slate-900">{tk(o.total)}</span>
       </div>
+      {rpPcs > 0 && <p className="px-3 py-1.5 text-[12px] font-black text-cyan-800 bg-cyan-50 border-t border-cyan-100">🔄 রিপ্লেস {rpPcs} পিস: ভালো মাল দিন, দোকানের খারাপ মাল ফেরত আনুন (বিলে ধরা হয়নি)</p>}
       {o.note && <p className="px-3 py-1 text-[12px] font-bold text-slate-600">📝 {o.note}</p>}
       {(st === 'DONE' || st === 'CANCELLED') && m.order_status_by && <p className="px-3 pb-1 text-[10px] font-bold text-slate-400">{statusBn[st]} — {m.order_status_by}{m.order_status_at ? `, ${timeBn(m.order_status_at)}` : ''}</p>}
       {ds && m.delivery_status_by && <p className="px-3 pb-1 text-[10px] font-bold text-slate-400">{delivBn[ds]} — {m.delivery_status_by}{m.delivery_status_at ? `, ${timeBn(m.delivery_status_at)}` : ''}</p>}
@@ -242,7 +251,7 @@ const ChatMain: React.FC<Props> = ({ user, onOpenMemo }) => {
     if (!o || !onOpenMemo) return;
     localStorage.setItem('ifza_pending_chat_order', JSON.stringify({
       msgId: m.id, company: o.company, customerId: o.shop_id,
-      items: (o.lines || []).map(l => ({ id: l.product_id, qty: Number(l.qty) || 0, price: Number(l.price) || 0 })),
+      items: (o.lines || []).map(l => ({ id: l.product_id, qty: Number(l.qty) || 0, price: l.kind === 'REPLACE' ? 0 : (Number(l.price) || 0), ...(l.kind === 'REPLACE' ? { action: 'REPLACE' } : {}) })),
     }));
     onOpenMemo(o.company);
   };
@@ -449,7 +458,9 @@ const PushBanner: React.FC = () => {
 
 // ───────────────────────── অর্ডার লেখার ঘর ─────────────────────────
 
-interface DraftLine { key: string; raw: string; query: string; productId: string; qty: number; price: number; priceEdited: boolean; note: string; options: { id: string; name: string }[] }
+interface DraftLine { key: string; raw: string; query: string; productId: string; qty: number; price: number; priceEdited: boolean; note: string; options: { id: string; name: string }[]; replace?: boolean }
+// লাইনে "রিপ্লেস" লিখলে সেটা রিপ্লেসের লাইন ধরা হয় (যেমন: ইকো 5 ওয়াট 3 পিস রিপ্লেস)
+const RP_WORD = /(রি\s*প্লে[সছশ]|রিপ্লেইস|replace?ment|replace|\brp\b|বদলি|বদল)/gi;
 
 const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; defaultCompany: string; onClose: () => void; onSent: (m: Msg) => void }> = ({ user, staffId, isAdmin, defaultCompany, onClose, onSent }) => {
   const [allProducts, setAllProducts] = useState<any[]>([]);
@@ -539,9 +550,14 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
   const buildLines = (txt: string, keepOld: DraftLine[]) => {
     const parsed = parseOrderText(txt);
     const used = new Set<string>();
-    const built = parsed.map((pl, i): DraftLine => {
-      const old = keepOld.find(o => o.raw === pl.raw && !used.has(o.key));
+    const built = parsed.map((pl0, i): DraftLine => {
+      const old = keepOld.find(o => o.raw === pl0.raw && !used.has(o.key));
       if (old) { used.add(old.key); return old; }
+      // "রিপ্লেস" শব্দ থাকলে সেটা বাদ দিয়ে পণ্য মেলাই, আর লাইনটা রিপ্লেস ধরি
+      const isRp = new RegExp(RP_WORD.source, 'i').test(pl0.raw);
+      const cleaned = isRp ? pl0.raw.replace(RP_WORD, ' ').replace(/\s+/g, ' ').trim() : '';
+      const reparsed = isRp && cleaned ? parseOrderText(cleaned)[0] : undefined;
+      const pl = reparsed ? { ...reparsed, raw: pl0.raw } : pl0;
       const main = bestMatches(pl.query, products, 5);
       const alt = pl.altQuery ? bestMatches(pl.altQuery, products, 5) : [];
       const mainTop = main[0]?.score || 0;
@@ -556,7 +572,7 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
       else if (pick.length > 1 && top.score - pick[1].score < 0.05) note = 'কাছাকাছি একাধিক পণ্য — ঠিকটা বেছে নিন';
       else if (top.score < 1.6) note = 'মিল দুর্বল — ঠিক পণ্য কি না দেখুন';
       const opts = [...pick, ...(useAlt ? main : alt)].map(x => x.item).filter((x, j, a) => a.findIndex(y => y.id === x.id) === j).slice(0, 6);
-      return { key: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`, raw: pl.raw, query: useAlt && pl.altQuery ? pl.altQuery : pl.query, productId: top?.item.id || '', qty, price: top ? priceOf(top.item.id) : 0, priceEdited: false, note, options: opts.map(o => ({ id: o.id, name: o.name })) };
+      return { key: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`, raw: pl.raw, query: useAlt && pl.altQuery ? pl.altQuery : pl.query, productId: top?.item.id || '', qty, price: top ? priceOf(top.item.id) : 0, priceEdited: false, note, options: opts.map(o => ({ id: o.id, name: o.name })), replace: isRp };
     });
     // হাতে যোগ করা লাইনগুলো লেখা বদলালেও থেকে যায়
     return [...built, ...keepOld.filter(o => o.raw.startsWith('__manual_'))];
@@ -571,7 +587,8 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
   const removeLine = (key: string) => setLines(ls => ls.filter(l => l.key !== key));
   const addEmpty = () => setLines(ls => [...ls, { key: `${Date.now()}-x`, raw: `__manual_${Date.now()}`, query: '', productId: '', qty: 1, price: 0, priceEdited: false, note: 'পণ্য বেছে নিন', options: [] }]);
 
-  const amount = (l: DraftLine) => Math.round((Number(l.qty) || 0) * (Number(l.price) || 0) * 100) / 100;
+  const amount = (l: DraftLine) => l.replace ? 0 : Math.round((Number(l.qty) || 0) * (Number(l.price) || 0) * 100) / 100;
+  const rpCount = lines.filter(l => l.replace && l.productId && Number(l.qty) > 0).length;
   const okLines = lines.filter(l => l.productId && Number(l.qty) > 0);
   const total = Math.round(okLines.reduce((s, l) => s + amount(l), 0) * 100) / 100;
   const missing = lines.filter(l => !l.productId).length;
@@ -583,14 +600,14 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
     if (okLines.length === 0) return alert('অন্তত একটা পণ্য লিখুন');
     if (missing > 0 && !confirm(`${missing}টা লাইনের পণ্য মেলেনি, সেগুলো বাদ দিয়ে পাঠাবেন?`)) return;
     if (okLines.length > 60) return alert('এক অর্ডারে ৬০টার বেশি পণ্য দেওয়া যায় না, দুই ভাগে পাঠান');
-    if (okLines.some(l => !(Number(l.price) >= 0))) return alert('দাম ঠিক করে দিন');
-    if (!confirm(`${shop.name}-এর অর্ডার (${okLines.length}টা পণ্য, মোট ${tk(total)}) পাঠাবেন?`)) return;
+    if (okLines.some(l => !l.replace && !(Number(l.price) >= 0))) return alert('দাম ঠিক করে দিন');
+    if (!confirm(`${shop.name}-এর অর্ডার (${okLines.length}টা পণ্য${rpCount ? `, এর মধ্যে ${rpCount}টা রিপ্লেস` : ''}, মোট ${tk(total)}) পাঠাবেন?`)) return;
     const order: OrderData = {
       company, shop_id: shop.id, shop_name: shop.name, shop_address: shop.address || '', ...(isTranstecCo(company) ? { rate_mode: rateMode } : {}),
-      lines: okLines.map(l => ({ product_id: l.productId, name: byId.get(l.productId)?.name || '', qty: Number(l.qty), price: Number(l.price), amount: amount(l), raw: l.raw.startsWith('__manual_') ? '' : l.raw.slice(0, 120) })),
+      lines: okLines.map(l => ({ product_id: l.productId, name: byId.get(l.productId)?.name || '', qty: Number(l.qty), price: l.replace ? 0 : Number(l.price), amount: amount(l), raw: l.raw.startsWith('__manual_') ? '' : l.raw.slice(0, 120), ...(l.replace ? { kind: 'REPLACE' as const } : {}) })),
       total, ...(note.trim() ? { note: note.trim().slice(0, 300) } : {}),
     };
-    const body = [`🧾 অর্ডার: ${shop.name} (${company})`, ...order.lines.map(l => `• ${l.name} × ${l.qty} = ${tk(l.amount)}`), `মোট: ${tk(total)}`, ...(order.note ? [`নোট: ${order.note}`] : [])].join('\n').slice(0, 2000);
+    const body = [`🧾 অর্ডার: ${shop.name} (${company})`, ...order.lines.map(l => l.kind === 'REPLACE' ? `• 🔄 রিপ্লেস: ${l.name} × ${l.qty}` : `• ${l.name} × ${l.qty} = ${tk(l.amount)}`), `মোট: ${tk(total)}`, ...(order.note ? [`নোট: ${order.note}`] : [])].join('\n').slice(0, 2000);
     setSaving(true);
     const { data, error } = await supabase.from('ifza_messages')
       .insert([{ staff_id: staffId, sender_id: user.id, from_admin: isAdmin, body, kind: 'order', order_data: order }]).select().single();
@@ -657,7 +674,7 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
             <div>
               <p className="text-[11px] font-black text-slate-500 mb-1">৩. মাল লিখুন — প্রতি লাইনে একটা (বা কমা দিয়ে)</p>
               <textarea value={orderText} onChange={e => setOrderText(e.target.value)} rows={4}
-                placeholder={'যেমন:\nইকো 5 ওয়াট 20 পিস\nমিস্ত্রি ২ গ্যাং সুইচ ১০টা'}
+                placeholder={'যেমন:\nইকো 5 ওয়াট 20 পিস\nমিস্ত্রি ২ গ্যাং সুইচ ১০টা\nইকো 9 ওয়াট 3 পিস রিপ্লেস'}
                 className="w-full border border-slate-200 rounded-xl p-3 text-[14px] font-bold" />
               <div className="flex flex-wrap gap-2 mt-2">
                 <label className={`px-3 py-2 rounded-xl border font-black text-[12px] ${scan.busy ? 'opacity-50' : 'bg-emerald-50 border-emerald-300 text-emerald-800'}`}>
@@ -679,7 +696,7 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
                 {lines.map(l => {
                   const p = byId.get(l.productId);
                   return (
-                    <div key={l.key} className={`rounded-xl border p-2 ${l.productId ? 'border-slate-200' : 'border-rose-300 bg-rose-50'}`}>
+                    <div key={l.key} className={`rounded-xl border p-2 ${!l.productId ? 'border-rose-300 bg-rose-50' : l.replace ? 'border-cyan-400 bg-cyan-50' : 'border-slate-200'}`}>
                       {!l.raw.startsWith('__manual_') && <p className="text-[10px] font-bold text-slate-400">লেখা: {l.raw}</p>}
                       <div className="flex items-center gap-2">
                         <select value={l.productId} onChange={e => e.target.value === '__search' ? (setSearchFor(l.key), setSearchQ(l.query)) : pickProduct(l.key, e.target.value)}
@@ -689,6 +706,8 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
                           {l.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
                           <option value="__search">🔍 অন্য পণ্য খুঁজুন…</option>
                         </select>
+                        <button onClick={() => updateLine(l.key, { replace: !l.replace })} title="দোকানের খারাপ মাল বদলে দেওয়া"
+                          className={`shrink-0 px-2 py-1.5 rounded-lg text-[11px] font-black border ${l.replace ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-cyan-700 border-cyan-300'}`}>🔄 রিপ্লেস</button>
                         <button onClick={() => removeLine(l.key)} className="text-rose-500 font-black text-lg px-1" title="বাদ দিন">×</button>
                       </div>
                       {searchFor === l.key && (
@@ -705,11 +724,13 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
                         <label className="flex items-center gap-1">সংখ্যা
                           <input type="number" inputMode="numeric" min={0} value={l.qty} onChange={e => updateLine(l.key, { qty: Math.max(0, Number(e.target.value) || 0) })}
                             className="w-16 border border-slate-200 rounded-lg p-1.5 text-center font-black" /></label>
+                        {l.replace ? <span className="flex-1 text-right font-black text-cyan-800">🔄 রিপ্লেস · বিলে ধরা হবে না</span> : <>
                         <span>×</span>
                         <label className="flex items-center gap-1">দাম
                           <input type="number" inputMode="decimal" min={0} step="0.01" value={l.price} onChange={e => updateLine(l.key, { price: Math.max(0, Number(e.target.value) || 0), priceEdited: true })}
                             className={`w-24 border rounded-lg p-1.5 text-center font-black ${l.priceEdited ? 'border-amber-400 bg-amber-50' : 'border-slate-200'}`} /></label>
                         <span className="flex-1 text-right font-black text-slate-900">{tk(amount(l))}</span>
+                        </>}
                       </div>
                       {p && <p className="text-[10px] font-bold text-slate-400 mt-1">MRP {tk(p.mrp)} · TP {tk(p.tp)}{Number(p.etp) > 0 ? ` · ETP ${tk(p.etp)}` : ''}{l.priceEdited ? ' · দাম হাতে বদলানো' : ''}</p>}
                       {l.note && <p className="text-[11px] font-black text-amber-700 mt-1">⚠️ {l.note}</p>}
@@ -724,7 +745,7 @@ const OrderComposer: React.FC<{ user: User; staffId: string; isAdmin: boolean; d
         )}
         <div className="p-4 border-t border-slate-100 flex items-center gap-3">
           <div className="flex-1">
-            <p className="text-[11px] font-bold text-slate-500">{okLines.length}টা পণ্য{missing ? ` · ${missing}টা মেলেনি` : ''}</p>
+            <p className="text-[11px] font-bold text-slate-500">{okLines.length}টা পণ্য{rpCount ? ` · ${rpCount}টা রিপ্লেস` : ''}{missing ? ` · ${missing}টা মেলেনি` : ''}</p>
             <p className="text-[20px] font-black text-slate-900">মোট {tk(total)}</p>
           </div>
           <button onClick={submit} disabled={saving || !shop || okLines.length === 0} className="bg-amber-500 text-white px-6 py-3 rounded-xl font-black disabled:opacity-50">

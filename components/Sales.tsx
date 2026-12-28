@@ -239,6 +239,11 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
         const d = lineDefaults(p);
         const price = Number(it.price);
         const useOrderPrice = Number.isFinite(price) && price >= 0;
+        if (it.action === 'REPLACE') {
+          // চ্যাটের অর্ডারে "রিপ্লেস" চিহ্ন দেওয়া লাইন: দাম ০, মেমো সেভ হলে রিপ্লেসের তালিকায় ওঠে
+          newCart.push({ ...p, qty: Number(it.qty) || 1, ...d, sellingPrice: 0, discountPercent: 0, action: 'REPLACE' } as CartItem);
+          return;
+        }
         newCart.push({
           ...p, qty: Number(it.qty) || 1, ...d,
           ...(useOrderPrice ? { sellingPrice: price, discountPercent: d.tp > 0 ? ((d.tp - price) / d.tp) * 100 : 0 } : {}),
