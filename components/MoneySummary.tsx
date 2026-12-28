@@ -32,6 +32,93 @@ async function monthlyProfit(): Promise<{ avg: number; months: number; thisMonth
 }
 
 
+// 💵 নগদ খাতা: শেষবার "এখন হাতে আছে" লেখার পর থেকে চলতি হিসাব।
+// + দোকানের নগদ কালেকশন (নিজে থেকে) + নিজে যোগ করা টাকা − কোম্পানিকে নগদে দেওয়া − কালেকশন পাতার খরচ (ভ্যান, গিফট, অন্যান্য) − ব্যাংকে জমা − নিজে বিয়োগ
+const CASH_KIND: Record<string, string> = { OPENING: 'এখন হাতে আছে (ঠিক করা)', IN: 'টাকা এলো', OUT: 'খরচ / বের হলো', BANK: 'ব্যাংকে জমা দিলাম' };
+const EXP_NAME: Record<string, string> = { VAN: 'ডেলিভারি / ভ্যান খরচ', GIFT: 'গিফট', OTHER: 'অন্যান্য খরচ' };
+const CashBook: React.FC<{ onChange: () => void }> = ({ onChange }) => {
+  const [c, setC] = useState<any>(null);
+  const [mv, setMv] = useState<{ kind: string; amount: string; date: string; note: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(false);
+  const load = async () => { const { data, error } = await supabase.rpc('ifza_money_cash_book'); if (error) return alert('নগদ খাতা আনা যায়নি: ' + error.message); setC(data); };
+  useEffect(() => { load(); }, []);
+  const save = async () => {
+    if (!mv) return; const a = Number(String(mv.amount).replace(/[,\s৳]/g, ''));
+    if (!Number.isFinite(a) || a < 0 || (mv.kind !== 'OPENING' && a === 0)) return alert('ঠিক টাকার অঙ্ক লিখুন (শুধু সংখ্যা)');
+    if (mv.kind === 'OUT' && !mv.note.trim()) return alert('কোন খাতে খরচ হলো লিখুন (যেমন: দোকান ভাড়া, বেতন, বাসার খরচ)');
+    setBusy(true);
+    const { error } = await supabase.rpc('ifza_money_cash_add', { p_kind: mv.kind, p_amount: a, p_date: mv.date || null, p_note: mv.note || null });
+    setBusy(false); if (error) return alert('সেভ হয়নি: ' + error.message);
+    setMv(null); await load(); onChange();
+  };
+  const cancel = async (l: any) => {
+    const why = window.prompt(`${CASH_KIND[l.kind]} ${tk(l.amount)} বাতিল করবেন? মোছা হবে না, দাগ কাটা থাকবে। কেন বাতিল (ঐচ্ছিক):`, '');
+    if (why === null) return;
+    const { error } = await supabase.rpc('ifza_money_cash_cancel', { p_move: l.id, p_note: why || null });
+    if (error) return alert('হয়নি: ' + error.message);
+    await load(); onChange();
+  };
+  if (!c) return <div id="money-cash" className="rounded-2xl border-2 border-emerald-200 p-4 mt-4 text-sm text-slate-400 scroll-mt-24">নগদ খাতা আনছি…</div>;
+  const lines: any[] = c.lines || [];
+  const shown = all ? lines : lines.slice(0, 15);
+  const exp = c.expenses || {};
+  const lineText = (l: any) => l.src === 'coll' ? { t: `কালেকশন${l.note ? ' · ' + l.note : ''}`, plus: true }
+    : l.src === 'company' ? { t: `কোম্পানিকে নগদে দিলাম · ${l.note}`, plus: false }
+    : l.src === 'exp' ? { t: `${EXP_NAME[l.kind] || 'খরচ'}${l.note ? ' · ' + l.note : ''}`, plus: false }
+    : { t: `${CASH_KIND[l.kind]}${l.note ? ' · ' + l.note : ''}`, plus: l.kind === 'IN' };
+  return (
+    <div id="money-cash" className="rounded-2xl border-2 border-emerald-300 p-4 mt-4 scroll-mt-24">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-black text-emerald-700">💵 হাতের নগদ (চলতি হিসাব)</h3>
+        <span className="ml-auto text-2xl font-black text-emerald-700">{tk(c.balance)}</span>
+      </div>
+      {!c.started ? <p className="text-sm text-amber-700 font-bold mt-1">এখনো শুরু হয়নি। "এখন হাতে আছে" চেপে আজ হাতে কত নগদ আছে লিখুন।</p> : (
+        <div className="text-xs text-slate-600 mt-2 space-y-0.5">
+          <div>শুরু: {new Date(c.start_at).toLocaleString('bn-BD')} এ হাতে ছিল <b>{tk(c.opening)}</b></div>
+          <div className="text-emerald-700">+ দোকানের নগদ কালেকশন <b>{tk(c.collections)}</b>{Number(c.cash_in) > 0 && <> · + নিজে যোগ <b>{tk(c.cash_in)}</b></>}</div>
+          {Number(c.company_paid) > 0 && <div className="text-rose-600">− কোম্পানিকে নগদে দিলাম <b>{tk(c.company_paid)}</b></div>}
+          {Number(c.expenses_total) > 0 && <div className="text-rose-600">− খরচ <b>{tk(c.expenses_total)}</b> ({Object.keys(exp).map(k => `${EXP_NAME[k] || k} ${tk(exp[k])}`).join(', ')})</div>}
+          {Number(c.cash_out) > 0 && <div className="text-rose-600">− অন্য খরচ / বের হলো <b>{tk(c.cash_out)}</b></div>}
+          {Number(c.bank) > 0 && <div className="text-rose-600">− ব্যাংকে জমা <b>{tk(c.bank)}</b></div>}
+          <div className="font-black text-slate-800">= এখন হাতে {tk(c.balance)}</div>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1 mt-3 no-print">
+        {['IN', 'OUT', 'BANK', 'OPENING'].map(k => (
+          <button key={k} onClick={() => setMv({ kind: k, amount: '', date: bdToday(), note: '' })}
+            className={`px-3 py-2 rounded-xl text-xs font-black ${k === 'IN' ? 'bg-emerald-600 text-white' : k === 'OUT' ? 'bg-rose-600 text-white' : k === 'OPENING' && !c.started ? 'bg-slate-900 text-white' : 'border'}`}>{CASH_KIND[k]}</button>))}
+      </div>
+      {mv && (
+        <div className="flex flex-wrap gap-2 items-center mt-2 no-print">
+          <span className="text-sm font-bold">{CASH_KIND[mv.kind]}:</span>
+          <input autoFocus inputMode="numeric" value={mv.amount} onChange={x => setMv({ ...mv, amount: x.target.value })} className="border-2 border-slate-800 rounded-xl p-2 w-32 font-black text-right" placeholder="টাকা" />
+          <input type="date" value={mv.date} onChange={x => setMv({ ...mv, date: x.target.value })} className="border rounded-xl p-2 text-sm" />
+          <input value={mv.note} onChange={x => setMv({ ...mv, note: x.target.value })} className="border rounded-xl p-2 w-48 text-sm" placeholder={mv.kind === 'OUT' ? 'কোন খাতে (যেমন: বেতন, দোকান ভাড়া)' : mv.kind === 'IN' ? 'কোথা থেকে এলো (ঐচ্ছিক)' : 'নোট (ঐচ্ছিক)'} />
+          <button disabled={busy} onClick={save} className="bg-emerald-600 text-white px-4 py-2 rounded-xl font-black text-sm">সেভ</button>
+          <button onClick={() => setMv(null)} className="border px-3 py-2 rounded-xl text-sm">না</button>
+          {mv.kind === 'OPENING' && <div className="w-full text-[11px] text-slate-500">গুনে দেখে এখন হাতে যত নগদ আছে লিখুন। এখান থেকে নতুন করে হিসাব শুরু হবে, আগের লেনদেন খাতায় থেকে যাবে।</div>}
+          {mv.kind === 'IN' && <div className="w-full text-[11px] text-slate-500">দোকানের কালেকশন নিজে থেকে যোগ হয়, ওটা এখানে লিখবেন না। শুধু অন্য জায়গা থেকে আসা টাকা লিখুন।</div>}
+          {mv.kind === 'OUT' && <div className="w-full text-[11px] text-slate-500">কালেকশন পাতায় লেখা ডেলিভারি, গিফট আর অন্যান্য খরচ নিজে থেকে বাদ যায়, ওগুলো এখানে আবার লিখবেন না।</div>}
+          {mv.kind === 'BANK' && <div className="w-full text-[11px] text-slate-500">নগদ থেকে ব্যাংকে জমা দিলে লিখুন। উপরের "ব্যাংকে টাকা" ঘরের অঙ্কও বাড়িয়ে দেবেন।</div>}
+        </div>
+      )}
+      {lines.length > 0 && (
+        <div className="mt-3 text-xs space-y-1">
+          {shown.map((l: any, i: number) => { const x = lineText(l); return (
+            <div key={i} className={`flex flex-wrap gap-2 items-center border-b py-1 ${l.cancelled ? 'line-through text-slate-400' : ''}`}>
+              <span className="text-slate-500">{new Date(l.at).toLocaleString('bn-BD', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+              <b className={l.cancelled ? '' : l.src === 'cash' && l.kind === 'OPENING' ? 'text-slate-800' : x.plus ? 'text-emerald-700' : 'text-rose-600'}>{l.src === 'cash' && l.kind === 'OPENING' ? '' : x.plus ? '+' : '−'}{tk(l.amount)}</b>
+              <span>{x.t}</span>{l.by && <span className="text-slate-400">· {l.by}</span>}
+              {l.src === 'cash' && !l.cancelled && <button onClick={() => cancel(l)} className="no-print border px-2 py-0.5 rounded text-[10px]">ভুল হলে বাতিল</button>}
+            </div>); })}
+          {lines.length > 15 && <button onClick={() => setAll(!all)} className="no-print underline font-bold">{all ? 'কম দেখান' : `সব দেখান (${lines.length.toLocaleString('bn-BD')})`}</button>}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // 🏭 কোম্পানির খাতা: প্রতি মাসের ক্রেডিট (অগ্রিম মাল), টাকা দেওয়া, কমিশন কাটা, মাল ফেরত — তারিখসহ। চলতি বাকি = শুরুর বাকি + ক্রেডিট − দেওয়া − কমিশন − ফেরত।
 const KIND_NAME: Record<string, string> = { OPENING: 'শুরুর বাকি', CREDIT: 'ক্রেডিট নিলাম', PAY: 'টাকা দিলাম', COMMISSION: 'কমিশন কেটে দিল', RETURN: 'মাল ফেরত দিলাম' };
 const KIND_PLUS: Record<string, boolean> = { OPENING: true, CREDIT: true, PAY: false, COMMISSION: false, RETURN: false };
@@ -39,7 +126,7 @@ const MONTHS_BN = ['জানুয়ারি', 'ফেব্রুয়া�
 const CompanyBook: React.FC<{ onChange: () => void }> = ({ onChange }) => {
   const [list, setList] = useState<any[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [mv, setMv] = useState<{ company: string; kind: string; amount: string; date: string; note: string } | null>(null);
+  const [mv, setMv] = useState<{ company: string; kind: string; amount: string; date: string; note: string; cash?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const load = async () => { const { data, error } = await supabase.rpc('ifza_money_company_list'); if (error) return alert('কোম্পানির খাতা আনা যায়নি: ' + error.message); setList(data || []); };
   useEffect(() => { load(); }, []);
@@ -47,7 +134,7 @@ const CompanyBook: React.FC<{ onChange: () => void }> = ({ onChange }) => {
     if (!mv) return; const a = Number(String(mv.amount).replace(/[,\s৳]/g, ''));
     if (!Number.isFinite(a) || a <= 0) return alert('ঠিক টাকার অঙ্ক লিখুন (শুধু সংখ্যা)');
     setBusy(true);
-    const { error } = await supabase.rpc('ifza_money_company_add', { p_company: mv.company, p_kind: mv.kind, p_amount: a, p_date: mv.date || null, p_note: mv.note || null });
+    const { error } = await supabase.rpc('ifza_money_company_add', { p_company: mv.company, p_kind: mv.kind, p_amount: a, p_date: mv.date || null, p_note: mv.note || null, p_from_cash: mv.kind === 'PAY' && mv.cash !== false });
     setBusy(false); if (error) return alert('সেভ হয়নি: ' + error.message);
     setMv(null); await load(); onChange();
   };
@@ -79,7 +166,7 @@ const CompanyBook: React.FC<{ onChange: () => void }> = ({ onChange }) => {
             </div>
             <div className="flex flex-wrap gap-1 mt-2 no-print">
               {(moves.length === 0 ? ['OPENING', 'CREDIT', 'PAY'] : ['CREDIT', 'PAY', 'COMMISSION', 'RETURN', 'OPENING']).map(k => (
-                <button key={k} onClick={() => setMv({ company: c.company, kind: k, amount: '', date: bdToday(), note: '' })}
+                <button key={k} onClick={() => setMv({ company: c.company, kind: k, amount: '', date: bdToday(), note: '', cash: true })}
                   className={`px-3 py-2 rounded-xl text-xs font-black ${k === 'CREDIT' ? 'bg-rose-600 text-white' : k === 'PAY' ? 'bg-emerald-600 text-white' : k === 'OPENING' && moves.length === 0 ? 'bg-slate-900 text-white' : 'border'}`}>{KIND_NAME[k]}</button>))}
               {moves.length > 0 && <button onClick={() => setOpen(open === c.company ? null : c.company)} className="border px-3 py-2 rounded-xl text-xs">{open === c.company ? 'বন্ধ' : 'খাতা'}</button>}
             </div>
@@ -91,6 +178,10 @@ const CompanyBook: React.FC<{ onChange: () => void }> = ({ onChange }) => {
                 <input value={mv.note} onChange={x => setMv({ ...mv, note: x.target.value })} className="border rounded-xl p-2 w-44 text-sm" placeholder={mv.kind === 'OPENING' ? 'যেমন: ৩০ নভেম্বর পর্যন্ত বাকি' : 'নোট (ঐচ্ছিক)'} />
                 <button disabled={busy} onClick={save} className="bg-emerald-600 text-white px-4 py-2 rounded-xl font-black text-sm">সেভ</button>
                 <button onClick={() => setMv(null)} className="border px-3 py-2 rounded-xl text-sm">না</button>
+                {mv.kind === 'PAY' && <div className="w-full flex gap-3 text-sm font-bold">
+                  <label className="flex items-center gap-1"><input type="radio" checked={mv.cash !== false} onChange={() => setMv({ ...mv, cash: true })} /> নগদ থেকে দিলাম (হাতের নগদ নিজে কমবে)</label>
+                  <label className="flex items-center gap-1"><input type="radio" checked={mv.cash === false} onChange={() => setMv({ ...mv, cash: false })} /> ব্যাংক থেকে দিলাম</label>
+                </div>}
                 {mv.kind === 'OPENING' && <div className="w-full text-[11px] text-slate-500">আজ পর্যন্ত কোম্পানি আপনার কাছে মোট কত পায় সেটা একবার লিখুন। এরপর থেকে শুধু নতুন ক্রেডিট আর টাকা দেওয়া লিখবেন।</div>}
                 {mv.kind === 'COMMISSION' && <div className="w-full text-[11px] text-slate-500">কোম্পানি কমিশন দিয়ে দিলে উপরের "কোম্পানির কাছে পাওনা কমিশন" ঘরের অঙ্কও কমিয়ে দেবেন, যাতে দুবার না ধরা হয়।</div>}
               </div>
@@ -365,7 +456,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
   const assetEntries = entries.filter(e => e.side === 'ASSET');
   const debtEntries = entries.filter(e => e.side === 'DEBT');
   const capEntries = entries.filter(e => e.side === 'CAPITAL');
-  const totalAssets = Number(d.stock_total) + (Number(d.replace_total) || 0) + Number(d.dues_total) + Number(d.other_assets) + (Number(d.company_due_me) || 0);
+  const totalAssets = Number(d.stock_total) + (Number(d.replace_total) || 0) + Number(d.dues_total) + Number(d.other_assets) + (Number(d.company_due_me) || 0) + (Number(d.cash_total) || 0);
   const totalDebts = Number(d.shop_advance) + Number(d.booking_liability) + Number(d.debts) + (Number(d.loans_total) || 0) + (Number(d.company_owe) || 0);
 
   return (
@@ -390,7 +481,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
       {/* দ্রুত যাওয়ার বোতাম: ফোনে নিচের অংশ খুঁজতে না হয় */}
       <div className="no-print grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
         {[
-          ['money-have', '💵 হাতে নগদ / ব্যাংক'],
+          ['money-cash', '💵 হাতের নগদ খাতা'],
           ['money-company', '🏭 কোম্পানিকে টাকা দিলাম / ক্রেডিট'],
           ['money-loans', '🤝 মানুষের ধার'],
           ['money-capital', '🏦 নিজের পুঁজি'],
@@ -437,6 +528,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
           <Line label="রিপ্লেসের মাল (কেনা দামে, কোম্পানি ভালো মাল ফেরত দেবে)" v={Number(d.replace_total) || 0} sub={((d.replace || []) as any[]).map((r: any) => `${r.company}: হাতে ${Number(r.hand_pcs).toLocaleString('bn-BD')} পিস ${lakh(r.hand_value)}, কোম্পানির কাছে ${Number(r.co_pcs).toLocaleString('bn-BD')} পিস ${lakh(r.co_value)}`).join(' · ') || 'স্টক মিলানো পাতায় "রিপ্লেস হাতে" আর "কোম্পানির কাছে পাওনা" বসালে এখানে দেখাবে'} />
           <Line label="দোকানের বাকি (দোকান আমাকে দেবে)" v={Number(d.dues_total)} sub={dues.map(x => `${x.company} ${lakh(x.due)} (${Number(x.shops).toLocaleString('bn-BD')} দোকান)`).join(' · ')} />
           {Number(d.old_dues) > 0 && <div className="text-[11px] text-amber-700 font-bold -mt-1 mb-1">এর মধ্যে {tk(d.old_dues)} এমন দোকানের, যারা ৬ মাসের বেশি এক টাকাও দেয়নি। এগুলো ওঠা কঠিন হতে পারে।</div>}
+          {Line({ label: 'হাতের নগদ (নগদ খাতা থেকে)', v: Number(d.cash_total) || 0, sub: 'কালেকশন নিজে যোগ, কোম্পানিকে নগদে দেওয়া আর খরচ নিজে বিয়োগ হয়। নিচে "💵 হাতের নগদ" খাতায় বিস্তারিত।' })}
           {Number(d.company_due_me) > 0 && Line({ label: 'কোম্পানি আমাকে দেবে (বেশি টাকা দেওয়া আছে)', v: Number(d.company_due_me) })}
           {assetEntries.map(e => <React.Fragment key={e.id}>{EntryRow({ e })}</React.Fragment>)}
           <div className="flex justify-between pt-3 font-black"><span>মোট</span><span>{tk(totalAssets)}</span></div>
@@ -456,6 +548,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
         </div>
       </div>
 
+      <CashBook onChange={load} />
       <CompanyBook onChange={load} />
       <LoansPanel onChange={load} />
 
