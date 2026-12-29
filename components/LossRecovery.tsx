@@ -68,6 +68,8 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
     const toJuly = (() => { let n = 0, m = startYm; while (n < 24) { n++; if (m.endsWith('-07')) break; m = addMonths(m, 1); } return n; })();
     const horizons = [{ key: 'july', n: toJuly, label: `জুলাই ${addMonths(startYm, toJuly - 1).slice(0, 4)} পর্যন্ত (${bn(toJuly)} মাস)` }, { key: '12', n: 12, label: '১ বছরে' }, { key: '24', n: 24, label: '২ বছরে' }, { key: '36', n: 36, label: '৩ বছরে' }]
       .map(h => { const profit = loss / h.n + fixed; return { ...h, profit, ...salesFor(profit) }; });
+    // শুধু মাসের খরচ তুলতে (লস আর বাড়বে না)
+    if (fixed > 0) horizons.unshift({ key: 'even', n: 0, label: 'শুধু মাসের খরচ তুলতে (লস আর বাড়বে না)', profit: fixed, ...salesFor(fixed) });
     // বুকিংয়ের ঘাটতি: শুরুর দিনের বাকি থেকে কতটা কমেছে
     const duesStart = Number(f.dues_start?.amount) || 0; const duesNow = Number(s.dues) || 0;
     const deadline: string = f.gap_deadline?.on_date || '';
@@ -212,6 +214,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
           <>যে দোকান ৯০ দিনের বেশি টাকা দেয়নি, পুরনো বাকি না দিলে তাকে নতুন মাল বাকিতে দেবেন না (এমন বাকি মোট {tk(c.oldDue)})।</>,
         ];
         if (Number(d.stock_count?.pending_items) > 0) tips.push(<>Transtec-এর {bn(Number(d.stock_count.pending_items))}টা মাল গুনে স্টক মিলানো পাতায় বসান, লস প্রায় {tk(d.stock_count.pending_value)} পর্যন্ত কমতে পারে।</>);
+        if (c.fixed > 0 && c.netMonthly < 0) tips.splice(1, 0, <>এখন মাসে লাভ গড়ে {tk(c.avg6)}, কিন্তু খরচ {tk(c.fixed)}। খরচ তুলতেই মাসে SQ Light অন্তত <b>{tk(c.horizons[0].light)}</b> আর Transtec <b>{tk(c.horizons[0].trans)}</b> বিক্রি লাগবে, না হলে লস মাসে প্রায় {tk(-c.netMonthly)} করে বাড়বে।</>);
         if (!(c.fixed > 0)) tips.push(<>নিচে "মাসে বাঁধা খরচ" ঘরে বেতন, ভাড়া, বাসার খরচ লিখুন, তাহলে বিক্রির লক্ষ্য আসল খরচ ধরে হবে।</>);
         return (
           <div className="rounded-[2rem] border-2 border-emerald-400 bg-emerald-50 p-5 mb-4">
@@ -300,7 +303,8 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
         </table>
       </div>
       <div className="text-sm mt-2">শেষ ৬ মাসে গড়ে মাসে লাভ <b>{tk(c.avg6)}</b>{c.fixed > 0 && <> − বাঁধা খরচ {tk(c.fixed)} = আসল আয় <b>{tk(c.netMonthly)}</b></>}।
-        {c.netMonthly > 0 ? <> এই হারে লস পূরণে প্রায় <b>{bn(c.monthsToRecover)} মাস</b> লাগবে{c.fixed > 0 ? '' : ' (বাঁধা খরচ বাদ দিলে আরও বেশি)'}।</> : <> এই হারে লস কমছে না।</>}
+        {c.netMonthly > 0 ? <> এই হারে লস পূরণে প্রায় <b>{bn(c.monthsToRecover)} মাস</b> লাগবে{c.fixed > 0 ? '' : ' (বাঁধা খরচ বাদ দিলে আরও বেশি)'}।</> : <> এখনকার বিক্রিতে মাসের খরচ পুরো ওঠে না, তাই লস মাসে প্রায় <b className="text-rose-600">{tk(-c.netMonthly)}</b> করে বাড়ছে।</>}
+        {c.fixed > 0 && c.f.monthly_fixed_cost?.note && <div className="text-[11px] text-slate-500">মাসের খরচ: {c.f.monthly_fixed_cost.note}</div>}
       </div>
       <div className="text-[11px] text-slate-500">লাভ মানে কমিশনসহ লাভ (লাভ-লোকসান পাতার নিয়ম)। গত ১২ মাসে ১০০ টাকা বিক্রিতে SQ Light-এ লাভ {(c.mL * 100).toFixed(1)} টাকা, Transtec-এ {(c.mT * 100).toFixed(1)} টাকা। Cables এই হিসাবে নেই।</div>
 
@@ -321,7 +325,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
 
       {(() => {
         const h = c.horizons.find(x => x.key === hz) || c.horizons[1];
-        const rows: string[] = []; for (let k = 0; k < Math.min(h.n, 12); k++) rows.push(addMonths(c.startYm, k));
+        const rows: string[] = []; for (let k = 0; k < Math.min(h.n || 12, 12); k++) rows.push(addMonths(c.startYm, k));
         return <>
           <h3 className="text-lg font-black mt-6 mb-2">🎯 মাসে মাসে লক্ষ্য ({h.label})</h3>
           <div className="overflow-x-auto">
