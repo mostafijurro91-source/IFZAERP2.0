@@ -29,6 +29,7 @@ import MonthlyOffers from './components/MonthlyOffers';
 import CompanyRebate from './components/CompanyRebate';
 import Targets from './components/Targets';
 import ProfitLossReport from './components/ProfitLossReport';
+import { ExtraGiftPage } from './components/ExtraGift';
 import MoneySummary from './components/MoneySummary';
 import LossRecovery from './components/LossRecovery';
 import SmartPanel from './components/SmartPanel';
@@ -362,6 +363,7 @@ const App: React.FC = () => {
             {activeTab === 'money' && user.role === 'ADMIN' && <MoneySummary onRecovery={() => setActiveTab('loss_recovery')} />}
             {activeTab === 'loss_recovery' && user.role === 'ADMIN' && <LossRecovery onGo={setActiveTab} />}
             {activeTab === 'profit_loss' && user.role === 'ADMIN' && <ProfitLossReport onBack={() => setActiveTab('dashboard')} />}
+            {activeTab === 'extra_gift' && user.role === 'ADMIN' && <ExtraGiftPage />}
             {activeTab === 'company_rebate' && user.role === 'ADMIN' && <CompanyRebate company={selectedCompany} />}
             {activeTab === 'customers' && <Customers company={selectedCompany} role={user.role} userName={user.name} />}
             {activeTab === 'ledger' && <CompanyLedger company={selectedCompany} role={user.role} />}

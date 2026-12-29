@@ -4,6 +4,7 @@ import { nonCashKind } from '../lib/waiver';
 import { Company, UserRole, formatCurrency, Transaction, Customer, CustomerFinancials } from '../types';
 import { supabase, mapToDbCompany, CUSTOMER_COLS } from '../lib/supabase';
 import ShopLinkModal from './ShopLinkModal';
+import { ExtraGiftBox } from './ExtraGift';
 import MemoEditModal, { canEditMemo, isMemoEditTx, editOfLabel } from './MemoEditModal';
 // import removed to fix vercel build error
 import { jsPDF } from 'jspdf';
@@ -707,6 +708,11 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
                     <p className="text-2xl font-black italic tracking-tighter text-rose-400">৳{currentLedgerStats.regularDue.toLocaleString()}</p>
                   </div>
                 </div>
+
+                {/* 🎁 বাড়তি লাভ ও গিফট — শুধু অফিসের জন্য, স্টেটমেন্ট প্রিন্টে আসে না */}
+                {(isAdmin || String(role).toUpperCase() === 'STAFF') && (
+                  <ExtraGiftBox customerId={selectedLedgerCust.id} company={mapToDbCompany(company)} role={role} userName={userName} />
+                )}
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
