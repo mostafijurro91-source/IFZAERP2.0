@@ -19,6 +19,8 @@ const FIG_NAME: Record<string, string> = {
   booking_bank: 'বুকিংয়ের টাকা ব্যাংকে আছে',
   monthly_fixed_cost: 'মাসে বাঁধা খরচ (বেতন, ভাড়া, বিদ্যুৎ, বাসার খরচ)',
   gap_deadline: 'বুকিংয়ের ঘাটতি পূরণের শেষ দিন',
+  target_light: 'SQ Light কোম্পানির মাসের টার্গেট',
+  target_trans: 'Transtec কোম্পানির মাসের টার্গেট',
   dues_start: 'লক্ষ্য শুরুর দিনের মোট দোকান-বাকি',
 };
 
@@ -31,7 +33,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
   const [busy, setBusy] = useState(false);
   const [co, setCo] = useState('ALL');
   const [showAll, setShowAll] = useState(false);
-  const [hz, setHz] = useState('12');
+  const [hz, setHz] = useState('target');
 
   const load = async () => {
     const { data, error } = await supabase.rpc('ifza_loss_recovery');
@@ -70,6 +72,13 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       .map(h => { const profit = loss / h.n + fixed; return { ...h, profit, ...salesFor(profit) }; });
     // শুধু মাসের খরচ তুলতে (লস আর বাড়বে না)
     if (fixed > 0) horizons.unshift({ key: 'even', n: 0, label: 'শুধু মাসের খরচ তুলতে (লস আর বাড়বে না)', profit: fixed, ...salesFor(fixed) });
+    // কোম্পানির মাসের টার্গেট (মালিকের কথা, ২৯ ডিসেম্বর): দুই কোম্পানিতেই সমান চাপ
+    const tL = Number(f.target_light?.amount) || 0, tT = Number(f.target_trans?.amount) || 0;
+    const tProfit = tL * mL + tT * mT;
+    const tNet = tProfit - fixed;
+    const creditL = tL * (1 - mL), creditT = tT * (1 - mT); // টার্গেটের মাল কেনা দামে (কোম্পানির ক্রেডিট)
+    const sideFor = (n: number) => Math.max(loss / n - tNet, 0); // পাশের ব্যবসা থেকে মাসে যত লাভ দরকার
+    if (tL + tT > 0) horizons.unshift({ key: 'target', n: 0, label: 'কোম্পানির টার্গেট পূরণ করলে', profit: tProfit, light: tL, trans: tT, onlyL: 0, onlyT: 0 });
     // বুকিংয়ের ঘাটতি: শুরুর দিনের বাকি থেকে কতটা কমেছে
     const duesStart = Number(f.dues_start?.amount) || 0; const duesNow = Number(s.dues) || 0;
     const deadline: string = f.gap_deadline?.on_date || '';
@@ -124,7 +133,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
 
     const monthsToRecover = netMonthly > 0 ? Math.ceil(loss / netMonthly) : 0;
     return { s, f, b, loss, gap, fixed, avg6, last6, sum12, netMonthly, duesStart, duesNow, deadline, reduced, left, daysLeft, weeksLeft,
-      cablePct, cableBigPct, discAvg, found, foundTotal, unexplained, risks, reduce, monthsToRecover, oldDue, mL, mT, avgSalesL, avgSalesT, shareL, horizons, startYm, months, salesFor, today, thisYm };
+      cablePct, cableBigPct, discAvg, found, foundTotal, unexplained, risks, reduce, monthsToRecover, oldDue, mL, mT, avgSalesL, avgSalesT, shareL, horizons, startYm, months, salesFor, today, thisYm, tL, tT, tProfit, tNet, creditL, creditT, sideFor };
   }, [d]);
 
   const startEdit = (key: string) => {
@@ -204,17 +213,17 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
 
       {/* সহকারীর পরামর্শ: এই মাসে যা করবেন */}
       {(() => {
-        const h = c.horizons.find(x => x.key === hz) || c.horizons[1];
+        const h = c.horizons.find(x => x.key === hz) || c.horizons.find(x => x.key === '12') || c.horizons[0];
         const ym = c.startYm; const act = c.months.find((m: any) => m.ym === ym);
         const top3 = (d.shops || []).slice(0, 3).map((x: any) => `${x.name} (${tk(x.due)})`).join(', ');
         const tips: React.ReactNode[] = [
-          <>{ymName(ym)}-এ <b>SQ Light {tk(h.light)}</b> আর <b>Transtec {tk(h.trans)}</b> বিক্রি করতে হবে ({h.label} লস পূরণের হিসাবে)।{act ? ` এ পর্যন্ত হয়েছে SQ Light ${tk(act.light_sales)}, Transtec ${tk(act.trans_sales)}।` : ` এখন গড়ে হচ্ছে SQ Light ${tk(c.avgSalesL)}, Transtec ${tk(c.avgSalesT)}।`}</>,
+          <>{ymName(ym)}-এ <b>SQ Light {tk(h.light)}</b> আর <b>Transtec {tk(h.trans)}</b> বিক্রি করতে হবে ({h.key === 'target' ? 'কোম্পানির টার্গেট' : `${h.label} লস পূরণের হিসাবে`})।{act ? ` এ পর্যন্ত হয়েছে SQ Light ${tk(act.light_sales)}, Transtec ${tk(act.trans_sales)}।` : ` এখন গড়ে হচ্ছে SQ Light ${tk(c.avgSalesL)}, Transtec ${tk(c.avgSalesT)}।`}</>,
           c.left > 0 ? <>প্রতি সপ্তাহে দোকানের বাকি থেকে প্রায় <b>{tk(c.left / c.weeksLeft)}</b> তুলতে হবে, যাতে {fdate(c.deadline)}-এর মধ্যে বুকিংয়ের ঘাটতি {tk(c.left)} পূরণ হয়। আগে যাদের কাছে: {top3}।</> : <>বুকিংয়ের ঘাটতি পূরণ হয়ে গেছে ✅</>,
           <>কোনো মাল কেনা দামের নিচে বেচবেন না। কমিশনসহ ১০০ টাকায় SQ Light-এ গড় লাভ {(c.mL * 100).toFixed(1)} টাকা, Transtec-এ {(c.mT * 100).toFixed(1)} টাকা; ছাড় দিলে এই লাভ থেকেই যায়।</>,
           <>যে দোকান ৯০ দিনের বেশি টাকা দেয়নি, পুরনো বাকি না দিলে তাকে নতুন মাল বাকিতে দেবেন না (এমন বাকি মোট {tk(c.oldDue)})।</>,
         ];
         if (Number(d.stock_count?.pending_items) > 0) tips.push(<>Transtec-এর {bn(Number(d.stock_count.pending_items))}টা মাল গুনে স্টক মিলানো পাতায় বসান, লস প্রায় {tk(d.stock_count.pending_value)} পর্যন্ত কমতে পারে।</>);
-        if (c.fixed > 0 && c.netMonthly < 0) tips.splice(1, 0, <>এখন মাসে লাভ গড়ে {tk(c.avg6)}, কিন্তু খরচ {tk(c.fixed)}। খরচ তুলতেই মাসে SQ Light অন্তত <b>{tk(c.horizons[0].light)}</b> আর Transtec <b>{tk(c.horizons[0].trans)}</b> বিক্রি লাগবে, না হলে লস মাসে প্রায় {tk(-c.netMonthly)} করে বাড়বে।</>);
+        if (c.fixed > 0 && c.netMonthly < 0) tips.splice(1, 0, <>এখন মাসে লাভ গড়ে {tk(c.avg6)}, কিন্তু খরচ {tk(c.fixed)}। খরচ তুলতেই মাসে SQ Light অন্তত <b>{tk((c.horizons.find(x => x.key === 'even') || h).light)}</b> আর Transtec <b>{tk((c.horizons.find(x => x.key === 'even') || h).trans)}</b> বিক্রি লাগবে, না হলে লস মাসে প্রায় {tk(-c.netMonthly)} করে বাড়বে।</>);
         if (!(c.fixed > 0)) tips.push(<>নিচে "মাসে বাঁধা খরচ" ঘরে বেতন, ভাড়া, বাসার খরচ লিখুন, তাহলে বিক্রির লক্ষ্য আসল খরচ ধরে হবে।</>);
         return (
           <div className="rounded-[2rem] border-2 border-emerald-400 bg-emerald-50 p-5 mb-4">
@@ -308,23 +317,40 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       </div>
       <div className="text-[11px] text-slate-500">লাভ মানে কমিশনসহ লাভ (লাভ-লোকসান পাতার নিয়ম)। গত ১২ মাসে ১০০ টাকা বিক্রিতে SQ Light-এ লাভ {(c.mL * 100).toFixed(1)} টাকা, Transtec-এ {(c.mT * 100).toFixed(1)} টাকা। Cables এই হিসাবে নেই।</div>
 
+      {c.tL + c.tT > 0 && (() => {
+        const ym = c.startYm; const act = c.months.find((m: any) => m.ym === ym);
+        const pay = c.creditL + c.creditT;
+        const collectMonth = pay + c.fixed + (ym === (c.deadline || '').slice(0, 7) || ym === c.thisYm ? c.left : 0);
+        return (
+          <div className="rounded-[2rem] border-2 border-indigo-300 bg-indigo-50 p-5 mt-6">
+            <h3 className="text-lg font-black text-indigo-800 mb-2">🏭 কোম্পানির টার্গেট ধরে প্রতি মাসের সিস্টেম</h3>
+            <ol className="list-decimal pl-5 space-y-1.5 text-sm">
+              <li><b>বিক্রি:</b> SQ Light {tk(c.tL)} আর Transtec {tk(c.tT)}, দুটোই পুরো করতে হবে।{act ? ` ${ymName(ym)}-এ এ পর্যন্ত SQ Light ${tk(act.light_sales)} (${Math.round(Number(act.light_sales) / c.tL * 100)}%), Transtec ${tk(act.trans_sales)} (${Math.round(Number(act.trans_sales) / c.tT * 100)}%)।` : ` এখন গড়ে হচ্ছে SQ Light ${tk(c.avgSalesL)}, Transtec ${tk(c.avgSalesT)}।`}</li>
+              <li><b>কোম্পানি থেকে ক্রেডিটে মাল:</b> টার্গেটের মাল কেনা দামে প্রায় SQ Light {tk(c.creditL)} আর Transtec {tk(c.creditT)}, মোট {tk(pay)}। নিলে কোম্পানির খাতায় "ক্রেডিট নিলাম" লিখবেন।</li>
+              <li><b>দোকান থেকে তুলতে হবে:</b> মাসে অন্তত {tk(collectMonth)} (কোম্পানির টাকা {tk(pay)} + মাসের খরচ {tk(c.fixed)}{collectMonth > pay + c.fixed ? ` + বুকিংয়ের ঘাটতি ${tk(c.left)}` : ''}), মানে সপ্তাহে প্রায় {tk(collectMonth / 4.3)}। না উঠলে কোম্পানির দেনা বাড়বে।</li>
+              <li><b>লাভ:</b> টার্গেট পূরণ হলে কমিশনসহ লাভ আসবে প্রায় {tk(c.tProfit)}, খরচ {tk(c.fixed)}। {c.tNet >= 0 ? <>হাতে থাকবে {tk(c.tNet)}, এতে লস পূরণে লাগবে প্রায় {bn(c.tNet > 0 ? Math.ceil(c.loss / c.tNet) : 0)} মাস।</> : <>তবুও মাসে {tk(-c.tNet)} ঘাটতি থাকবে, তাই শুধু টার্গেট দিয়ে লস কমবে না।</>}</li>
+              <li><b>পাশের ব্যবসা থেকে দরকার:</b> লস ২ বছরে পূরণ করতে মাসে প্রায় {tk(c.sideFor(24))}, ৩ বছরে {tk(c.sideFor(36))} লাভ পাশের ব্যবসা থেকে আসতে হবে।</li>
+            </ol>
+          </div>);
+      })()}
+
       <h3 className="text-lg font-black mt-6 mb-2">🧭 লস পূরণে মাসে কত বিক্রি লাগবে</h3>
       <p className="text-xs text-slate-500 mb-2">কত দিনে লস পূরণ করতে চান তা বেছে নিন। বিক্রি কেনা দামের নিচে না হলে আর কোম্পানি কমিশন ঠিকমতো দিলে এই হিসাব খাটবে।{c.fixed > 0 ? ` মাসের বাঁধা খরচ ${tk(c.fixed)}-ও এর মধ্যে ধরা।` : ' মাসের বাঁধা খরচ এখনো লেখা হয়নি, লিখলে লক্ষ্য বাড়বে।'}</p>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1">কত দিনে</th><th>মাসে লাভ দরকার</th><th>SQ Light বিক্রি</th><th>Transtec বিক্রি</th><th className="no-print"></th></tr></thead>
+          <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1">কত দিনে</th><th>মাসে লাভ (দরকার / আসবে)</th><th>SQ Light বিক্রি</th><th>Transtec বিক্রি</th><th className="no-print"></th></tr></thead>
           <tbody>{c.horizons.map(h => (
-            <tr key={h.key} className={`border-b ${hz === h.key ? 'bg-emerald-50 font-bold' : ''}`}><td className="py-1">{h.label}</td><td>{tk(h.profit)}</td><td>{tk(h.light)}</td><td>{tk(h.trans)}</td>
+            <tr key={h.key} className={`border-b ${hz === h.key ? 'bg-emerald-50 font-bold' : ''}`}><td className="py-1">{h.label}{h.key === 'target' && <div className="text-[10px] text-slate-500">খরচ বাদে {c.tNet >= 0 ? `হাতে থাকবে ${tk(c.tNet)}` : `ঘাটতি ${tk(-c.tNet)}`}</div>}</td><td>{tk(h.profit)}</td><td>{tk(h.light)}</td><td>{tk(h.trans)}</td>
               <td className="no-print">{hz !== h.key && <button onClick={() => setHz(h.key)} className="border px-2 py-1 rounded-lg text-xs">এটা ধরুন</button>}</td></tr>))}
             <tr className="text-xs text-slate-500"><td className="py-1">এখন গড়ে হচ্ছে</td><td>{tk(c.avg6)}</td><td>{tk(c.avgSalesL)}</td><td>{tk(c.avgSalesT)}</td><td></td></tr>
           </tbody>
         </table>
       </div>
-      {(() => { const h = c.horizons.find(x => x.key === hz) || c.horizons[1]; return (
-        <div className="text-xs text-slate-600 mt-1">দুটো কোম্পানি এখনকার ভাগে (SQ Light {Math.round(c.shareL * 100)}%, Transtec {Math.round((1 - c.shareL) * 100)}%) ধরে হিসাব। শুধু SQ Light দিয়ে করতে চাইলে মাসে {tk(h.onlyL)} বিক্রি, শুধু Transtec দিয়ে করলে {tk(h.onlyT)}।</div>); })()}
+      {(() => { const h = c.horizons.find(x => x.key === hz) || c.horizons.find(x => x.key === '12') || c.horizons[0]; return (
+        h.key === 'target' ? null : <div className="text-xs text-slate-600 mt-1">দুটো কোম্পানি এখনকার ভাগে (SQ Light {Math.round(c.shareL * 100)}%, Transtec {Math.round((1 - c.shareL) * 100)}%) ধরে হিসাব। শুধু SQ Light দিয়ে করতে চাইলে মাসে {tk(h.onlyL)} বিক্রি, শুধু Transtec দিয়ে করলে {tk(h.onlyT)}।</div>); })()}
 
       {(() => {
-        const h = c.horizons.find(x => x.key === hz) || c.horizons[1];
+        const h = c.horizons.find(x => x.key === hz) || c.horizons.find(x => x.key === '12') || c.horizons[0];
         const rows: string[] = []; for (let k = 0; k < Math.min(h.n || 12, 12); k++) rows.push(addMonths(c.startYm, k));
         return <>
           <h3 className="text-lg font-black mt-6 mb-2">🎯 মাসে মাসে লক্ষ্য ({h.label})</h3>
@@ -374,7 +400,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       {/* ৬. অঙ্কগুলো */}
       <h3 className="text-lg font-black mt-6 mb-2">✏️ অঙ্কগুলো (দরকার হলে বদলান)</h3>
       <div className="rounded-2xl border-2 p-3">
-        {['booking_company_paid', 'booking_cash', 'booking_bank', 'monthly_fixed_cost', 'gap_deadline'].map(figBox)}
+        {['target_light', 'target_trans', 'monthly_fixed_cost', 'booking_company_paid', 'booking_cash', 'booking_bank', 'gap_deadline'].map(figBox)}
         <div className="text-[11px] text-slate-500 mt-2">বুকিংয়ের তিনটা অঙ্ক আপনার ২৯ ডিসেম্বরের কথা থেকে বসানো। কোম্পানিকে আরও টাকা দিলে "কোম্পানিকে দিয়েছি" বাড়ান আর হাতের/ব্যাংকের অঙ্ক কমান। বদলালে আগের অঙ্ক ইতিহাসে থেকে যায়।</div>
       </div>
     </div>
