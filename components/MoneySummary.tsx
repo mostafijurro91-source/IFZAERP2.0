@@ -205,6 +205,48 @@ const CompanyBook: React.FC<{ onChange: () => void }> = ({ onChange }) => {
   );
 };
 
+// 📅 ফ্যান বুকিং থেকে নেওয়া টাকা (মালিকের কথা, ২৯ ডিসেম্বর): বুকিংয়ে যত উঠেছে তার যে অংশ কোম্পানিকে দেওয়া হয়নি আর হাতে/ব্যাংকেও নেই,
+// সেটা ব্যবসার কাজে লেগেছে, তাই দেনা। বুকিংয়ের টাকা কোম্পানিকে জমা দিলে এটা কমে।
+const SRC_NAME: Record<string, string> = { business_cash: 'ব্যবসার নগদ থেকে (নগদ খাতা কমবে)', booking_cash: 'বুকিংয়ের জমানো হাতের টাকা থেকে', booking_bank: 'বুকিংয়ের ব্যাংকের টাকা থেকে', other: 'অন্য জায়গা থেকে (ব্যাংক বা পকেট)' };
+const BookingGap: React.FC<{ d: any; onChange: () => void }> = ({ d, onChange }) => {
+  const [f, setF] = useState<any>(null);
+  const [mv, setMv] = useState<{ amount: string; source: string; date: string; note: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const loadF = async () => { const { data } = await supabase.rpc('ifza_loss_recovery'); if (data) setF(data.figures || {}); };
+  useEffect(() => { loadF(); }, [d?.booking_gap]);
+  const gap = Number(d.booking_gap) || 0; const bk = d.booking || {};
+  const save = async () => {
+    if (!mv) return; const a = Number(String(mv.amount).replace(/[,\s৳]/g, ''));
+    if (!Number.isFinite(a) || a <= 0) return alert('ঠিক টাকার অঙ্ক লিখুন (শুধু সংখ্যা)');
+    setBusy(true);
+    const { error } = await supabase.rpc('ifza_booking_deposit', { p_amount: a, p_source: mv.source, p_date: mv.date || null, p_note: mv.note || null });
+    setBusy(false); if (error) return alert('সেভ হয়নি: ' + error.message);
+    setMv(null); await loadF(); onChange();
+  };
+  const fig = (k: string) => Number(f?.[k]?.amount) || 0;
+  return (
+    <div className="border-b py-2">
+      <div className="flex justify-between gap-2"><span className="font-bold">ফ্যান বুকিং থেকে নেওয়া (ধার)</span><b className="text-rose-600">{tk(gap)}</b></div>
+      <div className="text-[11px] text-slate-500">বুকিংয়ে উঠেছে {tk(bk.paid || 0)}{f ? ` − কোম্পানিকে দিয়েছি ${tk(fig('booking_company_paid'))} − হাতে আছে ${tk(fig('booking_cash'))} − ব্যাংকে ${tk(fig('booking_bank'))}` : ''} = ব্যবসার কাজে লেগেছে {tk(gap)}। বুকিংয়ের টাকা কোম্পানিকে জমা দিলে এটা কমবে।</div>
+      <div className="no-print mt-1">
+        {!mv ? <button onClick={() => setMv({ amount: '', source: 'business_cash', date: bdToday(), note: '' })} className="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-black">বুকিংয়ের টাকা কোম্পানিকে জমা দিলাম</button> : (
+          <div className="flex flex-wrap gap-2 items-center mt-1">
+            <input autoFocus inputMode="numeric" value={mv.amount} onChange={x => setMv({ ...mv, amount: x.target.value })} className="border-2 border-slate-800 rounded-xl p-2 w-32 font-black text-right" placeholder="টাকা" />
+            <input type="date" value={mv.date} onChange={x => setMv({ ...mv, date: x.target.value })} className="border rounded-xl p-2 text-sm" />
+            <select value={mv.source} onChange={x => setMv({ ...mv, source: x.target.value })} className="border rounded-xl p-2 text-sm">
+              {Object.keys(SRC_NAME).map(k => <option key={k} value={k}>{SRC_NAME[k]}</option>)}
+            </select>
+            <input value={mv.note} onChange={x => setMv({ ...mv, note: x.target.value })} className="border rounded-xl p-2 w-36 text-sm" placeholder="নোট (ঐচ্ছিক)" />
+            <button disabled={busy} onClick={save} className="bg-emerald-600 text-white px-4 py-2 rounded-xl font-black text-sm">সেভ</button>
+            <button onClick={() => setMv(null)} className="border px-3 py-2 rounded-xl text-sm">না</button>
+            <div className="w-full text-[11px] text-slate-500">বুকিংয়ের জমানো হাতের বা ব্যাংকের টাকা থেকে দিলে ধার কমবে না, কারণ সেটা আগেই হিসাবে আছে। ব্যবসার নগদ বা অন্য জায়গা থেকে দিলে ধার কমবে।</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // 🤝 মানুষের কাছ থেকে নেওয়া ধার: কার কাছ থেকে কত নিয়েছি, কত শোধ করেছি। কিছু মোছা হয় না, ভুল লেনদেন "বাতিল" করলে দাগ কাটা থাকে।
 const LoansPanel: React.FC<{ onChange: () => void }> = ({ onChange }) => {
   const [list, setList] = useState<any[] | null>(null);
@@ -355,6 +397,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void; onRecover
             {loss > 0 && <div>আর আয় করতে হবে: <b>{tk(loss)}</b></div>}
             {Number(d.company_owe) > 0 && <div>কোম্পানি পাবে: <b>{tk(d.company_owe)}</b></div>}
             {Number(d.loans_total) > 0 && <div>মানুষের ধার শোধ বাকি: <b>{tk(d.loans_total)}</b></div>}
+            {Number(d.booking_gap) > 0 && <div>ফ্যান বুকিং থেকে নেওয়া: <b>{tk(d.booking_gap)}</b></div>}
             {months && <div>এই গতিতে প্রায় {months.toLocaleString('bn-BD')} মাস</div>}
             {prev && <div>{fdate(prev.day)} থেকে লস {Number(prev.loss) > loss ? `${tk(Number(prev.loss) - loss)} কমেছে ✅` : Number(prev.loss) < loss ? `${tk(loss - Number(prev.loss))} বেড়েছে` : 'একই আছে'}</div>}
             {missing.length > 0 && <div className="text-amber-700">⚠ {missing.length.toLocaleString('bn-BD')}টা ঘর এখনো লেখা হয়নি</div>}
@@ -457,7 +500,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void; onRecover
   const debtEntries = entries.filter(e => e.side === 'DEBT');
   const capEntries = entries.filter(e => e.side === 'CAPITAL');
   const totalAssets = Number(d.stock_total) + (Number(d.replace_total) || 0) + Number(d.dues_total) + Number(d.other_assets) + (Number(d.company_due_me) || 0) + (Number(d.cash_total) || 0);
-  const totalDebts = Number(d.shop_advance) + Number(d.booking_liability) + Number(d.debts) + (Number(d.loans_total) || 0) + (Number(d.company_owe) || 0);
+  const totalDebts = Number(d.shop_advance) + Number(d.booking_liability) + Number(d.debts) + (Number(d.loans_total) || 0) + (Number(d.company_owe) || 0) + (Number(d.booking_gap) || 0);
 
   return (
     <div className="print-report bg-white p-4 md:p-8 rounded-[2.5rem] shadow-xl border text-slate-900 pb-32">
@@ -544,6 +587,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void; onRecover
           )}
           {Line({ label: 'কোম্পানি পাবে', v: Number(d.company_owe) || 0, sub: (d.company || []).length ? (d.company || []).map((x: any) => `${x.company} ${Number(x.balance) >= 0 ? tk(x.balance) : 'আমাকে দেবে ' + tk(-x.balance)}`).join(' · ') : 'নিচের "কোম্পানির খাতা"-য় লিখুন' })}
           {Line({ label: 'মানুষের কাছ থেকে নেওয়া ধার', v: Number(d.loans_total) || 0, sub: Number(d.loans_count) > 0 ? `${Number(d.loans_count).toLocaleString('bn-BD')} জনের কাছে শোধ বাকি, নিচের তালিকায় নাম ধরে` : 'নিচের "ধার" তালিকায় লিখুন' })}
+          <BookingGap d={d} onChange={load} />
           {Number(d.shop_advance) > 0 && <Line label="দোকানের জমা অগ্রিম (বাকির চেয়ে বেশি দিয়েছে)" v={Number(d.shop_advance)} sub={dues.filter(x => Number(x.advance) > 0).map(x => `${x.company} ${tk(x.advance)}`).join(' · ')} />}
           <div className="flex justify-between pt-3 font-black"><span>মোট</span><span>{tk(totalDebts)}</span></div>
         </div>

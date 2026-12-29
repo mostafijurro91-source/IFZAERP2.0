@@ -124,6 +124,8 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
         note: `${bn(Number(sc.notfound_items) || 0)}টা মাল, ${bn(Number(sc.notfound_pcs) || 0)} পিস। আপনার কথায় ২৭ ডিসেম্বর শূন্য করা হয়েছে।` },
       { key: 'below', title: 'SQ Light আর Transtec কমিশন ধরেও কেনা দামের নিচে বিক্রি', amount: Number(bc.total) || 0, tone: 'red',
         note: `গত ১২ মাসে ${bn(Number(bc.lines) || 0)}টা লাইনে। সবচেয়ে বেশি: ${(bc.items || []).slice(0, 2).map((i: any) => `${i.name} ${tk(i.loss)}`).join(', ') || 'নেই'}।` },
+      { key: 'gap', title: 'ফ্যান বুকিংয়ের টাকা ব্যবসার কাজে লেগেছে (ধার)', amount: gap, tone: 'red',
+        note: 'দোকানের দেওয়া বুকিংয়ের টাকার এই অংশ কোম্পানিকে দেওয়া হয়নি, হাতে বা ব্যাংকেও নেই। আপনার কথায় (২৯ ডিসেম্বর) এটা ধার হিসেবে লসে যোগ করা হয়েছে। বুকিংয়ের টাকা কোম্পানিকে জমা দিলে পুঁজির পাতায় লিখলে কমবে।' },
       { key: 'exp', title: 'ERP-তে লেখা খরচ (ভ্যান, গিফট, অন্যান্য, মকুব)', amount: Number(ex.total) || 0, tone: 'amber',
         note: Number(ex.months_with_entries) <= 1 ? 'খরচ লেখা শুরু হয়েছে শুধু ডিসেম্বরে, তাই আগের মাসগুলোর খরচ এখানে নেই।' : 'গত ১২ মাসে ERP-তে লেখা খরচ।' },
     ] as Row[]).filter(r => r.amount > 0);
@@ -132,8 +134,6 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
     const old90 = (d.aging || []).find((a: any) => a.company === 'মোট') || {};
     const oldDue = (Number(old90.d90) || 0) + (Number(old90.d180) || 0);
     const risks: Row[] = ([
-      { key: 'gap', title: 'বুকিংয়ের টাকায় ঘাটতি', amount: gap, tone: 'amber',
-        note: 'দোকানের দেওয়া বুকিংয়ের টাকার এই অংশ কোম্পানিকেও দেওয়া হয়নি, হাতে বা ব্যাংকেও নেই। ফ্যান দেওয়ার আগে কোম্পানিকে এই টাকা দিতে হবে। এর কোনো অংশ "মানুষের ধার" তালিকায় লেখা থাকলে সেটা উপরের লসে আগেই ধরা আছে।' },
       { key: 'old', title: '৯০ দিনের বেশি টাকা দেয়নি এমন দোকানের বাকি', amount: oldDue, tone: 'amber',
         note: `এর মধ্যে ${tk(old90.d180)} এমন দোকানের যারা ৬ মাসের বেশি কিছু দেয়নি। না উঠলে এটাও লস হবে।` },
       { key: 'claim', title: 'দোকানের রিপ্লেস দাবি, এখনো তোলা হয়নি', amount: Number(rp.pending_value) || 0, tone: 'amber',
@@ -220,7 +220,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
           {onGo && <button onClick={() => onGo('money')} className="no-print underline text-xs font-bold mt-1">পুঁজির পাতা খুলুন ➔</button>}
         </div>
         <div className="rounded-[2rem] border-2 border-amber-300 bg-amber-50 p-5">
-          <div className="text-xs font-black text-slate-500">📅 বুকিংয়ের টাকায় ঘাটতি (আলাদা হিসাব)</div>
+          <div className="text-xs font-black text-slate-500">📅 ফ্যান বুকিং থেকে নেওয়া (লসে ধরা আছে)</div>
           <div className="text-4xl font-black text-amber-700">{tk(c.gap)}</div>
           <div className="text-xs text-slate-600 mt-1">দোকান দিয়েছে {tk(c.b.paid)} − কোম্পানিকে দিয়েছি {tk(c.b.company_paid)} − হাতে {tk(c.b.cash)} − ব্যাংকে {tk(c.b.bank)}</div>
           {c.deadline && <div className="text-xs font-bold text-slate-700 mt-1">{fdate(c.deadline)}-এর মধ্যে দোকানের বাকি তুলে পূরণ করতে হবে ({bn(c.daysLeft)} দিন বাকি)</div>}
