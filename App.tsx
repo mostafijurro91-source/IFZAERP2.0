@@ -30,6 +30,7 @@ import CompanyRebate from './components/CompanyRebate';
 import Targets from './components/Targets';
 import ProfitLossReport from './components/ProfitLossReport';
 import MoneySummary from './components/MoneySummary';
+import LossRecovery from './components/LossRecovery';
 import SmartPanel from './components/SmartPanel';
 import SrChat from './components/SrChat';
 import { playChime } from './lib/chime';
@@ -358,7 +359,8 @@ const App: React.FC = () => {
             {activeTab === 'stock_audit' && user.role === 'ADMIN' && <StockAudit company={selectedCompany} />}
             {/* গুদাম গণনা পাতা মালিকের কথায় বন্ধ (২৮ ডিসে): তথ্য ডেটাবেসে রাখা আছে */}
             {activeTab === 'monthly_offers' && user.role === 'ADMIN' && <MonthlyOffers companies={companies} />}
-            {activeTab === 'money' && user.role === 'ADMIN' && <MoneySummary />}
+            {activeTab === 'money' && user.role === 'ADMIN' && <MoneySummary onRecovery={() => setActiveTab('loss_recovery')} />}
+            {activeTab === 'loss_recovery' && user.role === 'ADMIN' && <LossRecovery onGo={setActiveTab} />}
             {activeTab === 'profit_loss' && user.role === 'ADMIN' && <ProfitLossReport onBack={() => setActiveTab('dashboard')} />}
             {activeTab === 'company_rebate' && user.role === 'ADMIN' && <CompanyRebate company={selectedCompany} />}
             {activeTab === 'customers' && <Customers company={selectedCompany} role={user.role} userName={user.name} />}

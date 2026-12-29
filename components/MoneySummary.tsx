@@ -303,7 +303,7 @@ const LoansPanel: React.FC<{ onChange: () => void }> = ({ onChange }) => {
   );
 };
 
-const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ compact, onOpen }) => {
+const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void; onRecovery?: () => void }> = ({ compact, onOpen, onRecovery }) => {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState('');
   const [mp, setMp] = useState<{ avg: number; months: number; thisMonth: number; rebate: Record<string, number> } | null>(null);
@@ -476,6 +476,7 @@ const MoneySummary: React.FC<{ compact?: boolean; onOpen?: () => void }> = ({ co
         <div className="text-xs text-slate-600 mt-2">আমার আছে / পাব {tk(totalAssets)} − আমাকে দিতে হবে {tk(totalDebts)} = ব্যবসায় এখন আছে {tk(net)}</div>
         {!capMissing && <div className="text-xs text-slate-600">আমার নিজের পুঁজি {tk(capital)} − ব্যবসায় এখন আছে {tk(net)} = {loss > 0 ? 'লস' : 'লাভ'} {tk(Math.abs(loss))}</div>}
         {capMissing && <div className="text-xs text-amber-700 font-bold mt-1">"আমার নিজের পুঁজি" ঘরে ব্যবসায় নিজের যত টাকা দিয়েছেন লিখলে লস সেই পরিমাণ বাড়বে। হাতের নগদ আর ব্যাংকের টাকা লিখলে লস কমবে।</div>}
+        {onRecovery && loss > 0 && <button onClick={onRecovery} className="no-print mt-3 bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-black">🩺 লস কোথা থেকে আর ফেরত আনার উপায় দেখুন ➔</button>}
       </div>
 
       {/* দ্রুত যাওয়ার বোতাম: ফোনে নিচের অংশ খুঁজতে না হয় */}
