@@ -33,6 +33,7 @@ import ProfitLossReport from './components/ProfitLossReport';
 import { ExtraGiftPage } from './components/ExtraGift';
 import MoneySummary from './components/MoneySummary';
 import LossRecovery from './components/LossRecovery';
+import DueExtra from './components/DueExtra';
 import SmartPanel from './components/SmartPanel';
 import SrChat from './components/SrChat';
 import { playChime } from './lib/chime';
@@ -364,6 +365,7 @@ const App: React.FC = () => {
             {activeTab === 'monthly_offers' && user.role === 'ADMIN' && <MonthlyOffers companies={companies} />}
             {activeTab === 'money' && user.role === 'ADMIN' && <MoneySummary onRecovery={() => setActiveTab('loss_recovery')} />}
             {activeTab === 'loss_recovery' && user.role === 'ADMIN' && <LossRecovery onGo={setActiveTab} />}
+            {activeTab === 'due_extra' && user.role === 'ADMIN' && <DueExtra onGo={setActiveTab} />}
             {activeTab === 'profit_loss' && user.role === 'ADMIN' && <ProfitLossReport onBack={() => setActiveTab('dashboard')} />}
             {activeTab === 'extra_gift' && user.role === 'ADMIN' && <ExtraGiftPage />}
             {activeTab === 'company_rebate' && user.role === 'ADMIN' && <CompanyRebate company={selectedCompany} />}
