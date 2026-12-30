@@ -124,7 +124,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'targets', label: '🎯 মাসিক টার্গেট', roles: ['ADMIN'] },
     { id: 'money', label: '💰 আমার পুঁজি ও লাভ-লস', roles: ['ADMIN'] },
     { id: 'loss_recovery', label: '🩺 লস ও রিকভারি', roles: ['ADMIN'] },
-    { id: 'due_extra', label: '🎯 বাকির সমান বাড়তি লাভ', roles: ['ADMIN'] },
+    { id: 'due_extra', label: '🎯 বাকি তোলা ও বাড়তি লাভ', roles: ['ADMIN'] },
     { id: 'profit_loss', label: '📊 মাসের লাভ-ক্ষতি', roles: ['ADMIN'] },
     { id: 'extra_gift', label: '🎁 বাড়তি লাভ ও গিফট', roles: ['ADMIN'] },
     { id: 'customers', label: '👥 কাস্টমার ডাটা', roles: ['ADMIN', 'STAFF', 'DELIVERY'] },

@@ -251,7 +251,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <h2 className="text-2xl font-black">🩺 লস ও রিকভারি</h2>
         <span className="text-xs text-slate-500">{fdate(d.today)} পর্যন্ত, প্রতিবার খুললে নতুন করে হিসাব হয়</span>
-        {onGo && <button onClick={() => onGo('due_extra')} className="ml-auto border-2 border-rose-300 px-4 py-3 rounded-xl font-bold no-print text-sm">🎯 বাকির সমান বাড়তি লাভ</button>}
+        {onGo && <button onClick={() => onGo('due_extra')} className="ml-auto border-2 border-rose-300 px-4 py-3 rounded-xl font-bold no-print text-sm">🎯 বাকি তোলা ও বাড়তি লাভ</button>}
         <button onClick={() => window.print()} className={`${onGo ? '' : 'ml-auto '}border px-5 py-3 rounded-xl font-bold no-print`}>🖨 প্রিন্ট</button>
       </div>
 
