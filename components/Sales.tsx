@@ -216,9 +216,18 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
     }
   }, [selectedCust, company]);
 
+  // 💡 ট্রান্সটেক লাইটের মাসের অফার: আজ কোনটা চালু (মাস বদলালে দাম নিজে বদলায়)
+  const [lightOffer, setLightOffer] = useState<{ n: number; to: string } | null>(null);
   const loadData = async () => {
     setLoading(true);
     try {
+      if (/trans/i.test(dbCo)) {
+        // আজকের অফার ধরে লাইটের ETP মেলানো (বদল না লাগলে কিছুই লেখে না)
+        try { await supabase.rpc('ifza_light_offer_sync'); } catch { /* অফার খাতা না থাকলেও মেমো চলবে */ }
+        const t = bdToday();
+        const { data: lo } = await supabase.from('ifza_light_offers').select('id, valid_to').eq('company', 'Transtec').eq('active', true).lte('valid_from', t).gte('valid_to', t);
+        setLightOffer(lo && lo.length ? { n: lo.length, to: lo.map((x: any) => x.valid_to).sort()[0] } : null);
+      } else setLightOffer(null);
       const [pRes, cRes] = await Promise.all([
         supabase.from('products').select('*').eq('company', dbCo).order('name'),
         supabase.from('customers').select(CUSTOMER_COLS).order('name')
@@ -790,6 +799,12 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                 {role === 'ADMIN' && <button onClick={setMonthOffer} className="ml-auto px-3 py-1.5 rounded-xl bg-white border font-black">{fresh ? '% বদলান' : 'এ মাসের % বসান'}</button>}
                 {cart.some(i => i.action === 'SALE') && <button onClick={() => repriceCart()} className="px-3 py-1.5 rounded-xl bg-white border font-black">কার্টের দর আবার বসান</button>}
                 {role === 'ADMIN' && onGo && <button onClick={() => onGo('monthly_offers')} className="px-3 py-1.5 rounded-xl bg-white border font-black">সব মাসের তালিকা</button>}
+                {isTranstec && (
+                  <span className="basis-full flex flex-wrap items-center gap-2">
+                    💡 লাইট: {lightOffer ? `এ মাসের ${lightOffer.n}টা ফ্রি-পিস অফার চলছে (${new Date(lightOffer.to + 'T00:00:00').toLocaleDateString('bn-BD')} পর্যন্ত), ফ্রি পিসের টাকা বাদ দিয়ে আসল দামে বসছে` : 'এখন কোনো লাইট অফার চালু নেই, লাইট TP-তে বসছে'}
+                    {role === 'ADMIN' && onGo && <button onClick={() => onGo('light_offers')} className="px-3 py-1.5 rounded-xl bg-white border font-black">{lightOffer ? 'লাইটের অফার' : 'নতুন অফার লিখুন'}</button>}
+                  </span>
+                )}
               </div>
             );
           })()}

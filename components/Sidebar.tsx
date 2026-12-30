@@ -120,6 +120,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'inventory', label: '📦 স্টক ইনভেন্টরি', roles: ['ADMIN'] },
     { id: 'stock_audit', label: '🧮 স্টক মিলানো', roles: ['ADMIN'] },
     { id: 'monthly_offers', label: '📅 মাসের অফার %', roles: ['ADMIN'] },
+    { id: 'light_offers', label: '💡 লাইটের অফার ও আসল দাম', roles: ['ADMIN'] },
     { id: 'company_rebate', label: '💰 কোম্পানির কমিশন', roles: ['ADMIN'] },
     { id: 'targets', label: '🎯 মাসিক টার্গেট', roles: ['ADMIN'] },
     { id: 'money', label: '💰 আমার পুঁজি ও লাভ-লস', roles: ['ADMIN'] },

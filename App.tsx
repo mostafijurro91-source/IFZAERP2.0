@@ -27,6 +27,7 @@ import { supabase, checkSupabaseConnection, db } from './lib/supabase';
 import CompanySettings from './components/CompanySettings';
 import StockAudit from './components/StockAudit';
 import MonthlyOffers from './components/MonthlyOffers';
+import LightOffers from './components/LightOffers';
 import CompanyRebate from './components/CompanyRebate';
 import Targets from './components/Targets';
 import ProfitLossReport from './components/ProfitLossReport';
@@ -363,6 +364,7 @@ const App: React.FC = () => {
             {activeTab === 'stock_audit' && user.role === 'ADMIN' && <StockAudit company={selectedCompany} />}
             {/* গুদাম গণনা পাতা মালিকের কথায় বন্ধ (২৮ ডিসে): তথ্য ডেটাবেসে রাখা আছে */}
             {activeTab === 'monthly_offers' && user.role === 'ADMIN' && <MonthlyOffers companies={companies} />}
+            {activeTab === 'light_offers' && user.role === 'ADMIN' && <LightOffers userName={user.name} />}
             {activeTab === 'money' && user.role === 'ADMIN' && <MoneySummary onRecovery={() => setActiveTab('loss_recovery')} />}
             {activeTab === 'loss_recovery' && user.role === 'ADMIN' && <LossRecovery onGo={setActiveTab} />}
             {activeTab === 'due_extra' && user.role === 'ADMIN' && <DueExtra onGo={setActiveTab} />}
