@@ -183,4 +183,41 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
   );
 };
 
+
+/** 🏠 হোম পাতার ছোট বাক্স (মালিকের কথা, ৩০ ডিসেম্বর: "ড্যাশবোর্ডে দিয়ে দিবে"): আজকের রুট, কত দোকানে কত বাকি, আজ কমপক্ষে কত, প্রথম কয়েকটা দোকান */
+export const RouteTodayCard: React.FC<{ user: any; onOpen?: () => void }> = ({ user, onOpen }) => {
+  const role = String(user?.role || '').toUpperCase();
+  const [d, setD] = useState<any>(null);
+  useEffect(() => { supabase.rpc('ifza_route_day', { p_date: bdToday() }).then(({ data, error }) => { if (!error) setD(data); }); }, []);
+  if (!d) return null;
+  const kinds: ('SR' | 'DELIVERY')[] = role === 'DELIVERY' ? ['DELIVERY'] : role === 'STAFF' ? ['SR'] : ['SR', 'DELIVERY'];
+  const wd = Number(d.weekday);
+  const blocks = kinds.map(k => {
+    const routes = (d.routes || []).filter((r: any) => r.kind === k);
+    const areas: string[] = [...new Set(routes.map((r: any) => String(r.area)))] as string[];
+    const shops = (d.shops || []).filter((s: any) => s.kind === k);
+    const top = shops.filter((s: any) => Number(s.ask) > 0).sort((a: any, b: any) => Number(b.ask) - Number(a.ask)).slice(0, 5);
+    const book = (d.booking || []).filter((b: any) => areas.includes(String(b.area)));
+    return { k, areas, shops, top, book, due: shops.reduce((t: number, s: any) => t + Number(s.due), 0), ask: shops.reduce((t: number, s: any) => t + Number(s.ask), 0) };
+  });
+  return (
+    <div className="mb-6 rounded-[2rem] border-2 border-emerald-300 bg-emerald-50 p-4 md:p-5">
+      <div className="flex items-center gap-2 mb-2">
+        <p className="font-black text-emerald-900">🗺️ আজ {DAYS[wd]}: রুট ও আদায়</p>
+        {onOpen && <button onClick={onOpen} className="ml-auto text-xs font-black underline text-emerald-800">সব দোকান দেখুন ➔</button>}
+      </div>
+      {blocks.map(b => (
+        <div key={b.k} className="mb-2 last:mb-0">
+          {kinds.length > 1 && <p className="text-[11px] font-black text-slate-500">{b.k === 'SR' ? 'SR-দের রুট' : 'ডেলিভারি ম্যানের রুট'}</p>}
+          {b.areas.length === 0 ? <p className="text-sm font-bold text-slate-500">{b.k === 'SR' && wd === 5 ? 'আজ SR-দের ছুটি।' : b.k === 'DELIVERY' && wd === 6 ? 'আজ ডেলিভারি ম্যানের ছুটি।' : 'আজ কোনো রুট নেই।'}</p> : (<>
+            <p className="text-sm font-bold">{b.areas.join(' → ')}</p>
+            <p className="text-sm mt-1">{bn(b.shops.length)}টা দোকানে বাকি <b>{tk(b.due)}</b>{b.ask > 0 ? <> · পুরনো বাকি থেকে আজ কমপক্ষে <b className="text-rose-700">{tk(b.ask)}</b></> : null}</p>
+            {b.top.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{b.top.map((s: any) => <span key={s.customer_id + s.company} className="px-2 py-1 rounded-lg bg-white border text-[11px] font-bold">{s.name}{kinds.length > 1 || role === 'DELIVERY' ? ` (${s.company})` : ''}: {tk(s.ask)}</span>)}</div>}
+            {b.book.length > 0 && <p className="text-[11px] font-bold text-amber-800 mt-1">📅 বুকিংয়ের টাকা বাকি {bn(b.book.length)}টা দোকানে {tk(b.book.reduce((t: number, x: any) => t + Number(x.left), 0))}</p>}
+          </>)}
+        </div>))}
+    </div>
+  );
+};
+
 export default RouteToday;
