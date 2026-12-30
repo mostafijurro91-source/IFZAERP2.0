@@ -6,6 +6,7 @@ import Sales from './components/Sales';
 import Inventory from './components/Inventory';
 import Customers from './components/Customers';
 import Replacements from './components/Replacements';
+import AdvanceReplace from './components/AdvanceReplace';
 import Reports from './components/Reports';
 import Team from './components/Team';
 import CompanyLedger from './components/CompanyLedger';
@@ -355,6 +356,7 @@ const App: React.FC = () => {
               <iframe src="/booking.html" title="বুকিং খাতা" className="w-full rounded-2xl border border-slate-200 bg-white" style={{ height: 'calc(100vh - 150px)', minHeight: 600 }} />
             )}
             {activeTab === 'replacements' && <Replacements company={selectedCompany} role={user.role} user={user} />}
+            {activeTab === 'advance_replace' && (user.role === 'ADMIN' || user.role === 'DELIVERY') && <AdvanceReplace company={selectedCompany} user={user} companies={companies} />}
             {activeTab === 'delivery_hub' && <DeliveryHub company={selectedCompany} user={user} companies={companies} />}
             {activeTab === 'inventory' && <Inventory company={selectedCompany} role={user.role} />}
             {activeTab === 'stock_audit' && user.role === 'ADMIN' && <StockAudit company={selectedCompany} />}

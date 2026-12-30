@@ -38,6 +38,8 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
   const [cart, setCart] = useState<CartItem[]>([]);
 
   const [selectedCust, setSelectedCust] = useState<any>(null);
+  // ⏳ এই দোকানের খোলা অগ্রিম রিপ্লেস (দোকান আগে খারাপ মাল দিয়েছে, ভালো মাল দেওয়া বাকি)
+  const [advOpen, setAdvOpen] = useState<any[]>([]);
   const [custSearch, setCustSearch] = useState("");
   const [areaFilter, setAreaFilter] = useState("");
   const [prodSearch, setProdSearch] = useState("");
@@ -81,6 +83,13 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const dbCo = mapToDbCompany(company);
+  useEffect(() => {
+    setAdvOpen([]);
+    if (!selectedCust) return;
+    supabase.from('ifza_advance_rp').select('id, product_id, product_name, qty, given_qty, created_at')
+      .eq('customer_id', selectedCust.id).eq('company', dbCo).eq('status', 'OPEN').order('created_at')
+      .then(r => setAdvOpen(r.data || []));
+  }, [selectedCust, dbCo]);
   // 📅 মাসের অফার (ifza_offers) — এই মাস বা তার আগের সবচেয়ে নতুনটা
   const [offer, setOffer] = useState<any>(null);
   const isCable = /cable/i.test(dbCo);
@@ -856,6 +865,30 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                   <div className="max-h-60 overflow-y-auto">
                     {filteredCustomers.map(c => <div key={c.id} onClick={() => { setSelectedCust(c); setShowCustDropdown(false); }} className="p-4 hover:bg-cyan-50 border-b cursor-pointer font-bold text-xs uppercase">{c.name} - {c.address}</div>)}
                   </div>
+                </div>
+              )}
+              {selectedCust && advOpen.length > 0 && (
+                <div className="mt-3 p-3 rounded-2xl border-2 border-amber-300 bg-amber-50">
+                  <p className="text-[11px] font-black text-amber-800">⏳ এই দোকান আগে খারাপ মাল দিয়েছে, ভালো মাল দেওয়া বাকি:</p>
+                  {advOpen.map(a => {
+                    const left = Number(a.qty) - Number(a.given_qty || 0);
+                    const inCart = cart.filter((i: any) => i.id === a.product_id && i.action === 'REPLACE').reduce((t: number, i: any) => t + Number(i.qty || 0), 0);
+                    const p: any = products.find((x: any) => x.id === a.product_id);
+                    return (
+                      <div key={a.id} className="flex items-center justify-between gap-2 mt-2 bg-white rounded-xl p-2 border border-amber-200">
+                        <span className="text-[11px] font-bold text-slate-800">{a.product_name} × {left} <span className="text-slate-400">({new Date(a.created_at).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' })})</span></span>
+                        {inCart >= left ? <span className="text-[10px] font-black text-emerald-600">মেমোতে আছে ✓</span> : p ? (
+                          <button onClick={() => {
+                            const need = left - inCart;
+                            const ex = cart.find((i: any) => i.id === p.id && i.action === 'REPLACE');
+                            if (ex) setCart(cart.map((i: any) => (i.id === p.id && i.action === 'REPLACE') ? { ...i, qty: Number(i.qty) + need } : i));
+                            else setCart([...cart, { ...p, qty: need, ...lineDefaults(p), sellingPrice: 0, discountPercent: 0, action: 'REPLACE' } as CartItem]);
+                          }} className="px-2 py-1 rounded-lg bg-amber-500 text-white text-[10px] font-black shrink-0">রিপ্লেস হিসেবে যোগ</button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                  <p className="text-[10px] font-bold text-amber-700 mt-2">মেমোতে এই মাল "রিপ্লেস" লাইন হয়ে সেভ হলে তালিকা থেকে নিজে থেকেই মিটে যাবে।</p>
                 </div>
               )}
             </div>

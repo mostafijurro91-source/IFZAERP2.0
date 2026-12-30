@@ -115,6 +115,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'collections', label: '💰 টাকা কালেকশন', roles: ['ADMIN', 'STAFF', 'DELIVERY'], badge: 'pending_collections' },
     { id: 'booking_khata', label: '📅 বুকিং খাতা (আলাদা হিসাব)', roles: ['ADMIN', 'STAFF'] },
     { id: 'replacements', label: '🔄 রিপ্লেসমেন্ট (Claim)', roles: ['ADMIN'] },
+    { id: 'advance_replace', label: '⏳ অগ্রিম রিপ্লেস', roles: ['ADMIN', 'DELIVERY'] },
     { id: 'delivery_hub', label: '🚚 ডেলিভারি হাব', roles: ['ADMIN', 'DELIVERY', 'STAFF'] },
     { id: 'inventory', label: '📦 স্টক ইনভেন্টরি', roles: ['ADMIN'] },
     { id: 'stock_audit', label: '🧮 স্টক মিলানো', roles: ['ADMIN'] },
