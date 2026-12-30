@@ -13,6 +13,10 @@ const ymName = (ym: string) => `${MONTHS_BN[Number(ym.slice(5, 7)) - 1]} ${ym.sl
 const fdate = (s?: string | null) => { if (!s) return ''; const d = new Date(s); return isNaN(+d) ? '' : d.toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' }); };
 const addMonths = (ym: string, k: number) => { let y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) + k; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${String(m).padStart(2, '0')}`; };
 
+// শুক্রবার ছুটি ধরে কাজের দিন গোনা (দুই তারিখসহ)
+const workdays = (from: string, to: string) => { let n = 0; let t = new Date(from + 'T12:00:00+06:00').getTime(); const e = new Date(to + 'T12:00:00+06:00').getTime(); while (t <= e) { if (new Date(t).getUTCDay() !== 5) n++; t += 86400000; } return n; };
+const monthEnd = (ym: string) => `${ym}-${String(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate()).padStart(2, '0')}`;
+
 const FIG_NAME: Record<string, string> = {
   booking_company_paid: 'বুকিংয়ের টাকা থেকে কোম্পানিকে দিয়েছি',
   booking_cash: 'বুকিংয়ের টাকা হাতে আছে',
@@ -34,6 +38,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
   const [co, setCo] = useState('ALL');
   const [showAll, setShowAll] = useState(false);
   const [hz, setHz] = useState('step');
+  const [oldFirst, setOldFirst] = useState(true);
 
   const load = async () => {
     const { data, error } = await supabase.rpc('ifza_loss_recovery');
@@ -147,9 +152,46 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
         note: `লাভ-লোকসান পাতা গত ১২ মাসে কমিশন ধরেছে ${tk(cm.erp_12m)}, কোম্পানির খাতায় "কমিশন কেটে দিল" লেখা আছে ${tk(cm.company_book)}। কোম্পানি নগদে দিয়ে থাকলে এটা লস কমাবে না; কোম্পানির কাছে এখনো বাকি থাকলে পুঁজির পাতায় "কোম্পানির কাছে পাওনা কমিশন" ঘরে লিখুন, লস কমবে।` },
     ] as Row[]).filter(r => r.amount > 0);
 
+    // 💰 আদায় আর জমার টার্গেট (মালিকের কথা, ৩০ ডিসেম্বর): আগে পুরোনো ও ঝামেলার বাকি তোলা, নতুন বিক্রিতে জোর পরে।
+    // বাকি তোলা এসআরদের কাজ, মালিক শুধু হিসাব দেখেন। Cables আলাদা: জুন-জুলাইয়ের আগে দোকানের বাকি তুলে Cables কোম্পানিকে দেওয়া।
+    const ag = (co: string) => (d.aging || []).find((a: any) => a.company === co) || {};
+    const old30 = (a: any) => (Number(a.d30) || 0) + (Number(a.d90) || 0) + (Number(a.d180) || 0);
+    const pStart: string = f.collect_start?.on_date || today;
+    const pEnd: string = deadline || monthEnd(addMonths(pStart.slice(0, 7), 1));
+    const pNeed = gap + fixed; // বুকিংয়ের ঘাটতি + এক মাসের খরচ, পুরোনো বাকি থেকে
+    const coll = d.collected || {}; const collBy = coll.by_company || {}; const collToday = coll.today || {};
+    const wdTotal = Math.max(workdays(pStart, pEnd), 1);
+    const wdLeft = today > pEnd ? 0 : Math.max(workdays(today > pStart ? today : pStart, pEnd), 1);
+    const aL = ag('SQ Light'), aT = ag('Transtec'), aC = ag('SQ Cables');
+    const oL = old30(aL), oT = old30(aT); const shL = oL + oT > 0 ? oL / (oL + oT) : 0.5;
+    const pco = [
+      { co: 'SQ Light', a: aL, need: pNeed * shL, start: Number(f.dues_start_light?.amount) || Number(aL.due) || 0 },
+      { co: 'Transtec', a: aT, need: pNeed * (1 - shL), start: Number(f.dues_start_trans?.amount) || Number(aT.due) || 0 },
+    ].map(x => { const done = Math.max(x.start - (Number(x.a.due) || 0), 0); const left = Math.max(x.need - done, 0);
+      return { ...x, done, left, perDay: x.need / wdTotal, leftPerDay: wdLeft ? left / wdLeft : left, collected: Number(collBy[x.co]) || 0, todayColl: Number(collToday[x.co]) || 0 }; });
+    const pDone = pco.reduce((a, x) => a + Math.min(x.done, x.need), 0);
+    // Cables: মে মাসের শেষে সব দোকান-বাকি তোলা
+    const cEnd = `${pEnd.slice(0, 4)}-05-31`;
+    const cStart = Number(f.dues_start_cables?.amount) || Number(aC.due) || 0;
+    const cDone = Math.max(cStart - (Number(aC.due) || 0), 0);
+    const cPerDay = cStart / Math.max(workdays(pStart, cEnd), 1);
+    const cMonthly = cStart / Math.max(Number(cEnd.slice(5, 7)) + 12 * (Number(cEnd.slice(0, 4)) - Number(pStart.slice(0, 4))) - Number(pStart.slice(5, 7)) + (Number(pStart.slice(8, 10)) > 25 ? 0 : 1), 1);
+    // শেষ দিনের পরের মাসগুলো: বিক্রি ধাপে ধাপে পরিকল্পনা থেকে, আদায় = সেই মাসের বিক্রি + পুরোনো বাকি এক মাসের বিক্রির সমান না হওয়া পর্যন্ত বাড়তি
+    let projDues = Math.max(pco.reduce((a, x) => a + x.start, 0) - pNeed, 0);
+    const after = Array.from({ length: 5 }, (_, k) => {
+      const ym = addMonths(pEnd.slice(0, 7), k + 1);
+      const st = step.find((r: any) => r.ym === ym) || stepEnd;
+      const sales = st.light + st.trans;
+      const extra = Math.min(100000, Math.max(projDues - sales, 0)); projDues -= extra;
+      const collect = sales + extra;
+      const deposit = st.light * (1 - mL) + st.trans * (1 - mT);
+      const wd = Math.max(workdays(`${ym}-01`, monthEnd(ym)), 1);
+      return { ym, light: st.light, trans: st.trans, sales, extra, collect, deposit, keep: sales - deposit, wd, perDay: collect / wd };
+    });
+    const plan = { pStart, pEnd, pNeed, pco, pDone, wdTotal, wdLeft, cEnd, cStart, cDone, cPerDay, cMonthly, after, sinceToday: today };
     const monthsToRecover = netMonthly > 0 ? Math.ceil(loss / netMonthly) : 0;
     return { s, f, b, loss, gap, fixed, avg6, last6, sum12, netMonthly, duesStart, duesNow, deadline, reduced, left, daysLeft, weeksLeft,
-      cablePct, cableBigPct, discAvg, found, foundTotal, unexplained, risks, reduce, monthsToRecover, oldDue, mL, mT, avgSalesL, avgSalesT, shareL, horizons, startYm, months, salesFor, today, thisYm, step, stepEnd, L0, T0, tL, tT, tProfit, tNet, creditL, creditT, sideFor };
+      cablePct, cableBigPct, discAvg, found, foundTotal, unexplained, risks, reduce, monthsToRecover, oldDue, mL, mT, avgSalesL, avgSalesT, shareL, horizons, startYm, months, salesFor, today, thisYm, step, stepEnd, L0, T0, tL, tT, tProfit, tNet, creditL, creditT, sideFor, plan };
   }, [d]);
 
   const startEdit = (key: string) => {
@@ -170,7 +212,8 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
   if (err) return <div className="p-6 bg-rose-50 border border-rose-200 rounded-2xl font-bold text-rose-700">হিসাব আনা যায়নি: {err}</div>;
   if (!d || !calc) return <div className="p-10 text-center font-bold text-slate-400">লসের হিসাব বের করছি…</div>;
   const c = calc;
-  const shops: any[] = (d.shops || []).filter((x: any) => co === 'ALL' || x.company === co);
+  const shops: any[] = (d.shops || []).filter((x: any) => co === 'ALL' || x.company === co)
+    .slice().sort((a: any, b: any) => oldFirst ? ((b.last_pay ? Number(b.days) : 99999) - (a.last_pay ? Number(a.days) : 99999)) || (Number(b.due) - Number(a.due)) : 0);
   const shownShops = showAll ? shops : shops.slice(0, 20);
   const aging: any[] = d.aging || [];
   const toneCls = (t: string) => t === 'red' ? 'border-rose-200 bg-rose-50' : t === 'amber' ? 'border-amber-200 bg-amber-50' : t === 'green' ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50';
@@ -226,6 +269,41 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
           {c.deadline && <div className="text-xs font-bold text-slate-700 mt-1">{fdate(c.deadline)}-এর মধ্যে দোকানের বাকি তুলে পূরণ করতে হবে ({bn(c.daysLeft)} দিন বাকি)</div>}
         </div>
       </div>
+
+      {/* 💰 আজ থেকে আদায় আর জমার টার্গেট */}
+      {(() => { const p = c.plan; const late = c.today > p.pEnd; return (
+        <div className="rounded-[2rem] border-2 border-emerald-300 bg-emerald-50 p-4 md:p-5 mb-4">
+          <h3 className="text-lg font-black">💰 আদায় আর জমার টার্গেট ({fdate(p.pStart)} থেকে)</h3>
+          <p className="text-sm mt-1">{late ? <>{fdate(p.pEnd)} পার হয়ে গেছে। নিচের মাসের টার্গেট ধরে চলুন।</> : <><b>{fdate(p.pEnd)}</b>-এর মধ্যে পুরোনো বাকি থেকে কমপক্ষে <b>{tk(p.pNeed)}</b> তুলতে হবে: বুকিংয়ের ঘাটতি {tk(c.gap)} আর এক মাসের খরচ {tk(c.fixed)}। দিনে গড়ে <b>{tk(p.pNeed / p.wdTotal)}</b> ({bn(p.wdTotal)} কাজের দিন, শুক্রবার ছুটি ধরে)। এই সময়ে নতুন মাল যা বিক্রি হবে, তার টাকা এর বাইরে আলাদা তুলতে হবে।</>}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+            {p.pco.map((x: any) => { const pr = x.need > 0 ? Math.min(x.done / x.need, 1) : 1; return (
+              <div key={x.co} className="rounded-2xl bg-white border p-3">
+                <div className="font-black">{x.co} এসআর</div>
+                <div className="text-sm">পুরোনো বাকি থেকে তুলতে হবে <b>{tk(x.need)}</b>, দিনে <b>{tk(x.perDay)}</b></div>
+                <div className="h-2 bg-slate-200 rounded-full mt-2"><div className="h-2 bg-emerald-600 rounded-full" style={{ width: `${Math.round(pr * 100)}%` }} /></div>
+                <div className="text-xs mt-1">দোকান-বাকি কমেছে {tk(x.done)} · আর লাগবে <b>{tk(x.left)}</b>{!late && x.left > 0 ? <>, এখন থেকে দিনে {tk(x.leftPerDay)}</> : null}</div>
+                <div className="text-xs text-slate-600">আজ উঠেছে {tk(x.todayColl)} · শুরু থেকে মোট উঠেছে {tk(x.collected)}</div>
+                <div className="text-xs text-slate-600 mt-1">আগে ১৮০ দিনের বেশি পুরোনো {tk(x.a.d180)}, তারপর ৯০–১৮০ দিন {tk(x.a.d90)}, তারপর ৩০–৯০ দিন {tk(x.a.d30)}।</div>
+              </div>); })}
+          </div>
+          <div className="text-sm mt-3 space-y-1">
+            <div>🏦 <b>জমা:</b> এই টাকা থেকে {tk(c.gap)} কোম্পানিকে বুকিংয়ের টাকা হিসেবে দিতে হবে। দিলে পুঁজির পাতায় "বুকিংয়ের টাকা কোম্পানিকে জমা দিলাম" বোতামে লিখবেন, ধার কমবে। দোকান থেকে বুকিংয়ের যে টাকা আসবে, সেটা যেমন আসে তেমন কোম্পানিকে যাবে। বাকি {tk(c.fixed)} মাসের খরচ।</div>
+            <div>🔌 <b>SQ Cables আলাদা:</b> দোকানের Cables বাকি {tk(p.cStart)} {fdate(p.cEnd)}-এর মধ্যে তুলতে হবে, মাসে প্রায় {tk(p.cMonthly)} (দিনে {tk(p.cPerDay)})। এর টাকা Cables কোম্পানির বাকি শোধে যাবে। এ পর্যন্ত কমেছে {tk(p.cDone)}।</div>
+            <div>📒 <b>আপনার কাজ:</b> রোজ সন্ধ্যায় এই বাক্সে "আজ উঠেছে" দেখুন। কোনো এসআর দিনের টার্গেটের নিচে থাকলে নিচের "পুরোনো আগে" তালিকা থেকে দোকান ধরিয়ে দিন।</div>
+          </div>
+          <h4 className="font-black mt-4 mb-1">📅 তার পরের মাসগুলো</h4>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm bg-white rounded-xl">
+              <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="p-1">মাস</th><th>বিক্রির টার্গেট</th><th>আদায়ের টার্গেট</th><th>দিনে আদায়</th><th>কোম্পানিকে জমা</th><th>হাতে থাকে</th></tr></thead>
+              <tbody>{p.after.map((r: any) => (
+                <tr key={r.ym} className="border-b"><td className="p-1 font-bold">{ymName(r.ym)}</td>
+                  <td>SQ Light {lakh(r.light)}<br />Transtec {lakh(r.trans)}</td>
+                  <td className="font-black">{tk(r.collect)}{r.extra > 0 ? <div className="text-[11px] font-normal text-slate-500">বিক্রি + পুরোনো বাকি {tk(r.extra)}</div> : null}</td>
+                  <td>{tk(r.perDay)}</td><td>{tk(r.deposit)}</td><td className={r.keep >= c.fixed ? 'text-emerald-700 font-bold' : 'text-rose-600 font-bold'}>{tk(r.keep)}</td></tr>))}</tbody>
+            </table>
+          </div>
+          <div className="text-[11px] text-slate-600 mt-1">বিক্রির টার্গেট নিচের ধাপে ধাপে পরিকল্পনা থেকে। যে মাসে যত বিক্রি, অন্তত তত টাকা সেই মাসেই তুলতে হবে, তাহলে দোকান-বাকি আর বাড়বে না। কোম্পানিকে জমা মানে সেই মাসের মালের কেনা দাম (ক্রেডিট শোধ)। হাতে থাকে মানে লাভ, এখান থেকে মাসের খরচ {tk(c.fixed)} যায়; লাল হলে খরচ পুরো ওঠে না। পুরোনো বাকি থেকে বাড়তি যা ওঠে, তা দিয়ে কোম্পানির পুরোনো বাকি বা ধার শোধ করবেন।</div>
+        </div>); })()}
 
       {/* সহকারীর পরামর্শ: এই মাসে যা করবেন */}
       {(() => {
@@ -418,6 +496,9 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       <div className="flex flex-wrap gap-1 mb-2 no-print">
         {['ALL', 'SQ Light', 'Transtec', 'SQ Cables'].map(k => (
           <button key={k} onClick={() => setCo(k)} className={`px-3 py-1.5 rounded-xl text-xs font-black ${co === k ? 'bg-slate-900 text-white' : 'border'}`}>{k === 'ALL' ? 'সব কোম্পানি' : k}</button>))}
+        <span className="mx-1" />
+        <button onClick={() => setOldFirst(true)} className={`px-3 py-1.5 rounded-xl text-xs font-black ${oldFirst ? 'bg-rose-600 text-white' : 'border'}`}>⏳ পুরোনো আগে</button>
+        <button onClick={() => setOldFirst(false)} className={`px-3 py-1.5 rounded-xl text-xs font-black ${!oldFirst ? 'bg-slate-900 text-white' : 'border'}`}>বড় বাকি আগে</button>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -431,7 +512,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
         </table>
       </div>
       {shops.length > 20 && <button onClick={() => setShowAll(!showAll)} className="no-print underline font-bold text-sm mt-1">{showAll ? 'কম দেখান' : `সব দেখান (${bn(shops.length)})`}</button>}
-      <div className="text-[11px] text-slate-500 mt-1">বেশি বাকি আর অনেক দিন টাকা না দেওয়া, দুটো মিলিয়ে সাজানো। ৫০০ টাকার কম বাকি তালিকায় নেই।</div>
+      <div className="text-[11px] text-slate-500 mt-1">{oldFirst ? 'যে দোকান সবচেয়ে বেশি দিন টাকা দেয়নি সে আগে।' : 'বেশি বাকি আর অনেক দিন টাকা না দেওয়া, দুটো মিলিয়ে সাজানো।'} তালিকায় বাকির হিসাবে বড় দোকানগুলো আছে, ৫০০ টাকার কম বাকি নেই।</div>
 
       {/* ৬. অঙ্কগুলো */}
       <h3 className="text-lg font-black mt-6 mb-2">✏️ অঙ্কগুলো (দরকার হলে বদলান)</h3>
