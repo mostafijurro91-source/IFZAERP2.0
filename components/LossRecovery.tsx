@@ -26,6 +26,7 @@ const FIG_NAME: Record<string, string> = {
   target_light: 'SQ Light কোম্পানির মাসের টার্গেট',
   target_trans: 'Transtec কোম্পানির মাসের টার্গেট',
   dues_start: 'লক্ষ্য শুরুর দিনের মোট দোকান-বাকি',
+  booking_company_total: 'শীতের বুকিংয়ের জন্য কোম্পানির মোট পাওনা (বিল)',
 };
 
 type Row = { key: string; title: string; amount: number; note: string; tone: 'red' | 'amber' | 'green' | 'gray' };
@@ -268,6 +269,21 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
           <div className="text-4xl font-black text-amber-700">{tk(c.gap)}</div>
           <div className="text-xs text-slate-600 mt-1">দোকান দিয়েছে {tk(c.b.paid)} − কোম্পানিকে দিয়েছি {tk(c.b.company_paid)} − হাতে {tk(c.b.cash)} − ব্যাংকে {tk(c.b.bank)}</div>
           {c.deadline && <div className="text-xs font-bold text-slate-700 mt-1">{fdate(c.deadline)}-এর মধ্যে দোকানের বাকি তুলে পূরণ করতে হবে ({bn(c.daysLeft)} দিন বাকি)</div>}
+          {(() => {
+            // শীতের বুকিং (মালিকের কথা, ৩০ ডিসেম্বর): এই মাসেই কোম্পানিকে টাকা দিতে হবে
+            const shopsLeft = Math.max((Number(c.b.total) || 0) - (Number(c.b.paid) || 0), 0);
+            const coTotal = Number(d.figures?.booking_company_total?.amount) || 0;
+            const coLeft = coTotal > 0 ? Math.max(coTotal - (Number(c.b.company_paid) || 0), 0) : 0;
+            const end = c.deadline || '';
+            const wd = end ? Math.max(workdays(d.today, end), 1) : 1;
+            return (
+              <div className="mt-2 pt-2 border-t border-amber-200 text-xs space-y-0.5">
+                <div>📅 দোকানের কাছে বুকিংয়ের টাকা এখনো বাকি <b>{tk(shopsLeft)}</b> (মোট বুকিং {tk(c.b.total)}, দিয়েছে {tk(c.b.paid)}){end ? <>; {fdate(end)}-এর মধ্যে তুলতে দিনে প্রায় <b>{tk(shopsLeft / wd)}</b></> : null}</div>
+                {coTotal > 0
+                  ? <div>🏭 কোম্পানির বুকিং বিল {tk(coTotal)}, দেওয়া হয়েছে {tk(c.b.company_paid)}, <b className="text-rose-700">এখনো দিতে হবে {tk(coLeft)}</b>{end ? <>, দিনে প্রায় {tk(coLeft / wd)}</> : null}</div>
+                  : <div>🏭 কোম্পানিকে এ পর্যন্ত দেওয়া {tk(c.b.company_paid)}। কোম্পানির মোট বুকিং বিল নিচের "অঙ্কগুলো" ঘরে লিখলে কত বাকি তা দেখাবে।</div>}
+              </div>);
+          })()}
         </div>
       </div>
 
@@ -518,7 +534,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       {/* ৬. অঙ্কগুলো */}
       <h3 className="text-lg font-black mt-6 mb-2">✏️ অঙ্কগুলো (দরকার হলে বদলান)</h3>
       <div className="rounded-2xl border-2 p-3">
-        {['target_light', 'target_trans', 'monthly_fixed_cost', 'booking_company_paid', 'booking_cash', 'booking_bank', 'gap_deadline'].map(figBox)}
+        {['target_light', 'target_trans', 'monthly_fixed_cost', 'booking_company_total', 'booking_company_paid', 'booking_cash', 'booking_bank', 'gap_deadline'].map(figBox)}
         <div className="text-[11px] text-slate-500 mt-2">বুকিংয়ের তিনটা অঙ্ক আপনার ২৯ ডিসেম্বরের কথা থেকে বসানো। কোম্পানিকে আরও টাকা দিলে "কোম্পানিকে দিয়েছি" বাড়ান আর হাতের/ব্যাংকের অঙ্ক কমান। বদলালে আগের অঙ্ক ইতিহাসে থেকে যায়।</div>
       </div>
     </div>

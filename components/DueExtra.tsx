@@ -40,6 +40,7 @@ const DueExtra: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
   const [showAll, setShowAll] = useState(false);
   const [rule, setRule] = useState<{ small: string; pct: string; cap: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [yEdit, setYEdit] = useState<string | null>(null);
 
   const load = async () => {
     const { data, error } = await supabase.rpc('ifza_due_extra_targets_report');
@@ -73,8 +74,15 @@ const DueExtra: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
     const hard = rows.filter(r => r.extraLeft > 0 && Number(r.avg_month) > 0 && Number(r.needPct) > 12);
     const ok = rows.filter(r => r.extraLeft > 0 && Number(r.avg_month) > 0 && Number(r.needPct) <= 12);
     const tot = (xs: any[]) => xs.reduce((a, r) => a + r.extraLeft, 0);
+    const yearTarget = Number(R.year_target) || 0;
+    const shopAll = all.reduce((t, r) => t + r.extraT, 0);
+    const marketAll = (Number(market['SQ Light']) || 0) + (Number(market['Transtec']) || 0);
+    const earnedAll = Number(d.market_earned) || 0;
+    const yearLeft = Math.max(yearTarget - earnedAll, 0);
+    const year = { target: yearTarget, shopAll, gap: Math.max(yearTarget - shopAll, 0), earned: earnedAll, left: yearLeft, month: yearLeft / ml,
+      pctAll: marketAll > 0 ? yearLeft / ml / marketAll * 100 : 0, gapPct: marketAll > 0 ? Math.max(yearTarget - shopAll, 0) / ml / marketAll * 100 : 0, marketAll };
     return { small, pct, cap, ml, rows, groups, due: sum('due'), dueNow: sum('dueNow'), collected: sum('collected'), extraT: sum('extraT'), earned: sum('earned'), extraLeft,
-      marketMonth, marketPct: marketMonth > 0 ? extraLeft / ml / marketMonth * 100 : 0, nobuy, hard, ok, nobuySum: tot(nobuy), hardSum: tot(hard), okSum: tot(ok) };
+      marketMonth, marketPct: marketMonth > 0 ? extraLeft / ml / marketMonth * 100 : 0, year, nobuy, hard, ok, nobuySum: tot(nobuy), hardSum: tot(hard), okSum: tot(ok) };
   }, [d, onlyOld, co, grp, q]);
 
   const saveRule = async () => {
@@ -87,6 +95,16 @@ const DueExtra: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       if (error) { setBusy(false); return alert('সেভ হয়নি: ' + error.message); }
     }
     setBusy(false); setRule(null); load();
+  };
+
+  const saveYear = async () => {
+    const v = Number(String(yEdit || '').replace(/[,\s৳]/g, ''));
+    if (!Number.isFinite(v) || v <= 0) return alert('শুধু টাকার অঙ্ক লিখুন');
+    setBusy(true);
+    const { error } = await supabase.rpc('ifza_recovery_figure_save', { p_key: 'dx_year_target', p_amount: v, p_date: null, p_note: null });
+    setBusy(false);
+    if (error) return alert('সেভ হয়নি: ' + error.message);
+    setYEdit(null); load();
   };
 
   if (err) return <div className="p-6 bg-rose-50 border border-rose-200 rounded-2xl font-bold text-rose-700">হিসাব আনা যায়নি: {err}</div>;
@@ -103,6 +121,22 @@ const DueExtra: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
         <button onClick={() => window.print()} className="ml-auto border px-5 py-3 rounded-xl font-bold no-print">🖨 প্রিন্ট</button>
       </div>
       <p className="text-sm text-slate-600 mb-3">{fdate(d.start)} তারিখে প্রতিটা দোকানে যত বাকি ছিল (SQ Light, Transtec), {fdate(d.end)}-এর মধ্যে দুটো কাজ: <b>১)</b> পুরো বাকি তোলা, <b>২)</b> স্বাভাবিক লাভের বাইরে ETP-র উপরে বেচে বাড়তি লাভ তোলা। ছোট দোকানে বাড়তি লাভের লক্ষ্য পুরো বাকির সমান, বড় দোকানে কম (নিচের নিয়ম)। Cables এখানে নেই।</p>
+
+      {c.year.target > 0 && (
+        <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4 mb-4 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <b className="text-base">🏁 এই বছরের বাড়তি লাভের লক্ষ্য:</b>
+            {yEdit === null ? <><b className="text-xl text-emerald-800">{tk(c.year.target)}</b><button onClick={() => setYEdit(String(c.year.target))} className="no-print border px-2 py-1 rounded-lg text-xs font-bold bg-white">✏️ বদলান</button></>
+              : <span className="flex gap-1 no-print"><input value={yEdit} onChange={e => setYEdit(e.target.value)} inputMode="numeric" className="border-2 rounded-lg px-2 py-1 w-32 text-right font-black" /><button disabled={busy} onClick={saveYear} className="bg-emerald-600 text-white px-3 py-1 rounded-lg font-black">সেভ</button><button onClick={() => setYEdit(null)} className="border px-3 py-1 rounded-lg">না</button></span>}
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2">
+            <div className="p-2 rounded-xl bg-white border"><p className="text-[11px] text-slate-500">দোকান ধরে লক্ষ্য (উপরের নিয়মে)</p><p className="font-black">{tk(c.year.shopAll)}</p></div>
+            <div className="p-2 rounded-xl bg-white border"><p className="text-[11px] text-slate-500">বাকি অংশ, সব মেমোতে ভাগ করে</p><p className="font-black">{tk(c.year.gap)}</p></div>
+            <div className="p-2 rounded-xl bg-white border"><p className="text-[11px] text-slate-500">এ পর্যন্ত উঠেছে (সব দোকান)</p><p className="font-black text-emerald-700">{tk(c.year.earned)}</p></div>
+            <div className="p-2 rounded-xl bg-white border"><p className="text-[11px] text-slate-500">আর লাগবে, মাসে</p><p className="font-black text-rose-700">{tk(c.year.month)}</p></div>
+          </div>
+          <p className="mt-2">মাসে গড়ে {tk(c.year.marketAll)} বিক্রি হয়। তাই বছরে {tk(c.year.target)} তুলতে প্রতি মেমোতে ETP-র উপরে গড়ে <b>{c.year.pctAll.toFixed(1)}%</b> বেশি নিতে হবে। দোকান ধরে লক্ষ্যের বাইরের {tk(c.year.gap)} তুলতে সব দোকানের মেমোতে আলাদা করে প্রায় {c.year.gapPct.toFixed(1)}% বেশি লাগবে। বিক্রি বাড়লে এই % কমবে।</p>
+        </div>)}
 
       <div className="rounded-2xl border-2 border-indigo-200 bg-indigo-50 p-3 mb-4 text-sm">
         <div className="flex flex-wrap items-center gap-2">
