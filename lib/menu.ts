@@ -51,6 +51,7 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: 'delivery_hub', label: 'ডেলিভারি', short: 'ডেলিভারি', icon: '🚚', group: 'sell', roles: ['ADMIN', 'DELIVERY', 'STAFF'], keys: 'delivery hub ডেলিভারি হাব' },
 
   // 💵 টাকা ও বাকি
+  { id: 'route_today', label: 'আজকের রুট ও আদায়', short: 'রুট', icon: '🗺️', group: 'money', roles: ASD, keys: 'route রুট এলাকা আদায় বাকি তোলা মনে করানো' },
   { id: 'collections', label: 'টাকা কালেকশন', short: 'কালেকশন', icon: '💵', group: 'money', roles: ASD, badge: 'pending_collections', keys: 'collection জমা আদায় মকুব' },
   { id: 'customers', label: 'দোকান ও বাকি', short: 'দোকান', icon: '🏪', group: 'money', roles: ASD, keys: 'customer কাস্টমার ডাটা দোকানদার বাকি লিংক' },
   { id: 'booking_khata', label: 'বুকিং খাতা (আলাদা হিসাব)', short: 'বুকিং', icon: '📅', group: 'money', roles: ['ADMIN', 'STAFF'], keys: 'booking ফ্যান শীতকালীন' },
