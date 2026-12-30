@@ -29,7 +29,7 @@ const YearEndForm: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [co, setCo] = useState<string>('ALL');
-  const [withNone, setWithNone] = useState(true);
+  const [withNone, setWithNone] = useState(false);   // লেনদেন নেই এমন দোকান চাইলে টিক দিয়ে যোগ করা যায়
 
   useEffect(() => {
     supabase.rpc('ifza_year_end_rows').then(({ data, error }) => {
@@ -55,58 +55,58 @@ const YearEndForm: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const none = useMemo(() => rows.filter(r => !r.company).sort((a, b) => areaOf(a).localeCompare(areaOf(b), 'bn') || a.name.localeCompare(b.name, 'bn')), [rows]);
 
   const buildHtml = () => {
-    const css = `@page { size: A4 landscape; margin: 9mm 8mm; }
-      body { font-family: 'Hind Siliguri', 'Noto Sans Bengali', sans-serif; font-size: 12pt; color: #000; margin: 0; }
-      h1 { font-size: 17pt; margin: 0 0 3px 0; } h2 { font-size: 12pt; margin: 8px 0 3px 0; background: #e8f0fe; padding: 3px 6px; }
-      table { border-collapse: collapse; width: 100%; } tr { page-break-inside: avoid; } thead { display: table-header-group; }
-      th, td { border: 1px solid #666; padding: 3px 5px; vertical-align: top; } th { background: #eee; font-size: 10.5pt; text-align: left; }
-      td { height: 15mm; line-height: 1.25; } td.n { text-align: right; white-space: nowrap; } td.w { background: #fffde7; }
-      .bad { color: #b00020; font-weight: bold; } .s { margin: 2px 0; font-size: 10.5pt; } small { color: #444; font-size: 9pt; }
-      .sum td { height: auto; } .page { page-break-before: always; }
-      @media print { td.w, th, h2 { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`;
-    const head = `<tr><th style="width:4%">ক্রম</th><th style="width:14%">দোকানের নাম (এখন)</th><th style="width:11%">ফোন (এখন)</th><th style="width:9%">ERP-তে বাকি</th><th style="width:13%">শেষ জমা / শেষ মেমো</th><th style="width:14%">সঠিক নাম / মালিকের নাম</th><th style="width:12%">সঠিক ফোন</th><th style="width:9%">দোকান যত বাকি মানে</th><th style="width:14%">দোকানদারের সই / মন্তব্য</th></tr>`;
-    const phoneCell = (r: Row) => {
-      let h = esc((r.phone || '').trim()) || '—';
-      if (r.proprietor_phone && norm(r.proprietor_phone) && norm(r.proprietor_phone) !== norm(r.phone)) h += `<br><small>মালিক: ${esc(r.proprietor_phone)}</small>`;
-      const f = issue(r); if (f) h += `<br><span class="bad">⚠ ${esc(f)}</span>`;
-      return h;
+    // ছোট করে সাজানো: এক কোম্পানি এক টেবিলে, এলাকা মাঝে একটা রঙিন লাইন, প্রতি সারি ছোট কিন্তু লেখার জায়গা আছে
+    const css = `@page { size: A4 landscape; margin: 7mm 7mm 8mm 7mm; }
+      body { font-family: 'Hind Siliguri', 'Noto Sans Bengali', sans-serif; font-size: 9.5pt; line-height: 1.15; color: #000; margin: 0; }
+      h1 { font-size: 13pt; margin: 0 0 1px 0; } .s { margin: 0 0 3px 0; font-size: 8.5pt; }
+      table { border-collapse: collapse; width: 100%; table-layout: fixed; } thead { display: table-header-group; } tr { page-break-inside: avoid; }
+      th, td { border: 0.6pt solid #777; padding: 1.5px 3px; vertical-align: top; overflow: hidden; }
+      th { background: #eee; font-size: 8.5pt; text-align: left; font-weight: 600; }
+      tbody td { height: 9.5mm; } td.n { text-align: right; white-space: nowrap; } td.w { background: #fffde7; }
+      tr.area td { height: auto; background: #e8f0fe; font-weight: 700; font-size: 9pt; padding: 1px 4px; }
+      .ph { font-size: 8.5pt; } .bad { color: #b00020; font-weight: 700; font-size: 8pt; } small { color: #444; font-size: 7.5pt; }
+      .sum td, .sum th { height: auto; font-size: 8.5pt; } .page { page-break-before: always; }
+      @media print { td.w, th, tr.area td { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`;
+    const d = (iso?: string | null) => { const x = bdDate(iso); return x ? x.slice(0, 6) + x.slice(8) : ''; };
+    const flagTxt = (r: Row) => { const f = issue(r); return f ? ` <span class="bad">⚠ ${esc(f)}</span>` : ''; };
+    const shopCell = (r: Row) => {
+      let ph = esc((r.phone || '').trim()) || '—';
+      if (r.proprietor_phone && norm(r.proprietor_phone) && norm(r.proprietor_phone) !== norm(r.phone)) ph += ` · মালিক ${esc(r.proprietor_phone)}`;
+      return `${esc(r.name)}<br><span class="ph">${ph}</span>${flagTxt(r)}`;
     };
     const lastCell = (r: Row) => {
-      const d = (iso?: string | null) => { const x = bdDate(iso); return x ? x.slice(0, 6) + x.slice(8) : ''; };
-      const coll = r.last_coll_at ? `${esc(collector(r.last_coll))} <b>${tkPlain(r.last_coll_amt)}</b><br><small>জমা ${d(r.last_coll_at)}</small>` : `<small>কোনো জমা নেই</small>`;
+      const coll = r.last_coll_at ? `${esc(collector(r.last_coll))} <b>${tkPlain(r.last_coll_amt)}</b> · ${d(r.last_coll_at)}` : `<small>কোনো জমা নেই</small>`;
       const memo = r.last_memo_at ? `<br><small>মেমো ${tkPlain(r.last_memo_amt)} · ${d(r.last_memo_at)}</small>` : '';
       return coll + memo;
     };
+    const cols = `<colgroup><col style="width:3%"><col style="width:20%"><col style="width:8%"><col style="width:15%"><col style="width:16%"><col style="width:12%"><col style="width:9%"><col style="width:17%"></colgroup>`;
+    const head = `<thead><tr><th>ক্রম</th><th>দোকান ও ফোন (এখন)</th><th>ERP-তে বাকি</th><th>শেষ জমা / শেষ মেমো</th><th>সঠিক নাম / মালিকের নাম</th><th>সঠিক ফোন</th><th>দোকান যত বাকি মানে</th><th>দোকানদারের সই / মন্তব্য</th></tr></thead>`;
     const P: string[] = [`<html><head><meta charset="utf-8"><title>হালনাগাদ ফর্ম ${todayBn()}</title>
       <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet"><style>${css}</style></head><body>`];
-    P.push(`<h1>বছর শেষের হালনাগাদ: সারসংক্ষেপ</h1><p class="s">${todayBn()} পর্যন্ত IFZA ERP-র হিসাব · প্রতিটা কোম্পানির ফর্ম আলাদা পাতায়, এলাকা অনুযায়ী সাজানো</p>`);
-    P.push(`<table class="sum"><tr><th>কোম্পানি</th><th>দোকান</th><th>মোট বাকি</th><th>অগ্রিম</th><th>ফোন নেই</th><th>ফোন সন্দেহজনক</th></tr>`);
-    sections.forEach(s => P.push(`<tr><td>${s.label}</td><td class="n">${s.list.length}</td><td class="n">৳${Math.round(s.due).toLocaleString('en-IN')}</td><td class="n">৳${Math.round(s.adv).toLocaleString('en-IN')}</td><td class="n">${s.noPhone}</td><td class="n">${s.bad}</td></tr>`));
-    if (withNone) P.push(`<tr><td>লেনদেন নেই এমন দোকান</td><td class="n">${none.length}</td><td></td><td></td><td class="n">${none.filter(r => phoneIssue(r.phone) === 'নেই').length}</td><td class="n">${none.filter(r => { const f = issue(r); return f && f !== 'নেই'; }).length}</td></tr>`);
-    P.push(`</table><p class="s">⚠ চিহ্ন মানে: নম্বর নেই, অঙ্ক কম বা বেশি, ০১ দিয়ে শুরু নয়, বাংলা অঙ্কে লেখা (এসএমএস যায় না), অথবা অন্য দোকানেও একই নম্বর।</p>`);
-    sections.forEach(s => {
-      P.push(`<div class="page"><h1>বছর শেষের হালনাগাদ ফর্ম — ${s.label}</h1>`);
-      P.push(`<p class="s">${todayBn()} পর্যন্ত · দোকান <b>${s.list.length}</b>টা · মোট বাকি <b>৳${Math.round(s.due).toLocaleString('en-IN')}</b> · অগ্রিম ৳${Math.round(s.adv).toLocaleString('en-IN')} · ফোন নেই <b>${s.noPhone}</b>টা · ফোন সন্দেহজনক <b>${s.bad}</b>টা</p>`);
-      P.push(`<p class="s">দোকানে গিয়ে হলুদ ঘরগুলো পূরণ করুন: নাম ঠিক থাকলে ✓ দিন, ভুল হলে সঠিক নাম লিখুন। দোকান যে বাকি মেনে নিল সেটা লিখে দোকানদারের সই নিন। বুকিং অগ্রিম এই বাকির মধ্যে নেই।</p>`);
+    // সারসংক্ষেপ প্রথম কোম্পানির পাতার উপরেই, আলাদা পাতা নয়
+    const sum: string[] = [`<table class="sum" style="width:70%;margin-bottom:4px"><tr><th>কোম্পানি</th><th>দোকান</th><th>মোট বাকি</th><th>অগ্রিম</th><th>ফোন নেই</th><th>ফোন সন্দেহজনক</th></tr>`];
+    sections.forEach(s => sum.push(`<tr><td>${s.label}</td><td class="n">${s.list.length}</td><td class="n">৳${Math.round(s.due).toLocaleString('en-IN')}</td><td class="n">৳${Math.round(s.adv).toLocaleString('en-IN')}</td><td class="n">${s.noPhone}</td><td class="n">${s.bad}</td></tr>`));
+    if (withNone) sum.push(`<tr><td>লেনদেন নেই এমন দোকান</td><td class="n">${none.length}</td><td></td><td></td><td class="n">${none.filter(r => phoneIssue(r.phone) === 'নেই').length}</td><td class="n">${none.filter(r => { const f = issue(r); return f && f !== 'নেই'; }).length}</td></tr>`);
+    sum.push(`</table><p class="s">⚠ = নম্বর নেই, অঙ্ক কম/বেশি, ০১ দিয়ে শুরু নয়, বাংলা অঙ্কে লেখা, বা অন্য দোকানেও একই নম্বর। হলুদ ঘর দোকানে গিয়ে পূরণ করুন; নাম ঠিক থাকলে ✓ দিন। বুকিং অগ্রিম বাকির মধ্যে নেই।</p>`);
+    sections.forEach((s, si) => {
+      P.push(`<div class="${si ? 'page' : ''}"><h1>বছর শেষের হালনাগাদ ফর্ম — ${s.label}</h1>`);
+      P.push(`<p class="s">${todayBn()} পর্যন্ত · দোকান <b>${s.list.length}</b>টা · মোট বাকি <b>৳${Math.round(s.due).toLocaleString('en-IN')}</b> · অগ্রিম ৳${Math.round(s.adv).toLocaleString('en-IN')} · ফোন নেই <b>${s.noPhone}</b> · সন্দেহজনক <b>${s.bad}</b></p>`);
+      if (si === 0) P.push(sum.join(''));
+      P.push(`<table>${cols}${head}<tbody>`);
       let area = ''; let i = 0;
       s.list.forEach(r => {
         const a = areaOf(r);
-        if (a !== area) {
-          if (area) P.push('</table>');
-          P.push(`<h2>এলাকা: ${esc(a)} (${s.list.filter(x => areaOf(x) === a).length}টা দোকান)</h2><table><thead>${head}</thead>`);
-          area = a;
-        }
+        if (a !== area) { P.push(`<tr class="area"><td colspan="8">এলাকা: ${esc(a)} (${s.list.filter(x => areaOf(x) === a).length}টা দোকান)</td></tr>`); area = a; }
         i++;
-        P.push(`<tr><td class="n">${i}</td><td>${esc(r.name)}</td><td>${phoneCell(r)}</td><td class="n">${money(Number(r.due) || 0)}</td><td>${lastCell(r)}</td><td class="w"></td><td class="w"></td><td class="w"></td><td class="w"></td></tr>`);
+        P.push(`<tr><td class="n">${i}</td><td>${shopCell(r)}</td><td class="n">${money(Number(r.due) || 0)}</td><td>${lastCell(r)}</td><td class="w"></td><td class="w"></td><td class="w"></td><td class="w"></td></tr>`);
       });
-      if (area) P.push('</table>');
-      P.push('</div>');
+      P.push('</tbody></table></div>');
     });
     if (withNone && none.length) {
       P.push(`<div class="page"><h1>যেসব দোকানের কোনো লেনদেন নেই</h1><p class="s">${none.length}টা দোকান ERP-তে আছে, কিন্তু কোনো কোম্পানিতে মেমো বা জমা নেই।</p>`);
-      P.push(`<table><thead><tr><th style="width:4%">ক্রম</th><th style="width:18%">দোকানের নাম (এখন)</th><th style="width:12%">এলাকা</th><th style="width:14%">ফোন (এখন)</th><th style="width:18%">সঠিক নাম / মালিকের নাম</th><th style="width:14%">সঠিক ফোন</th><th style="width:20%">মন্তব্য (দোকান আছে / বন্ধ)</th></tr></thead>`);
-      none.forEach((r, i) => P.push(`<tr><td class="n">${i + 1}</td><td>${esc(r.name)}</td><td>${esc((r.address || '').trim())}</td><td>${phoneCell(r)}</td><td class="w"></td><td class="w"></td><td class="w"></td></tr>`));
-      P.push('</table></div>');
+      P.push(`<table><colgroup><col style="width:3%"><col style="width:24%"><col style="width:12%"><col style="width:20%"><col style="width:15%"><col style="width:26%"></colgroup><thead><tr><th>ক্রম</th><th>দোকান ও ফোন (এখন)</th><th>এলাকা</th><th>সঠিক নাম / মালিকের নাম</th><th>সঠিক ফোন</th><th>মন্তব্য (দোকান আছে / বন্ধ)</th></tr></thead><tbody>`);
+      none.forEach((r, i) => P.push(`<tr><td class="n">${i + 1}</td><td>${shopCell(r)}</td><td>${esc((r.address || '').trim())}</td><td class="w"></td><td class="w"></td><td class="w"></td></tr>`));
+      P.push('</tbody></table></div>');
     }
     P.push('</body></html>');
     return P.join('');
