@@ -42,6 +42,7 @@ import { ensurePushSubscription } from './lib/push';
 import PushSetup from './components/PushSetup';
 import { clearOfflineData, useOnline } from './lib/offline';
 import IfzaLogo from './components/IfzaLogo';
+import { tabTitle } from './lib/menu';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -319,7 +320,7 @@ const App: React.FC = () => {
           <div className="flex items-center gap-4">
             <button onClick={() => setIsSidebarOpen(true)} className="md:hidden p-2.5 bg-slate-900 text-white rounded-xl shadow-lg">☰</button>
             <div>
-              <h1 key={activeTab} className="ifza-title-in text-sm font-black text-slate-900 uppercase italic tracking-widest">{activeTab.replace(/_/g, ' ')}</h1>
+              <h1 key={activeTab} className="ifza-title-in text-[15px] font-bold text-slate-900 leading-tight" style={{ fontFamily: "'Hind Siliguri', sans-serif" }}>{tabTitle(activeTab, user.role)}</h1>
               <p className="text-[8px] font-black text-cyan-600 uppercase tracking-[0.2em] mt-1.5 italic">• Node: {selectedCompany}</p>
             </div>
           </div>
@@ -340,7 +341,7 @@ const App: React.FC = () => {
           </div>
         </header>
 
-        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 md:p-8 custom-scroll bg-[#f8fafc]">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 pb-28 md:p-8 custom-scroll bg-[#f8fafc]">
           <div key={activeTab} className="max-w-7xl mx-auto ifza-page">
             {activeTab === 'dashboard' && user.role === 'ADMIN' && <MoneySummary compact onOpen={() => setActiveTab('money')} />}
             {activeTab === 'dashboard' && user.role === 'STAFF' && <Targets user={user} mine />}

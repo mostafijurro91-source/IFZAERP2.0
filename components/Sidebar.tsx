@@ -6,6 +6,7 @@ import { parseAmount } from '../lib/utils';
 import { APK_URL, canOfferAndroidApp } from '../lib/offline';
 import { teamUnreadCount } from './TeamChat';
 import IfzaLogo from './IfzaLogo';
+import { MENU_GROUPS, BOTTOM_BAR, itemsForRole, searchMenu, openMenuItem, MenuItem, Role } from '../lib/menu';
 
 interface SidebarProps {
   activeTab: string;
@@ -105,36 +106,64 @@ const Sidebar: React.FC<SidebarProps> = ({
     } catch (e) {}
   };
 
-  const menu = [
-    { id: 'dashboard', label: '📊 ড্যাশবোর্ড', roles: ['ADMIN', 'STAFF', 'DELIVERY'] },
-    { id: 'portal_dashboard', label: '🏠 কাস্টমার হোম', roles: ['CUSTOMER'] },
-    { id: 'portal_ledger', label: '📒 আমার লেজার', roles: ['CUSTOMER'], badge: 'due' },
-    { id: 'portal_catalog', label: '📢 অফার ও রেট', roles: ['CUSTOMER'] },
-    { id: 'sales', label: '📝 সেলস মেমো (POS)', roles: ['ADMIN'] },
-    { id: 'chat', label: '💬 চ্যাট ও অর্ডার', roles: ['ADMIN', 'STAFF', 'DELIVERY'], badge: 'unread_chat' },
-    { id: 'collections', label: '💰 টাকা কালেকশন', roles: ['ADMIN', 'STAFF', 'DELIVERY'], badge: 'pending_collections' },
-    { id: 'booking_khata', label: '📅 বুকিং খাতা (আলাদা হিসাব)', roles: ['ADMIN', 'STAFF'] },
-    { id: 'replacements', label: '🔄 রিপ্লেসমেন্ট (Claim)', roles: ['ADMIN'] },
-    { id: 'advance_replace', label: '⏳ অগ্রিম রিপ্লেস', roles: ['ADMIN', 'DELIVERY'] },
-    { id: 'delivery_hub', label: '🚚 ডেলিভারি হাব', roles: ['ADMIN', 'DELIVERY', 'STAFF'] },
-    { id: 'inventory', label: '📦 স্টক ইনভেন্টরি', roles: ['ADMIN'] },
-    { id: 'stock_audit', label: '🧮 স্টক মিলানো', roles: ['ADMIN'] },
-    { id: 'monthly_offers', label: '📅 মাসের অফার %', roles: ['ADMIN'] },
-    { id: 'light_offers', label: '💡 লাইটের অফার ও আসল দাম', roles: ['ADMIN'] },
-    { id: 'company_rebate', label: '💰 কোম্পানির কমিশন', roles: ['ADMIN'] },
-    { id: 'targets', label: '🎯 মাসিক টার্গেট', roles: ['ADMIN'] },
-    { id: 'money', label: '💰 আমার পুঁজি ও লাভ-লস', roles: ['ADMIN'] },
-    { id: 'loss_recovery', label: '🩺 লস ও রিকভারি', roles: ['ADMIN'] },
-    { id: 'due_extra', label: '🎯 বাকি তোলা ও বাড়তি লাভ', roles: ['ADMIN'] },
-    { id: 'profit_loss', label: '📊 মাসের লাভ-ক্ষতি', roles: ['ADMIN'] },
-    { id: 'extra_gift', label: '🎁 বাড়তি লাভ ও গিফট', roles: ['ADMIN'] },
-    { id: 'customers', label: '👥 কাস্টমার ডাটা', roles: ['ADMIN', 'STAFF', 'DELIVERY'] },
-    { id: 'ledger', label: '📒 কোম্পানি লেজার', roles: ['ADMIN'] },
-    { id: 'db_explorer', label: '🗄️ ডেটাবেজ এক্সপ্লোরার', roles: ['ADMIN'] },
-    { id: 'company_settings', label: '⚙️ কোম্পানি সেটিংস', roles: ['ADMIN'] },
-    { id: 'reports', label: '📁 অল রিপোর্টস', roles: ['ADMIN', 'STAFF'] },
-    { id: 'team', label: '🛡️ টিম ও পাসওয়ার্ড', roles: ['ADMIN'] }
-  ].filter(m => m.roles.includes(user.role));
+  // 🗂️ সব পাতা lib/menu.ts থেকে আসে (ভাগ করা, নতুন আইকন); প্রত্যেক role আগের মতোই শুধু নিজের পাতা দেখে
+  const menu = itemsForRole(user.role);
+  const [query, setQuery] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const [allQuery, setAllQuery] = useState('');
+  const bar = (BOTTOM_BAR[user.role as Role] || []).map(id => menu.find(m => m.id === id && !m.sub)).filter(Boolean) as MenuItem[];
+
+  const badgeOf = (m: MenuItem) => {
+    if (m.badge === 'pending_collections') return pendingCollections;
+    if (m.badge === 'unread_chat') return unreadChat;
+    if (m.badge === 'due' && hasCustomerDue) return 1;
+    return 0;
+  };
+  const badgeText = (m: MenuItem, n: number) => (m.badge === 'due' ? '!' : n > 99 ? '99+' : String(n));
+  const go = (m: MenuItem) => {
+    openMenuItem(m, setActiveTab);
+    setShowAll(false); setQuery(''); setAllQuery('');
+    if (window.innerWidth < 768) onClose();
+  };
+  const isOn = (m: MenuItem) => activeTab === m.id && !m.searchOnly;
+  const groupTint = (gid: string) => MENU_GROUPS.find(g => g.id === gid)?.tint || '#f1f5f9';
+  const groupsWithItems = MENU_GROUPS.map(g => ({ g, items: menu.filter(m => m.group === g.id && !m.searchOnly) })).filter(x => x.items.length > 0);
+  const results = searchMenu(user.role, query);
+  const allResults = searchMenu(user.role, allQuery);
+  const showGroupTitles = menu.filter(m => !m.searchOnly).length > 5;
+
+  const navButton = (item: MenuItem, idx: number) => {
+    const n = badgeOf(item);
+    return (
+      <button
+        key={item.id + (item.sub || '')}
+        onClick={() => go(item)}
+        className={`ifza-nav-item ${isOn(item) ? 'is-active' : ''}`}
+        style={{ animationDelay: `${Math.min(idx, 14) * 25}ms` }}
+      >
+        <span className="ifza-nav-icon" style={isOn(item) ? undefined : { background: groupTint(item.group) }}>{item.icon}</span>
+        <span className="ifza-nav-label">{item.label}</span>
+        {n > 0 && (
+          <div className="flex items-center justify-center min-w-[1.5rem] h-[1.5rem] px-1.5 rounded-full bg-red-600 text-white text-[11px] font-black border-2 border-white shadow-sm">
+            {badgeText(item, n)}
+          </div>
+        )}
+        <span className="ifza-nav-arrow" aria-hidden="true">›</span>
+      </button>
+    );
+  };
+
+  const tile = (item: MenuItem) => {
+    const n = badgeOf(item);
+    return (
+      <button key={item.id + (item.sub || '')} onClick={() => go(item)}
+        className={`relative flex flex-col items-center gap-1.5 p-2 rounded-2xl active:scale-95 transition-transform ${isOn(item) ? 'bg-blue-50 ring-2 ring-blue-500' : 'bg-white'}`}>
+        <span className="w-12 h-12 rounded-2xl flex items-center justify-center text-[24px] shadow-sm" style={{ background: groupTint(item.group) }}>{item.icon}</span>
+        <span className="text-[12px] leading-tight font-semibold text-slate-700 text-center" style={{ fontFamily: "'Hind Siliguri', sans-serif" }}>{item.label}</span>
+        {n > 0 && <span className="absolute top-1 right-3 min-w-[1.3rem] h-[1.3rem] px-1 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center border-2 border-white">{badgeText(item, n)}</span>}
+      </button>
+    );
+  };
 
   return (
     <>
@@ -181,34 +210,33 @@ const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        <nav className="flex-1 px-3 space-y-1 overflow-y-auto custom-scroll pb-10 mt-2">
-          {menu.map((item, idx) => {
-            let badgeCount = 0;
-            let badgeColor = "bg-red-600";
-            
-            if (item.badge === 'pending_collections') badgeCount = pendingCollections;
-            if (item.badge === 'unread_chat') badgeCount = unreadChat;
-            if (item.badge === 'due' && hasCustomerDue) badgeCount = 1;
-
-            return (
-              <button 
-                key={item.id} 
-                onClick={() => { setActiveTab(item.id); if(window.innerWidth < 768) onClose(); }}
-                className={`ifza-nav-item ${activeTab === item.id ? 'is-active' : ''}`}
-                style={{ animationDelay: `${Math.min(idx, 14) * 35}ms` }}
-              >
-                <span className="ifza-nav-icon">{item.label.split(' ')[0]}</span>
-                <span className="ifza-nav-label">{item.label.split(' ').slice(1).join(' ')}</span>
-                
-                {badgeCount > 0 && (
-                  <div className={`flex items-center justify-center min-w-[1.5rem] h-[1.5rem] px-1.5 rounded-full ${badgeColor} text-white text-[11px] font-black animate-pulse border-2 border-white shadow-sm`}>
-                    {item.badge === 'due' ? '!' : badgeCount}
-                  </div>
+        <nav className="flex-1 px-3 overflow-y-auto custom-scroll pb-10 mt-1">
+          {menu.length > 4 && (
+            <div className="sticky top-0 z-10 bg-white/95 pb-2 pt-1">
+              <input
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="🔍 পাতা খুঁজুন (যেমন: স্টক, বাকি, অফার)"
+                className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-[14px] font-semibold text-slate-700 outline-none focus:border-blue-400 focus:bg-white"
+                style={{ fontFamily: "'Hind Siliguri', sans-serif" }}
+              />
+            </div>
+          )}
+          {query.trim() ? (
+            <div className="space-y-1">
+              {results.length === 0 && <p className="text-center text-slate-400 text-[13px] py-6">কিছু পাওয়া যায়নি। অন্য শব্দে খুঁজুন।</p>}
+              {results.map((item, idx) => navButton(item, idx))}
+            </div>
+          ) : (
+            groupsWithItems.map(({ g, items }) => (
+              <div key={g.id} className="mb-3">
+                {showGroupTitles && (
+                  <p className="px-3 pt-2 pb-1 text-[12px] font-bold text-slate-400" style={{ fontFamily: "'Hind Siliguri', sans-serif" }}>{g.icon} {g.title}</p>
                 )}
-                <span className="ifza-nav-arrow" aria-hidden="true">›</span>
-              </button>
-            );
-          })}
+                <div className="space-y-1">{items.map((item, idx) => navButton(item, idx))}</div>
+              </div>
+            ))
+          )}
         </nav>
 
         <div className="p-6 border-t border-slate-100 bg-slate-50/50 space-y-3">
@@ -241,6 +269,81 @@ const Sidebar: React.FC<SidebarProps> = ({
            </button>
         </div>
       </aside>
+
+      {/* 📱 ফোনের নিচের বার: বেশি লাগা ৪টা পাতা + "সব" */}
+      <div className="md:hidden no-print fixed bottom-0 inset-x-0 z-[230] bg-white border-t border-slate-200 shadow-[0_-6px_20px_rgba(15,23,42,0.08)]" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="flex">
+          {bar.map(item => {
+            const n = badgeOf(item);
+            const on = isOn(item);
+            return (
+              <button key={item.id} onClick={() => go(item)} className="relative flex-1 flex flex-col items-center justify-center pt-2 pb-1.5 gap-0.5 active:bg-slate-50">
+                <span className={`w-11 h-8 rounded-full flex items-center justify-center text-[20px] ${on ? 'bg-blue-600/10' : ''}`}>{item.icon}</span>
+                <span className={`text-[11px] font-bold ${on ? 'text-blue-700' : 'text-slate-500'}`} style={{ fontFamily: "'Hind Siliguri', sans-serif" }}>{item.short || item.label}</span>
+                {n > 0 && <span className="absolute top-1 left-1/2 ml-2 min-w-[1.2rem] h-[1.2rem] px-1 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center border-2 border-white">{badgeText(item, n)}</span>}
+              </button>
+            );
+          })}
+          {menu.filter(m => !m.searchOnly).length > bar.length && (
+            <button onClick={() => setShowAll(true)} className="flex-1 flex flex-col items-center justify-center pt-2 pb-1.5 gap-0.5 active:bg-slate-50">
+              <span className={`w-11 h-8 rounded-full flex items-center justify-center text-[20px] ${showAll ? 'bg-blue-600/10' : ''}`}>🔳</span>
+              <span className={`text-[11px] font-bold ${showAll ? 'text-blue-700' : 'text-slate-500'}`} style={{ fontFamily: "'Hind Siliguri', sans-serif" }}>সব</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 🔳 "সব" পাতা: খোঁজা + কাজ অনুযায়ী ভাগ করা বড় আইকন */}
+      {showAll && (
+        <div className="md:hidden no-print fixed inset-0 z-[260] bg-slate-50 flex flex-col">
+          <div className="bg-white border-b border-slate-200 px-4 pt-4 pb-3 space-y-3 shrink-0">
+            <div className="flex items-center justify-between">
+              <p className="text-[17px] font-bold text-slate-800" style={{ fontFamily: "'Hind Siliguri', sans-serif" }}>সব পাতা</p>
+              <button onClick={() => { setShowAll(false); setAllQuery(''); }} className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 text-lg">✕</button>
+            </div>
+            <input
+              value={allQuery}
+              onChange={e => setAllQuery(e.target.value)}
+              placeholder="🔍 পাতা খুঁজুন (যেমন: স্টক, বাকি, অফার)"
+              className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-[15px] font-semibold text-slate-700 outline-none focus:border-blue-400 focus:bg-white"
+              style={{ fontFamily: "'Hind Siliguri', sans-serif" }}
+            />
+            {canSwitch && companies.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto">
+                {companies.map(co => (
+                  <button key={co.id} onClick={() => onCompanyChange(co.name)}
+                    className={`shrink-0 px-4 py-2 rounded-full text-[12px] font-black ${selectedCompany === co.name ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                    {co.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="flex-1 overflow-y-auto px-3 pt-3 pb-28">
+            {allQuery.trim() ? (
+              allResults.length === 0
+                ? <p className="text-center text-slate-400 text-[14px] py-10">কিছু পাওয়া যায়নি। অন্য শব্দে খুঁজুন।</p>
+                : <div className="grid grid-cols-3 gap-2">{allResults.map(tile)}</div>
+            ) : (
+              groupsWithItems.map(({ g, items }) => (
+                <div key={g.id} className="mb-4">
+                  <p className="px-1 pb-2 text-[13px] font-bold text-slate-500" style={{ fontFamily: "'Hind Siliguri', sans-serif" }}>{g.icon} {g.title}</p>
+                  <div className="grid grid-cols-3 gap-2">{items.map(tile)}</div>
+                </div>
+              ))
+            )}
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button onClick={() => { setShowAll(false); onLogout(); }} className="py-3 rounded-2xl bg-red-50 text-red-600 font-black text-[12px]">🚪 লগ-আউট</button>
+              <button onClick={async () => {
+                if (window.confirm("অ্যাপটি রিফ্রেশ করলে ক্যাশ ক্লিয়ার হবে এবং লেটেস্ট ভার্সন লোড হবে। আপনি কি নিশ্চিত?")) {
+                  if ('serviceWorker' in navigator) { const regs = await navigator.serviceWorker.getRegistrations(); for (const reg of regs) await reg.unregister(); }
+                  window.location.reload();
+                }
+              }} className="py-3 rounded-2xl bg-white border border-slate-200 text-slate-500 font-bold text-[12px]">🔄 ক্যাশ রিফ্রেশ</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

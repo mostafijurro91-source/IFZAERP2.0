@@ -21,7 +21,14 @@ interface ReportsProps {
 type ReportType = 'MAIN' | 'CUSTOMER_DUES' | 'STOCK_REPORT' | 'DELIVERY_LOG_A4' | 'PURCHASE_HISTORY' | 'BOOKING_LOG' | 'COLLECTION_REPORT' | 'CUSTOMER_LEDGER' | 'COMPANY_SALES' | 'PRODUCT_SALES_REPORT' | 'TOP_CUSTOMERS' | 'PROFIT_LOSS' | 'YEAR_END_FORM' | 'CABLE_PL';
 
 const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
-  const [activeReport, setActiveReport] = useState<ReportType>('MAIN');
+  // মেনুর খোঁজা থেকে কোনো কাগজ বেছে নিলে সেটা সরাসরি খোলে
+  const takeOpenReport = (): ReportType | null => { try { const r = sessionStorage.getItem('ifza_open_report'); if (r) { sessionStorage.removeItem('ifza_open_report'); return r as ReportType; } } catch { /* ignore */ } return null; };
+  const [activeReport, setActiveReport] = useState<ReportType>(() => takeOpenReport() || 'MAIN');
+  useEffect(() => {
+    const onOpen = () => { const r = takeOpenReport(); if (r) setActiveReport(r); };
+    window.addEventListener('ifza-open-report', onOpen);
+    return () => window.removeEventListener('ifza-open-report', onOpen);
+  }, []);
   const [loading, setLoading] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [reportData, setReportData] = useState<any[]>([]);
