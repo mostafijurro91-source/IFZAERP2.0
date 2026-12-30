@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import MenuDemo from './components/MenuDemo';
 import './index.css';
 import { installTapGlow } from './lib/tapGlow';
 
@@ -14,7 +15,7 @@ window.addEventListener('beforeinstallprompt', (e: any) => {
 });
 
 // 🚀 Service Worker Registration for PWA Support
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !location.search.includes('demo=menu')) {
   window.addEventListener('load', () => {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js')
@@ -45,7 +46,7 @@ if (rootElement) {
     const root = createRoot(rootElement);
     root.render(
       <React.StrictMode>
-        <App />
+        {location.search.includes('demo=menu') ? <MenuDemo /> : <App />}
       </React.StrictMode>
     );
   } catch (err: any) {
