@@ -22,6 +22,8 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
   const [edit, setEdit] = useState<{ uid: string; name: string; w: number; areas: string[] } | null>(null);
   const [rem, setRem] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [off, setOff] = useState<any>(null);
+  const [showOff, setShowOff] = useState(false);
 
   const load = async () => {
     setErr('');
@@ -29,6 +31,7 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
     if (error) { setErr(error.message); setD(null); return; }
     setD(data);
     if (isAdmin) { const r = await supabase.rpc('ifza_reminder_get'); if (!r.error) setRem(r.data); }
+    supabase.rpc('ifza_route_offroute_shops').then(({ data, error }) => { if (!error) setOff(data); });
   };
   useEffect(() => { load(); }, [date]);
 
@@ -125,16 +128,24 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
         <div className="text-[11px] text-slate-500">"আজ কমপক্ষে" শুধু যারা ৩০ দিনের বেশি টাকা দেয়নি তাদের জন্য: পুরনো বাকিকে {d.deadline ? fdate(d.deadline) : 'মাসের শেষ'} পর্যন্ত যতবার এই রুটে যাওয়া হবে ততভাগে ভাগ করা, কমপক্ষে ৫০০ টাকা। চলতি দোকান মেমোর টাকা যেমন দেয় তেমন দেবে।</div>
       </>)}
 
+      {off && (off.shops || []).length > 0 && (
+        <div className="mt-6 rounded-2xl border-2 border-slate-200 bg-slate-50 p-4">
+          <button onClick={() => setShowOff(!showOff)} className="w-full text-left font-black">🧭 রুটের বাইরে, মাঝে মাঝে মাল যায় ({(off.areas || []).join(', ')}): {bn(off.shops.length)}টা দোকানে {tk(off.shops.reduce((t: number, s: any) => t + Number(s.due), 0))} বাকি {showOff ? '▲' : '▼'}</button>
+          {showOff && <table className="w-full text-sm mt-2"><thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1">দোকান</th><th>এলাকা</th><th>কোম্পানি</th><th>বাকি</th><th>শেষ টাকা</th></tr></thead>
+            <tbody>{off.shops.map((s: any) => (<tr key={s.customer_id + s.company} className="border-b"><td className="py-1 font-bold">{s.name}{s.phone ? <a href={`tel:${s.phone}`} className="no-print ml-2 text-xs text-sky-700">📞</a> : null}</td><td className="text-xs">{s.area}</td><td className="text-xs">{s.company}</td><td className="font-black">{tk(s.due)}</td><td className={Number(s.days) > 30 ? 'text-rose-600 font-bold' : ''}>{bn(Number(s.days))} দিন আগে</td></tr>))}</tbody></table>}
+          <p className="text-[11px] text-slate-500 mt-1">এই এলাকাগুলো কোনো দিনের রুটে নেই, তাই সকালের তালিকায় আসে না।</p>
+        </div>)}
+
       {isAdmin && <>
         <h3 className="text-lg font-black mt-6 mb-2 no-print">✏️ SR-দের সাপ্তাহিক রুট</h3>
-        <p className="text-xs text-slate-500 mb-2 no-print">গত ৬ মাসে কোন দিন কোন এলাকার মেমো হয়েছে তা দেখে বসানো। ভুল থাকলে দিনের ঘরে চেপে বদলান। ডেলিভারি ম্যানের রুট আলাদা বসাতে হয় না, পরের দিন নিজে থেকে হয়।</p>
+        <p className="text-xs text-slate-500 mb-2 no-print">আপনার ঠিক করা রুট (৩০ ডিসেম্বর), যাওয়ার ক্রমে। SR-দের শুক্রবার ছুটি, ডেলিভারি ম্যান পরের দিন একই রুটে যান, তাঁর শনিবার ছুটি। বদলাতে দিনের ঘরে চাপুন; যে ক্রমে টিক দেবেন সেই ক্রমেই বসবে।</p>
         <div className="overflow-x-auto no-print">
           <table className="w-full text-xs">
-            <thead><tr className="text-left text-slate-500 border-b"><th className="py-1">SR</th>{DAYS.map((x, i) => <th key={i} className={i === wd ? 'text-emerald-700' : ''}>{x}</th>)}</tr></thead>
+            <thead><tr className="text-left text-slate-500 border-b"><th className="py-1">SR</th>{[6, 0, 1, 2, 3, 4, 5].map(i => <th key={i} className={i === wd ? 'text-emerald-700' : ''}>{DAYS[i]}</th>)}</tr></thead>
             <tbody>{(d.people || []).map((p: any) => (
               <tr key={p.id} className="border-b align-top"><td className="py-1 font-black">{p.name}<div className="font-normal text-slate-500">{p.company}</div></td>
-                {DAYS.map((_, i) => { const a: string[] = (p.days || {})[i] || []; return (
-                  <td key={i} className="p-1"><button onClick={() => setEdit({ uid: p.id, name: p.name, w: i, areas: a })} className={`w-full min-h-[40px] text-left rounded-lg border p-1 ${a.length ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50'}`}>{a.length ? a.join(', ') : <span className="text-slate-400">ছুটি / নেই</span>}</button></td>); })}
+                {[6, 0, 1, 2, 3, 4, 5].map(i => { const a: string[] = (p.days || {})[i] || []; return (
+                  <td key={i} className="p-1"><button onClick={() => setEdit({ uid: p.id, name: p.name, w: i, areas: a })} className={`w-full min-h-[40px] text-left rounded-lg border p-1 ${a.length ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50'}`}>{a.length ? a.join(' → ') : <span className="text-slate-400">{i === 5 ? 'ছুটি' : 'নেই'}</span>}</button></td>); })}
               </tr>))}</tbody>
           </table>
         </div>

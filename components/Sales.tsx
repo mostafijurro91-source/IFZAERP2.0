@@ -42,6 +42,10 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
   const [advOpen, setAdvOpen] = useState<any[]>([]);
   const [custSearch, setCustSearch] = useState("");
   const [areaFilter, setAreaFilter] = useState("");
+  // 🗺️ রুট ধরে এক চাপে এরিয়া (মালিকের কথা, ৩০ ডিসেম্বর): SR যেদিন যে রুটে, ডেলিভারি পরের দিন
+  const [routeGroups, setRouteGroups] = useState<{ today_dow: number; days: Record<string, string[]>; offroute: string[] } | null>(null);
+  const [routePick, setRoutePick] = useState<{ label: string; areas: string[] } | null>(null);
+  useEffect(() => { supabase.rpc('ifza_route_groups').then(({ data, error }) => { if (!error && data) setRouteGroups(data as any); }); }, []);
   const [prodSearch, setProdSearch] = useState("");
   const [showCustDropdown, setShowCustDropdown] = useState(false);
   const [areaSearch, setAreaSearch] = useState("");
@@ -764,9 +768,9 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
       const name = (c.name || "").toLowerCase();
       const phone = (c.phone || "");
       const portalId = (c.portal_username || "").toLowerCase();
-      return (name.includes(q) || phone.includes(q) || portalId.includes(q)) && (!areaFilter || c.address === areaFilter);
+      return (name.includes(q) || phone.includes(q) || portalId.includes(q)) && (!areaFilter || c.address === areaFilter) && (!routePick || routePick.areas.includes(String(c.address || '').trim()));
     });
-  }, [customers, custSearch, areaFilter]);
+  }, [customers, custSearch, areaFilter, routePick]);
 
   const filteredProducts = useMemo(() => products.filter(p => (p.name || "").toLowerCase().includes((prodSearch || "").toLowerCase())), [products, prodSearch]);
 
@@ -830,6 +834,28 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
             );
           })()}
           <div className="bg-white p-6 rounded-[2rem] border shadow-sm" ref={dropdownRef}>
+            {routeGroups && Object.keys(routeGroups.days || {}).length > 0 && (() => {
+              const DN = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহস্পতি', 'শুক্র', 'শনি'];
+              const order = [6, 0, 1, 2, 3, 4, 5];
+              const delivDow = routeGroups.today_dow;            // আজ ডেলিভারি যায় গতকালের SR রুটে
+              const srDowForDelivery = (delivDow + 6) % 7;
+              const chip = (label: string, areas: string[], hot = false) => {
+                const on = routePick?.label === label;
+                return <button key={label} title={areas.join(', ')} onClick={() => { setRoutePick(on ? null : { label, areas }); setAreaFilter(''); setShowCustDropdown(!on); }}
+                  className={`px-3 py-2 rounded-xl text-[11px] font-black border ${on ? 'bg-cyan-600 text-white border-cyan-600' : hot ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-slate-50 text-slate-600'}`}>{label}</button>;
+              };
+              return (
+                <div className="mb-4">
+                  <p className="text-[10px] font-black text-slate-400 mb-1">🗺️ এক চাপে রুটের দোকান (SR-এর দিন ধরে; ডেলিভারি পরের দিন)</p>
+                  <div className="flex flex-wrap gap-1">
+                    {(routeGroups.days[String(srDowForDelivery)] || []).length > 0 && chip(`🚚 আজকের ডেলিভারি রুট`, routeGroups.days[String(srDowForDelivery)], true)}
+                    {order.filter(d => (routeGroups.days[String(d)] || []).length > 0).map(d => chip(`${DN[d]}: ${routeGroups.days[String(d)][0]}${routeGroups.days[String(d)].length > 1 ? ` → ${routeGroups.days[String(d)][routeGroups.days[String(d)].length - 1]}` : ''}`, routeGroups.days[String(d)]))}
+                    {routeGroups.offroute.length > 0 && chip('রুটের বাইরে', routeGroups.offroute)}
+                  </div>
+                  {routePick && <p className="text-[10px] font-bold text-cyan-700 mt-1">{routePick.areas.join(' → ')}</p>}
+                </div>
+              );
+            })()}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="relative" ref={areaRef}>
                 <button
@@ -853,7 +879,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                     <div className="max-h-60 overflow-y-auto custom-scroll">
                       <div
                         className="p-4 hover:bg-slate-50 cursor-pointer text-[10px] font-black uppercase text-slate-400"
-                        onClick={() => { setAreaFilter(""); setShowAreaDropdown(false); setShowCustDropdown(true); }}
+                        onClick={() => { setAreaFilter(""); setRoutePick(null); setShowAreaDropdown(false); setShowCustDropdown(true); }}
                       >
                         সকল এরিয়া
                       </div>
@@ -861,7 +887,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                         <div
                           key={area}
                           className="p-4 hover:bg-cyan-50 cursor-pointer text-[10px] font-black uppercase text-slate-700 border-t border-slate-50"
-                          onClick={() => { setAreaFilter(area); setShowAreaDropdown(false); setShowCustDropdown(true); setAreaSearch(""); }}
+                          onClick={() => { setAreaFilter(area); setRoutePick(null); setShowAreaDropdown(false); setShowCustDropdown(true); setAreaSearch(""); }}
                         >
                           {area}
                         </div>
