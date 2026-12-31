@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Product, Company, UserRole, formatCurrency } from '../types';
 import { supabase, mapToDbCompany } from '../lib/supabase';
 import { parseAmount } from '../lib/utils';
+import ReorderList from './ReorderList';
 
 interface InventoryProps {
   company: Company;
@@ -179,6 +180,7 @@ const Inventory: React.FC<InventoryProps> = ({ company, role }) => {
 
   return (
     <div className="space-y-8 pb-40 text-slate-900 animate-reveal">
+      {role === 'ADMIN' && <ReorderList company={String(company)} />}
 
       {/* 📊 4 Tiers Valuation & Profit Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
