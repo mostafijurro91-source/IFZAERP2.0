@@ -4,6 +4,7 @@ import { nonCashKind } from '../lib/waiver';
 import { Company, UserRole, formatCurrency, Transaction, Customer, CustomerFinancials } from '../types';
 import { supabase, mapToDbCompany, CUSTOMER_COLS } from '../lib/supabase';
 import ShopLinkModal from './ShopLinkModal';
+import AreaPicker from './AreaPicker';
 import { ExtraGiftBox } from './ExtraGift';
 import MemoEditModal, { canEditMemo, isMemoEditTx, editOfLabel } from './MemoEditModal';
 // import removed to fix vercel build error
@@ -620,6 +621,14 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
                 <div className="space-y-1">
                   <label className="text-[9px] font-black text-slate-400 uppercase ml-4 italic">দোকানের নাম</label>
                   <input required className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold text-sm" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} />
+                  {(() => {
+                    // একই নামের দোকান আগে থেকে থাকলে জানিয়ে দেওয়া, যেন একই দোকান দুবার না হয়
+                    const q = String(formData.name || '').trim().toLowerCase();
+                    if (q.length < 2) return null;
+                    const same = customers.filter(c => c.id !== editingCustomer?.id && String(c.name || '').trim().toLowerCase().includes(q)).slice(0, 4);
+                    if (!same.length) return null;
+                    return <div className="text-[11px] font-bold text-amber-700 ml-2">এই নামে আগে থেকে আছে: {same.map(c => `${c.name} (${c.address || '—'})`).join(', ')}</div>;
+                  })()}
                 </div>
                 <div className="space-y-1">
                   <label className="text-[9px] font-black text-slate-400 uppercase ml-4 italic">মোবাইল নাম্বার</label>
@@ -629,7 +638,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
 
               <div className="space-y-1">
                 <label className="text-[9px] font-black text-slate-400 uppercase ml-4 italic">ঠিকানা (রুট এরিয়া)</label>
-                <input required className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold text-sm" value={formData.address} onChange={e => setFormData({ ...formData, address: e.target.value })} />
+                <AreaPicker required areas={customers.map(c => String(c.address || ''))} className="w-full p-4 pr-10 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold text-sm" value={formData.address || ''} onChange={v => setFormData({ ...formData, address: v })} />
               </div>
 
               <div className="p-6 bg-slate-900 rounded-3xl space-y-4">
