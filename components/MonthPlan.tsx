@@ -69,8 +69,13 @@ export const MonthPlan: React.FC = () => {
                 <button onClick={() => setEdit({ k, v: String(c.bought || '') })} className="text-[11px] font-bold text-indigo-700 mt-0.5">✏️ এ মাসে কত মাল নিলেন লিখুন</button></div>} />); })}
 
       <p className="text-xs font-black text-indigo-800 mt-3">৩. টাকা তোলা</p>
+      {d.collect_target ? (
+        <Row label={`বুকিং বাদে নগদ আদায়, বাস্তব লক্ষ্য (দিনে ${tk(d.collect_target.per_day)})`} target={Number(d.collect_target.target)} got={Number(d.collect_target.collected)} expect={expect}
+          extra={<p className="text-[10px] text-slate-500">আপনার কথায় ধরা। সব বিক্রির টাকা আর পুরোনো বাকি মিলিয়ে পুরো অঙ্ক হতো {tk(collT)}; SR-দের রুটের চাওয়া অঙ্ক এই লক্ষ্য অনুযায়ী কমানো হয়েছে।</p>} />
+      ) : (
       <Row label="বিক্রির টাকা + পুরোনো বাকি (তিন কোম্পানি)" target={collT} got={collGot} expect={expect}
         extra={<p className="text-[10px] text-slate-500">বিক্রির টাকা {tk(salesT)} + পুরোনো বাকি {tk(d.old_due_target)}{Number(d.cables_due_target) > 0 ? ` + Cables-এর পুরোনো বাকি ${tk(d.cables_due_target)}` : ''}</p>} />
+      )}
       {Number(d.booking?.target) > 0 && <Row label="দোকানের কাছে শীতের বুকিংয়ের বাকি" target={Number(d.booking.target)} got={Number(d.booking.collected)} expect={expect} tone="bg-rose-500" />}
 
       {d.trans_debt && Number(d.trans_debt.target) > 0 && (() => { const k = `paid_${ym}_trans`; return (<>
