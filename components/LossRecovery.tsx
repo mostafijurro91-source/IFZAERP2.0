@@ -1,3 +1,4 @@
+import YearPlan from './YearPlan';
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase, bdToday } from '../lib/supabase';
 
@@ -346,6 +347,8 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       })()}
 
       {/* ২. লস কোথা থেকে */}
+      <YearPlan d={d} />
+
       <h3 className="text-lg font-black mt-6 mb-2">🔎 লস কোথা থেকে এসেছে</h3>
       <p className="text-xs text-slate-500 mb-2">ERP-র তথ্য থেকে যা ধরা পড়েছে। এগুলো উপরের মোট লসের ভেতরেই আছে।</p>
       <div className="space-y-2">
