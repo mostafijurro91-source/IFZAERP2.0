@@ -345,15 +345,14 @@ const App: React.FC = () => {
 
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 pb-28 md:p-8 custom-scroll bg-[#f8fafc]">
           <div key={activeTab} className="max-w-7xl mx-auto ifza-page">
-            {activeTab === 'dashboard' && ['STAFF', 'DELIVERY'].includes(String(user.role).toUpperCase()) && <CollectProgressCard />}
-            {activeTab === 'dashboard' && ['STAFF', 'DELIVERY'].includes(String(user.role).toUpperCase()) && <RouteTodayCard user={user} onOpen={() => setActiveTab('route_today')} />}
             {activeTab === 'dashboard' && user.role === 'ADMIN' && <MoneySummary compact onOpen={() => setActiveTab('money')} />}
-            {activeTab === 'dashboard' && user.role === 'ADMIN' && <CollectProgressCard />}
-            {activeTab === 'dashboard' && user.role === 'ADMIN' && <RouteTodayCard user={user} onOpen={() => setActiveTab('route_today')} />}
             {activeTab === 'dashboard' && user.role === 'STAFF' && <Targets user={user} mine />}
             {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <PushSetup />}
             {activeTab === 'dashboard' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SmartPanel company={selectedCompany} user={user} onGo={setActiveTab} />}
             {activeTab === 'dashboard' && <Dashboard company={selectedCompany} role={user.role} />}
+            {/* মালিকের কথা (৩১ ডিসেম্বর): বাকির হিসাব আগে উপরে, আদায়ের লক্ষ্য আর রুটের বাক্স স্ক্রল করে নিচে */}
+            {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(String(user.role).toUpperCase()) && <div className="mt-6"><CollectProgressCard /></div>}
+            {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(String(user.role).toUpperCase()) && <RouteTodayCard user={user} onOpen={() => setActiveTab('route_today')} />}
             {activeTab === 'chat' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <SrChat user={user} onOpenMemo={(co) => { setSelectedCompany(co as Company); setActiveTab('sales'); }} />}
             {activeTab === 'targets' && user.role === 'ADMIN' && <Targets user={user} />}
             {activeTab === 'portal_dashboard' && <CustomerPortal type="DASHBOARD" user={user} />}

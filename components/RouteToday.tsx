@@ -101,7 +101,7 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
           <div className="p-3 rounded-2xl border bg-slate-50 col-span-2"><p className="text-[11px] font-bold text-slate-500">এলাকা</p><p className="font-black">{c.areas.join(', ')}</p></div>
           <div className="p-3 rounded-2xl border bg-slate-50"><p className="text-[11px] font-bold text-slate-500">বাকির দোকান</p><p className="text-xl font-black">{bn(c.shops.length)}টা · {tk(c.due)}</p></div>
-          <div className="p-3 rounded-2xl border-2 border-rose-300 bg-rose-50"><p className="text-[11px] font-bold text-slate-500">আজ কমপক্ষে তুলবেন ({bn(c.old)}টা পুরনো বাকির দোকান)</p><p className="text-xl font-black text-rose-700">{tk(c.ask)}</p></div>
+          <div className="p-3 rounded-2xl border-2 border-rose-300 bg-rose-50"><p className="text-[11px] font-bold text-slate-500">আজ কমপক্ষে তুলবেন</p><p className="text-xl font-black text-rose-700">{tk(c.ask)}</p></div>
         </div>
         {c.byArea.map(g => (
           <div key={g.area} className="mb-4">
@@ -125,7 +125,7 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
           <table className="w-full text-sm"><thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1">দোকান</th><th>এলাকা</th><th>বুকিং</th><th>দিয়েছে</th><th>বাকি</th></tr></thead>
             <tbody>{c.booking.map((b: any, i: number) => (<tr key={i} className="border-b"><td className="py-1 font-bold">{b.shop}</td><td className="text-xs">{b.area}</td><td>{tk(b.total)}</td><td>{tk(b.paid)}</td><td className="font-black text-rose-700">{tk(b.left)}</td></tr>))}</tbody></table>
         </div>}
-        <div className="text-[11px] text-slate-500">"আজ কমপক্ষে" শুধু যারা ৩০ দিনের বেশি টাকা দেয়নি তাদের জন্য: পুরনো বাকিকে {d.deadline ? fdate(d.deadline) : 'মাসের শেষ'} পর্যন্ত যতবার এই রুটে যাওয়া হবে ততভাগে ভাগ করা, কমপক্ষে ৫০০ টাকা। চলতি দোকান মেমোর টাকা যেমন দেয় তেমন দেবে।</div>
+        <div className="text-[11px] text-slate-500">"আজ কমপক্ষে": ৩০ দিনের বেশি টাকা দেয়নি এমন দোকানের বাকি {d.deadline ? fdate(d.deadline) : 'মাসের শেষ'} পর্যন্ত যতবার এই রুটে যাওয়া হবে ততভাগে ভাগ করা; ৮ থেকে ৩০ দিনের বাকি থেকে এই যাত্রায় এক-চতুর্থাংশ। কমপক্ষে ৫০০ টাকা। ৭ দিনের কম পুরনো মেমোর টাকা যেমন দেয় তেমন দেবে।</div>
       </>)}
 
       {off && (off.shops || []).length > 0 && (
@@ -211,7 +211,7 @@ export const RouteTodayCard: React.FC<{ user: any; onOpen?: () => void }> = ({ u
           {kinds.length > 1 && <p className="text-[11px] font-black text-slate-500">{b.k === 'SR' ? 'SR-দের রুট' : 'ডেলিভারি ম্যানের রুট'}</p>}
           {b.areas.length === 0 ? <p className="text-sm font-bold text-slate-500">{b.k === 'SR' && wd === 5 ? 'আজ SR-দের ছুটি।' : b.k === 'DELIVERY' && wd === 6 ? 'আজ ডেলিভারি ম্যানের ছুটি।' : 'আজ কোনো রুট নেই।'}</p> : (<>
             <p className="text-sm font-bold">{b.areas.join(' → ')}</p>
-            <p className="text-sm mt-1">{bn(b.shops.length)}টা দোকানে বাকি <b>{tk(b.due)}</b>{b.ask > 0 ? <> · পুরনো বাকি থেকে আজ কমপক্ষে <b className="text-rose-700">{tk(b.ask)}</b></> : null}</p>
+            <p className="text-sm mt-1">{bn(b.shops.length)}টা দোকানে বাকি <b>{tk(b.due)}</b>{b.ask > 0 ? <> · আজ কমপক্ষে <b className="text-rose-700">{tk(b.ask)}</b></> : null}</p>
             {b.top.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{b.top.map((s: any) => <span key={s.customer_id + s.company} className="px-2 py-1 rounded-lg bg-white border text-[11px] font-bold">{s.name}{kinds.length > 1 || role === 'DELIVERY' ? ` (${s.company})` : ''}: {tk(s.ask)}</span>)}</div>}
             {b.book.length > 0 && <p className="text-[11px] font-bold text-amber-800 mt-1">📅 বুকিংয়ের টাকা বাকি {bn(b.book.length)}টা দোকানে {tk(b.book.reduce((t: number, x: any) => t + Number(x.left), 0))}</p>}
           </>)}

@@ -842,14 +842,13 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
               const chip = (label: string, areas: string[], hot = false) => {
                 const on = routePick?.label === label;
                 return <button key={label} title={areas.join(', ')} onClick={() => { setRoutePick(on ? null : { label, areas }); setAreaFilter(''); setShowCustDropdown(!on); }}
-                  className={`px-3 py-2 rounded-xl text-[11px] font-black border ${on ? 'bg-cyan-600 text-white border-cyan-600' : hot ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-slate-50 text-slate-600'}`}>{label}</button>;
+                  className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-black border ${on ? 'bg-cyan-600 text-white border-cyan-600' : hot ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-slate-50 text-slate-600'}`}>{label}</button>;
               };
               return (
-                <div className="mb-4">
-                  <p className="text-[10px] font-black text-slate-400 mb-1">🗺️ এক চাপে রুটের দোকান (SR-এর দিন ধরে; ডেলিভারি পরের দিন)</p>
-                  <div className="flex flex-wrap gap-1">
-                    {(routeGroups.days[String(srDowForDelivery)] || []).length > 0 && chip(`🚚 আজকের ডেলিভারি রুট`, routeGroups.days[String(srDowForDelivery)], true)}
-                    {order.filter(d => (routeGroups.days[String(d)] || []).length > 0).map(d => chip(`${DN[d]}: ${routeGroups.days[String(d)][0]}${routeGroups.days[String(d)].length > 1 ? ` → ${routeGroups.days[String(d)][routeGroups.days[String(d)].length - 1]}` : ''}`, routeGroups.days[String(d)]))}
+                <div className="mb-3">
+                  {/* মালিকের কথা (৩১ ডিসেম্বর): রুট দুবার দেখাত আর অনেক জায়গা নিত → প্রতিটা দিন একবার, এক লাইনে পাশে সরিয়ে দেখা; আজকের ডেলিভারির দিন হলুদ 🚚 */}
+                  <div className="flex gap-1 overflow-x-auto whitespace-nowrap pb-1 custom-scroll">
+                    {order.filter(d => (routeGroups.days[String(d)] || []).length > 0).map(d => chip(`${d === srDowForDelivery ? '🚚 ' : ''}${DN[d]}: ${routeGroups.days[String(d)][0]}`, routeGroups.days[String(d)], d === srDowForDelivery))}
                     {routeGroups.offroute.length > 0 && chip('রুটের বাইরে', routeGroups.offroute)}
                   </div>
                   {routePick && <p className="text-[10px] font-bold text-cyan-700 mt-1">{routePick.areas.join(' → ')}</p>}
@@ -883,14 +882,28 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
                       >
                         সকল এরিয়া
                       </div>
-                      {Array.from(new Set(customers.map(c => String(c.address || "").trim()).filter(Boolean))).sort().filter(a => a.toLowerCase().includes((areaSearch || "").toLowerCase())).map(area => (
+                      {(() => {
+                        // মালিকের কথা (৩১ ডিসেম্বর): সব এরিয়া রুটের ক্রমে (শনি → বৃহস্পতি, যাওয়ার সিরিয়াল ধরে), তারপর রুটের বাইরে, তারপর বাকিগুলো
+                        const all = Array.from(new Set(customers.map(c => String(c.address || "").trim()).filter(Boolean)));
+                        const DN = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহস্পতি', 'শুক্র', 'শনি'];
+                        const norm = (x: string) => x.normalize('NFC').replace(/\s+/g, '');
+                        const seen = new Set<string>(); const out: { area: string; head?: string }[] = [];
+                        const push = (list: string[], head: string) => { let first = true; list.forEach(a => { const hit = all.find(x => norm(x) === norm(a)); if (hit && !seen.has(hit)) { seen.add(hit); out.push({ area: hit, head: first ? head : undefined }); first = false; } }); };
+                        if (routeGroups) { [6, 0, 1, 2, 3, 4, 5].forEach(d => push(routeGroups.days[String(d)] || [], `${DN[d]}বারের রুট`)); push(routeGroups.offroute || [], 'রুটের বাইরে'); }
+                        push(all.filter(a => !seen.has(a)).sort(), 'অন্য এরিয়া');
+                        const q = (areaSearch || "").toLowerCase();
+                        return out.filter(o => o.area.toLowerCase().includes(q)).map((o, i) => ({ ...o, head: q ? undefined : o.head, n: i + 1 }));
+                      })().map(({ area, head, n }) => (
+                        <React.Fragment key={area}>
+                        {head && <div className="px-4 pt-3 pb-1 text-[10px] font-black text-cyan-700 bg-cyan-50/60 border-t">{head}</div>}
                         <div
                           key={area}
                           className="p-4 hover:bg-cyan-50 cursor-pointer text-[10px] font-black uppercase text-slate-700 border-t border-slate-50"
                           onClick={() => { setAreaFilter(area); setRoutePick(null); setShowAreaDropdown(false); setShowCustDropdown(true); setAreaSearch(""); }}
                         >
-                          {area}
+                          <span className="text-slate-400 mr-2">{n}.</span>{area}
                         </div>
+                        </React.Fragment>
                       ))}
                     </div>
                   </div>

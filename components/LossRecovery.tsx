@@ -27,6 +27,7 @@ const FIG_NAME: Record<string, string> = {
   target_trans: 'Transtec কোম্পানির মাসের টার্গেট',
   dues_start: 'লক্ষ্য শুরুর দিনের মোট দোকান-বাকি',
   booking_company_total: 'শীতের বুকিংয়ের জন্য কোম্পানির মোট পাওনা (বিল)',
+  collect_need: 'পুরোনো বাকি থেকে শেষ দিনের মধ্যে তুলতে হবে (খরচ বাদে)',
 };
 
 type Row = { key: string; title: string; amount: number; note: string; tone: 'red' | 'amber' | 'green' | 'gray' };
@@ -159,7 +160,8 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
     const old30 = (a: any) => (Number(a.d30) || 0) + (Number(a.d90) || 0) + (Number(a.d180) || 0);
     const pStart: string = f.collect_start?.on_date || today;
     const pEnd: string = deadline || monthEnd(addMonths(pStart.slice(0, 7), 1));
-    const pNeed = gap + fixed; // বুকিংয়ের ঘাটতি + এক মাসের খরচ, পুরোনো বাকি থেকে
+    // বুকিংয়ের ঘাটতি (বা মালিক যে অঙ্ক তুলতে বলেছেন, ৩১ ডিসেম্বর: ৪,৮০,০০০) + এক মাসের খরচ, পুরোনো বাকি থেকে
+    const pNeed = (f.collect_need?.amount != null ? Number(f.collect_need.amount) : gap) + fixed;
     const coll = d.collected || {}; const collBy = coll.by_company || {}; const collToday = coll.today || {};
     const wdTotal = Math.max(workdays(pStart, pEnd), 1);
     const wdLeft = today > pEnd ? 0 : Math.max(workdays(today > pStart ? today : pStart, pEnd), 1);
@@ -534,7 +536,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       {/* ৬. অঙ্কগুলো */}
       <h3 className="text-lg font-black mt-6 mb-2">✏️ অঙ্কগুলো (দরকার হলে বদলান)</h3>
       <div className="rounded-2xl border-2 p-3">
-        {['target_light', 'target_trans', 'monthly_fixed_cost', 'booking_company_total', 'booking_company_paid', 'booking_cash', 'booking_bank', 'gap_deadline'].map(figBox)}
+        {['target_light', 'target_trans', 'monthly_fixed_cost', 'booking_company_total', 'collect_need', 'booking_company_paid', 'booking_cash', 'booking_bank', 'gap_deadline'].map(figBox)}
         <div className="text-[11px] text-slate-500 mt-2">বুকিংয়ের তিনটা অঙ্ক আপনার ২৯ ডিসেম্বরের কথা থেকে বসানো। কোম্পানিকে আরও টাকা দিলে "কোম্পানিকে দিয়েছি" বাড়ান আর হাতের/ব্যাংকের অঙ্ক কমান। বদলালে আগের অঙ্ক ইতিহাসে থেকে যায়।</div>
       </div>
     </div>
