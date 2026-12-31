@@ -37,6 +37,7 @@ import LossRecovery from './components/LossRecovery';
 import DueExtra from './components/DueExtra';
 import RouteToday, { RouteTodayCard } from './components/RouteToday';
 import CollectProgressCard from './components/CollectProgress';
+import TargetMini from './components/TargetMini';
 import SmartPanel from './components/SmartPanel';
 import SrChat from './components/SrChat';
 import { playChime } from './lib/chime';
@@ -345,6 +346,7 @@ const App: React.FC = () => {
 
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 pb-28 md:p-8 custom-scroll bg-[#f8fafc]">
           <div key={activeTab} className="max-w-7xl mx-auto ifza-page">
+            {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(String(user.role).toUpperCase()) && <TargetMini onOpen={() => setActiveTab('route_today')} />}
             {activeTab === 'dashboard' && user.role === 'ADMIN' && <MoneySummary compact onOpen={() => setActiveTab('money')} />}
             {activeTab === 'dashboard' && user.role === 'STAFF' && <Targets user={user} mine />}
             {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <PushSetup />}
