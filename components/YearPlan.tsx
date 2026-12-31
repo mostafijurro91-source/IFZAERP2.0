@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
 
 // 📅 ২০২৭ সালের পুরো বছরের পরিকল্পনা (মালিকের কথা, ৩১ ডিসেম্বর):
 // "পুরা বছরের হিসাবই করতে হবে অগ্রিম, এগুলো দিয়ে 10 লাখ টাকা লাভ বের করতে হবে।"
@@ -27,6 +28,13 @@ const workdays = (y: number, m: number) => {
 
 export const YearPlan: React.FC<{ d: any }> = ({ d }) => {
   const [open, setOpen] = useState(true);
+  // কোম্পানি থেকে মাল: মাস ধরে লক্ষ্য-বনাম-আসল বাক্সের একই নিয়ম (গুদামের মাল আর বিক্রির গতি ধরে)
+  const [buyPlan, setBuyPlan] = useState<Record<number, number>>({});
+  useEffect(() => {
+    Promise.all(Array.from({ length: 12 }, (_, i) => supabase.rpc('ifza_month_plan', { p_ym: `2027-${String(i + 1).padStart(2, '0')}` })))
+      .then(rs => { const o: Record<number, number> = {}; rs.forEach((r: any, i) => { if (r?.data?.companies) o[i] = r.data.companies.reduce((a: number, c: any) => a + (Number(c.buy_target) || 0), 0); }); setBuyPlan(o); })
+      .catch(() => {});
+  }, []);
   const f = d.figures || {};
   const num = (k: string, def = 0) => (f[k]?.amount != null ? Number(f[k].amount) : def);
   const Y = 2027;
@@ -51,7 +59,7 @@ export const YearPlan: React.FC<{ d: any }> = ({ d }) => {
     const cSales = cab ? cBuy : 0; // বিক্রিতে লাভ প্রায় শূন্য, তাই বিক্রি ≈ কেনা দাম
     const normal = tL * rL + tT * rT;
     const cOffer = cab ? cBuy * cYearPct + (cBuy >= cTarget ? cBuy * cMonthPct : 0) : 0;
-    const buy = tL * (1 - rL) + tT * (1 - rT) + (cab ? cBuy : 0);
+    const buy = buyPlan[m] != null ? buyPlan[m] : tL * (1 - rL) + tT * (1 - rT) + (cab ? cBuy : 0);
     let collect = sales + cSales;
     if (m === 0) collect += janOld + bookLeft;
     else if (m >= 1 && m <= 5) collect += restOld / 5;
@@ -101,6 +109,7 @@ export const YearPlan: React.FC<{ d: any }> = ({ d }) => {
           </table>
         </div>
         <ul className="text-[11px] text-slate-600 mt-3 space-y-1 list-disc ml-4">
+          <li>কোম্পানি থেকে মাল: গুদামে প্রায় এক মাসের বিক্রির মাল রেখে বাকিটা আগে বিক্রি, কম পড়লে তবেই কেনা (বিক্রির আসল গতি ধরে, বিক্রি বাড়লে কেনা বাড়বে)। Transtec-এর গুদামে অনেক মাল, তাই এখন কেনা নেই।</li>
           <li>বিক্রি = কোম্পানির মাসের টার্গেট (উপরের "অঙ্কগুলো" ঘরে বদলালে এখানেও বদলাবে)। স্বাভাবিক লাভ গত ছয় মাসের গড়: Light প্রায় ৭.৫%, Transtec প্রায় ১০%।</li>
           <li>Cables জানুয়ারি–জুন মাসে {tk(cBuy)} করে কেনা। বিক্রির দামে লাভ প্রায় শূন্য (গত ছয় মাসে গড়ে সামান্য লস), তাই লাভ শুধু কোম্পানির অফার: বছরে ৪%, আর মাসে ২% শুধু টার্গেট পূরণ হলে। জুলাই থেকে Cables নিজের মতো বিক্রি, এই হিসাবের বাইরে।</li>
           <li>তুলতে হবে = সে মাসের বিক্রির টাকা + জানুয়ারিতে পুরোনো বাকি {tk(janOld)} আর দোকানের বুকিং বাকি {tk(bookLeft)} + ফেব্রুয়ারি–জুন বাকি পুরোনো বাকি সমান ভাগে + Cables-এর পুরোনো বাকি মের মধ্যে।</li>

@@ -59,11 +59,14 @@ export const MonthPlan: React.FC = () => {
       {cos.map(c => <Row key={'s' + c.company} label={`${c.company} (দিনে ${tk(c.per_day)})`} target={Number(c.sales_target)} got={Number(c.sold)} expect={expect} tone="bg-sky-500" />)}
 
       <p className="text-xs font-black text-indigo-800 mt-3">২. কোম্পানি থেকে মাল নেওয়া (কেনা দামে)</p>
+      <p className="text-[10px] text-slate-500">নিয়ম: গুদামে প্রায় এক মাসের বিক্রির মাল থাকলেই চলে; তার বেশি থাকলে আগে সেটা বিক্রি, কম পড়লে তবেই কেনা। বিক্রি বাড়লে পরের মাসের কেনার অঙ্ক নিজে থেকে বাড়বে। Cables কোম্পানির ২% অফারের জন্য মাসের লক্ষ্যই।</p>
       {cos.map(c => { const k = `bought_${ym}_${KEY[c.company]}`; return (
-        <Row key={'b' + c.company} label={c.company} target={Number(c.buy_target)} got={Number(c.bought || 0)} expect={expect} tone="bg-amber-500"
+        <Row key={'b' + c.company} label={`${c.company}${c.company !== 'SQ Cables' ? ` · গুদামে এখন ${tk(c.stock)}` : ''}`} target={Number(c.buy_target)} got={Number(c.bought || 0)} expect={expect} tone="bg-amber-500"
           extra={edit?.k === k
             ? <div className="flex gap-1 mt-1"><input autoFocus value={edit.v} onChange={e => setEdit({ k, v: e.target.value })} inputMode="numeric" className="border-2 rounded-lg px-2 py-1 w-32 text-right text-xs font-black" /><button onClick={() => save(k)} className="bg-indigo-600 text-white px-3 py-1 rounded-lg text-xs font-black">সেভ</button><button onClick={() => setEdit(null)} className="border px-3 py-1 rounded-lg text-xs">না</button></div>
-            : <button onClick={() => setEdit({ k, v: String(c.bought || '') })} className="text-[11px] font-bold text-indigo-700 mt-0.5">✏️ এ মাসে কত মাল নিলেন লিখুন</button>} />); })}
+            : <div className="flex flex-wrap items-center gap-2">
+                {Number(c.buy_target) === 0 && c.company !== 'SQ Cables' && <span className="text-[11px] font-bold text-emerald-700">এ মাসে কেনার দরকার নেই, গুদামের মাল আগে বিক্রি করুন{c.company === 'Transtec' ? '; Transtec-এর বাকি তুলে তবেই নতুন মাল' : ''}</span>}
+                <button onClick={() => setEdit({ k, v: String(c.bought || '') })} className="text-[11px] font-bold text-indigo-700 mt-0.5">✏️ এ মাসে কত মাল নিলেন লিখুন</button></div>} />); })}
 
       <p className="text-xs font-black text-indigo-800 mt-3">৩. টাকা তোলা</p>
       <Row label="বিক্রির টাকা + পুরোনো বাকি (তিন কোম্পানি)" target={collT} got={collGot} expect={expect}
