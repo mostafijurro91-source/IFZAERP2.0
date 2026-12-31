@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase, bdToday } from '../lib/supabase';
+import { orderAreas, useRouteGroups } from '../lib/routeAreas';
 
 // 🗺️ আজকের রুট ও আদায় (মালিকের কথা, ৩০ ডিসেম্বর ২০২৬):
 // SR যেদিন যে রুটে (এলাকায়) যান, ডেলিভারি ম্যান তার পরের দিন সেই রুটে যান। রুটগুলো গত ৬ মাসে কোন দিন কোন এলাকার মেমো হয়েছে তা দেখে বসানো,
@@ -17,6 +18,7 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
   const isAdmin = role === 'ADMIN';
   const [date, setDate] = useState(bdToday());
   const [d, setD] = useState<any>(null);
+  const routeGroups = useRouteGroups();
   const [err, setErr] = useState('');
   const [view, setView] = useState<'SR' | 'DELIVERY'>(role === 'DELIVERY' ? 'DELIVERY' : 'SR');
   const [edit, setEdit] = useState<{ uid: string; name: string; w: number; areas: string[] } | null>(null);
@@ -154,10 +156,14 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
             <div className="bg-white rounded-2xl p-4 w-full max-w-lg max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
               <h4 className="font-black mb-2">{edit.name}: {DAYS[edit.w]}-এর এলাকা</h4>
               <div className="grid grid-cols-2 gap-1">
-                {allAreas.slice().sort((a, b) => a.localeCompare(b, 'bn')).map(a => (
-                  <label key={a} className={`flex items-center gap-2 p-2 rounded-lg border text-sm ${edit.areas.includes(a) ? 'bg-emerald-50 border-emerald-300' : ''}`}>
-                    <input type="checkbox" checked={edit.areas.includes(a)} onChange={e => setEdit({ ...edit, areas: e.target.checked ? [...edit.areas, a] : edit.areas.filter(x => x !== a) })} />{a}
-                  </label>))}
+                {/* মালিকের কথা (৩১ ডিসেম্বর): সব জায়গায় এরিয়া রুটের ক্রমে */}
+                {orderAreas(allAreas, routeGroups).map(({ area: a, head, n }) => (
+                  <React.Fragment key={a}>
+                  {head && <div className="col-span-2 text-[10px] font-black text-cyan-700 mt-2">{head}</div>}
+                  <label className={`flex items-center gap-2 p-2 rounded-lg border text-sm ${edit.areas.includes(a) ? 'bg-emerald-50 border-emerald-300' : ''}`}>
+                    <input type="checkbox" checked={edit.areas.includes(a)} onChange={e => setEdit({ ...edit, areas: e.target.checked ? [...edit.areas, a] : edit.areas.filter(x => x !== a) })} /><span className="text-slate-400 text-xs">{n}.</span>{a}
+                  </label>
+                  </React.Fragment>))}
               </div>
               <div className="flex gap-2 mt-3 sticky bottom-0 bg-white pt-2">
                 <button disabled={busy} onClick={saveRoute} className="flex-1 bg-emerald-600 text-white py-3 rounded-xl font-black">সেভ</button>

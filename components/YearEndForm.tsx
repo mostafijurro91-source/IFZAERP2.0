@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { orderAreas, useRouteGroups, areaRank } from '../lib/routeAreas';
 
 // 📝 বছর শেষের হালনাগাদ ফর্ম: দোকানে গিয়ে নাম, ফোন আর বাকি মিলিয়ে নেওয়ার কাগজ।
 // সব সময় এখনকার হিসাব থেকে নিজে তৈরি হয়। শুধু পড়ে, কিছু বদলায় না। শুধু অ্যাডমিন।
@@ -46,13 +47,18 @@ const YearEndForm: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   }, [rows]);
   const issue = (r: Row) => { const f = phoneIssue(r.phone); if (f) return f; const n = norm(r.phone); return n && (dupPhones[n.slice(-11)]?.size || 0) > 1 ? 'অন্য দোকানেও একই নম্বর' : ''; };
 
+  // মালিকের কথা (৩১ ডিসেম্বর): এরিয়া রুটের ক্রমে (শনি → বৃহস্পতি, তারপর রুটের বাইরে, তারপর অন্যগুলো)
+  const routeGroups = useRouteGroups();
+  const rank = useMemo(() => areaRank(orderAreas(rows.map(r => areaOf(r)), routeGroups)), [rows, routeGroups]);
+  const byArea = (a: Row, b: Row) => (rank(areaOf(a)) - rank(areaOf(b))) || a.name.localeCompare(b.name, 'bn');
   const sections = useMemo(() => COS.filter(([k]) => co === 'ALL' || co === k).map(([k, label]) => {
-    const list = rows.filter(r => r.company === k).sort((a, b) => areaOf(a).localeCompare(areaOf(b), 'bn') || a.name.localeCompare(b.name, 'bn'));
+    const list = rows.filter(r => r.company === k)
+      .sort(byArea);
     const due = list.reduce((s, r) => s + Math.max(0, Number(r.due) || 0), 0);
     const adv = list.reduce((s, r) => s + Math.max(0, -(Number(r.due) || 0)), 0);
     return { key: k, label, list, due, adv, noPhone: list.filter(r => phoneIssue(r.phone) === 'নেই').length, bad: list.filter(r => { const f = issue(r); return f && f !== 'নেই'; }).length };
-  }), [rows, co, dupPhones]);
-  const none = useMemo(() => rows.filter(r => !r.company).sort((a, b) => areaOf(a).localeCompare(areaOf(b), 'bn') || a.name.localeCompare(b.name, 'bn')), [rows]);
+  }), [rows, co, dupPhones, rank]);
+  const none = useMemo(() => rows.filter(r => !r.company).sort(byArea), [rows, rank]);
 
   const buildHtml = () => {
     // ছোট করে সাজানো: এক কোম্পানি এক টেবিলে, এলাকা মাঝে একটা রঙিন লাইন, প্রতি সারি ছোট কিন্তু লেখার জায়গা আছে

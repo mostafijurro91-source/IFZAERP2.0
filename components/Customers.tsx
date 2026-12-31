@@ -5,6 +5,7 @@ import { Company, UserRole, formatCurrency, Transaction, Customer, CustomerFinan
 import { supabase, mapToDbCompany, CUSTOMER_COLS } from '../lib/supabase';
 import ShopLinkModal from './ShopLinkModal';
 import AreaPicker from './AreaPicker';
+import { useRouteAreaOrder } from '../lib/routeAreas';
 import { ExtraGiftBox } from './ExtraGift';
 import MemoEditModal, { canEditMemo, isMemoEditTx, editOfLabel } from './MemoEditModal';
 // import removed to fix vercel build error
@@ -56,6 +57,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
 
   const [selectedMemo, setSelectedMemo] = useState<any>(null);
   const [areaSearch, setAreaSearch] = useState("");
+  const orderedAreas = useRouteAreaOrder(uniqueAreas, areaSearch);
   const [showAreaDropdown, setShowAreaDropdown] = useState(false);
   const [missingPhoneOnly, setMissingPhoneOnly] = useState(false);
   const [showDueOnly, setShowDueOnly] = useState(false);
@@ -514,14 +516,16 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
                     >
                       সকল এরিয়া
                     </div>
-                    {uniqueAreas.filter(a => a.toLowerCase().includes(areaSearch.toLowerCase())).map(area => (
+                    {orderedAreas.map(({ area, head, n }) => (
+                      <React.Fragment key={area}>
+                      {head && <div className="px-4 pt-3 pb-1 text-[10px] font-black text-cyan-700 bg-cyan-50/60 border-t">{head}</div>}
                       <div
-                        key={area}
                         className="p-4 hover:bg-blue-50 cursor-pointer text-[10px] font-black uppercase text-slate-700 border-t border-slate-50"
                         onClick={() => { setSelectedArea(area); setShowAreaDropdown(false); setAreaSearch(""); }}
                       >
-                        {area}
+                        <span className="text-slate-400 mr-2">{n}.</span>{area}
                       </div>
+                      </React.Fragment>
                     ))}
                   </div>
                 </div>

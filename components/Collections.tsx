@@ -2,6 +2,7 @@ import { notifyPush } from '../lib/push';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Company, User, Customer, CompanyRecord, formatCurrency } from '../types';
 import { supabase, mapToDbCompany, db, bdToday, bdDayStart, bdDayEnd } from '../lib/supabase';
+import { useRouteAreaOrder } from '../lib/routeAreas';
 import ExpensePanel from './ExpensePanel';
 import { parseAmount, toLocale } from '../lib/utils';
 import SmsSendButton from './SmsSendButton';
@@ -367,6 +368,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
 
    const uniqueAreas = useMemo(() => Array.from(new Set(customers.map((c: Customer) => c.address?.trim()).filter(Boolean))).sort(), [customers]);
    const filteredAreas = useMemo(() => uniqueAreas.filter((a: string) => a.toLowerCase().includes(areaSearch.toLowerCase())), [uniqueAreas, areaSearch]);
+   const orderedAreas = useRouteAreaOrder(uniqueAreas as string[], areaSearch);
    const filteredCustomers = useMemo(() => customers.filter((c: Customer) => !selectedArea || c.address === selectedArea), [customers, selectedArea]);
    const searchedCustomers = useMemo(() => filteredCustomers.filter((c: Customer) =>
       c.name.toLowerCase().includes(custSearch.toLowerCase()) || (c.phone && c.phone.includes(custSearch))
@@ -424,7 +426,7 @@ const Collections: React.FC<CollectionsProps> = ({ company, user, companies }) =
                               <input className="w-full p-4 border-b-2 border-slate-100 font-bold text-xs outline-none bg-slate-50" placeholder="এরিয়া সার্চ..." value={areaSearch} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAreaSearch(e.target.value)} />
                               <div className="max-h-60 overflow-y-auto">
                                  <div onClick={() => { setSelectedArea(""); setShowAreaDropdown(false); setAreaSearch(""); setSelectedCust(null); }} className="p-4 hover:bg-blue-50 cursor-pointer font-bold text-xs uppercase text-slate-400 italic">সকল এরিয়া</div>
-                                 {filteredAreas.map((a: string) => <div key={a} onClick={() => { setSelectedArea(a); setShowAreaDropdown(false); setAreaSearch(""); setSelectedCust(null); setShowCustDropdown(true); }} className="p-4 hover:bg-blue-50 cursor-pointer font-black text-xs uppercase">{a}</div>)}
+                                 {orderedAreas.map(({ area: a, head, n }) => <React.Fragment key={a}>{head && <div className="px-4 pt-3 pb-1 text-[10px] font-black text-cyan-700 bg-cyan-50/60 border-t">{head}</div>}<div onClick={() => { setSelectedArea(a); setShowAreaDropdown(false); setAreaSearch(""); setSelectedCust(null); setShowCustDropdown(true); }} className="p-4 hover:bg-blue-50 cursor-pointer font-black text-xs uppercase"><span className="text-slate-400 mr-2">{n}.</span>{a}</div></React.Fragment>)}
                               </div>
                            </div>
                         )}
