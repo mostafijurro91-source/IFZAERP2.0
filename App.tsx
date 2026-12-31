@@ -38,6 +38,7 @@ import DueExtra from './components/DueExtra';
 import RouteToday, { RouteTodayCard } from './components/RouteToday';
 import CollectProgressCard from './components/CollectProgress';
 import TargetMini from './components/TargetMini';
+import MonthPlan from './components/MonthPlan';
 import SmartPanel from './components/SmartPanel';
 import SrChat from './components/SrChat';
 import { playChime } from './lib/chime';
@@ -353,6 +354,7 @@ const App: React.FC = () => {
             {activeTab === 'dashboard' && (user.role === 'ADMIN' || user.role === 'STAFF') && <SmartPanel company={selectedCompany} user={user} onGo={setActiveTab} />}
             {activeTab === 'dashboard' && <Dashboard company={selectedCompany} role={user.role} />}
             {/* মালিকের কথা (৩১ ডিসেম্বর): বাকির হিসাব আগে উপরে, আদায়ের লক্ষ্য আর রুটের বাক্স স্ক্রল করে নিচে */}
+            {activeTab === 'dashboard' && user.role === 'ADMIN' && <div className="mt-6"><MonthPlan /></div>}
             {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(String(user.role).toUpperCase()) && <div className="mt-6"><CollectProgressCard /></div>}
             {activeTab === 'dashboard' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(String(user.role).toUpperCase()) && <RouteTodayCard user={user} onOpen={() => setActiveTab('route_today')} />}
             {activeTab === 'chat' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(user.role) && <SrChat user={user} onOpenMemo={(co) => { setSelectedCompany(co as Company); setActiveTab('sales'); }} />}

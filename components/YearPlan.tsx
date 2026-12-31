@@ -33,7 +33,10 @@ export const YearPlan: React.FC<{ d: any }> = ({ d }) => {
   const tL = num('target_light', 550000), tT = num('target_trans', 300000), fixed = num('monthly_fixed_cost', 69000);
   const goal = num('dx_year_target', 1000000);
   const rL = 0.075, rT = 0.10;
-  const cBuy = 1055000, cMonths = 6, cTarget = 1065000, cYearPct = 0.04, cMonthPct = 0.02;
+  // Cables: মালিকের কথায় মাসে ১০,৬৫,০০০ (২% মাসিক অফারের টার্গেট), জুন পর্যন্ত; "অঙ্কগুলো" ঘরে বদলানো যায়
+  const cBuy = num('target_cables', 1065000), cTarget = 1065000, cYearPct = 0.04, cMonthPct = 0.02;
+  const cEnd = f.target_cables?.on_date ? new Date(f.target_cables.on_date).getMonth() + 1 : 6;
+  const cMonths = Math.max(Math.min(cEnd, 12), 0);
   const ag = (co: string) => (d.aging || []).find((a: any) => a.company === co) || {};
   const oldDue = (Number(ag('SQ Light').due) || 0) + (Number(ag('Transtec').due) || 0);
   const cablesDue = Number(ag('SQ Cables').due) || 0;
@@ -70,7 +73,7 @@ export const YearPlan: React.FC<{ d: any }> = ({ d }) => {
       {open && (<>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3 text-sm">
           <div className="p-2 rounded-xl bg-white border"><p className="text-[11px] text-slate-500">বছরে বিক্রি (Light + Transtec)</p><p className="font-black">{lakh(salesLT)}</p></div>
-          <div className="p-2 rounded-xl bg-white border"><p className="text-[11px] text-slate-500">Cables কেনা (জানু–জুন)</p><p className="font-black">{lakh(cBuy * cMonths)}</p></div>
+          <div className="p-2 rounded-xl bg-white border"><p className="text-[11px] text-slate-500">Cables কেনা (জানু–{MN[cMonths - 1] || 'জুন'})</p><p className="font-black">{lakh(cBuy * cMonths)}</p></div>
           <div className="p-2 rounded-xl bg-white border"><p className="text-[11px] text-slate-500">স্বাভাবিক লাভ + Cables অফার − খরচ</p><p className="font-black">{tk(baseProfit)}</p></div>
           <div className="p-2 rounded-xl bg-white border-2 border-rose-300"><p className="text-[11px] text-slate-500">বাড়তি লাভ লাগবে</p><p className="font-black text-rose-700">{tk(extraNeed)}</p><p className="text-[11px]">মেমোতে ETP-র উপরে গড়ে {extraPct.toFixed(1)}%</p></div>
         </div>

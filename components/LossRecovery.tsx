@@ -1,4 +1,5 @@
 import YearPlan from './YearPlan';
+import MonthPlan from './MonthPlan';
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase, bdToday } from '../lib/supabase';
 
@@ -29,6 +30,7 @@ const FIG_NAME: Record<string, string> = {
   dues_start: 'লক্ষ্য শুরুর দিনের মোট দোকান-বাকি',
   booking_company_total: 'শীতের বুকিংয়ের জন্য কোম্পানির মোট পাওনা (বিল)',
   collect_need: 'পুরোনো বাকি থেকে শেষ দিনের মধ্যে তুলতে হবে (খরচ বাদে)',
+  target_cables: 'SQ Cables মাসে কত মাল নেবেন (তারিখ = শেষ মাস)',
 };
 
 type Row = { key: string; title: string; amount: number; note: string; tone: 'red' | 'amber' | 'green' | 'gray' };
@@ -347,6 +349,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       })()}
 
       {/* ২. লস কোথা থেকে */}
+      <div className="mt-6"><MonthPlan /></div>
       <YearPlan d={d} />
 
       <h3 className="text-lg font-black mt-6 mb-2">🔎 লস কোথা থেকে এসেছে</h3>
@@ -539,7 +542,7 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
       {/* ৬. অঙ্কগুলো */}
       <h3 className="text-lg font-black mt-6 mb-2">✏️ অঙ্কগুলো (দরকার হলে বদলান)</h3>
       <div className="rounded-2xl border-2 p-3">
-        {['target_light', 'target_trans', 'monthly_fixed_cost', 'booking_company_total', 'collect_need', 'booking_company_paid', 'booking_cash', 'booking_bank', 'gap_deadline'].map(figBox)}
+        {['target_light', 'target_trans', 'monthly_fixed_cost', 'target_cables', 'booking_company_total', 'collect_need', 'booking_company_paid', 'booking_cash', 'booking_bank', 'gap_deadline'].map(figBox)}
         <div className="text-[11px] text-slate-500 mt-2">বুকিংয়ের তিনটা অঙ্ক আপনার ২৯ ডিসেম্বরের কথা থেকে বসানো। কোম্পানিকে আরও টাকা দিলে "কোম্পানিকে দিয়েছি" বাড়ান আর হাতের/ব্যাংকের অঙ্ক কমান। বদলালে আগের অঙ্ক ইতিহাসে থেকে যায়।</div>
       </div>
     </div>
