@@ -72,7 +72,10 @@ export const MonthPlan: React.FC = () => {
       {d.collect_target ? (
         <Row label={`বুকিং বাদে নগদ আদায়: বিক্রির সমান + পুরোনো বাকি (দিনে ${tk(d.collect_target.per_day)})`} target={Number(d.collect_target.target)} got={Number(d.collect_target.collected)} expect={expect}
           extra={<p className="text-[10px] text-slate-500">এ মাসে বিক্রি {tk(d.collect_target.sold)}{Number(d.collect_target.sold) < Number(d.collect_target.prev_sales) ? ` (গত মাসের বিক্রি ${tk(d.collect_target.prev_sales)} এর চেয়ে কম, তাই গত মাসেরটা ধরা)` : ''} + পুরোনো বাকি থেকে {tk(d.collect_target.plus)}। বিক্রি বাড়লে লক্ষ্যও বাড়বে; SR-দের রুটের অঙ্ক এই লক্ষ্য অনুযায়ী।</p>} />
-      ) : (
+      ) : null}
+      {d.collect_target && (d.collect_target.companies || []).map((g: any) => { const c = cos.find(x => x.company === g.company); return (
+        <Row key={'ct' + g.company} label={`${g.sr || g.company} (${g.company}): বিক্রির সমান ${tk(Math.max(Number(g.sold), Number(g.prev_sales)))} + পুরোনো বাকির ভাগ ${tk(g.plus)}`} target={Number(g.target)} got={Number(c?.collected || 0)} expect={expect} tone="bg-amber-500" />); })}
+      {!d.collect_target && (
       <Row label="বিক্রির টাকা + পুরোনো বাকি (তিন কোম্পানি)" target={collT} got={collGot} expect={expect}
         extra={<p className="text-[10px] text-slate-500">বিক্রির টাকা {tk(salesT)} + পুরোনো বাকি {tk(d.old_due_target)}{Number(d.cables_due_target) > 0 ? ` + Cables-এর পুরোনো বাকি ${tk(d.cables_due_target)}` : ''}</p>} />
       )}

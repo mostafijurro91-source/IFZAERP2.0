@@ -55,6 +55,11 @@ export const TargetMini: React.FC<{ onOpen?: () => void }> = ({ onOpen }) => {
               <Bar v={p.sold} m={p.sales_target} tone="bg-sky-500" />
             </div>) : null}
         </div>
+        {Number(p.month_collect_target) > 0 && (
+          <div className="rounded-xl bg-amber-50 p-2 mt-2">
+            <p className="text-[11px] font-bold text-slate-600">এ মাসে আপনার তোলার লক্ষ্য {tk(p.month_collect_target)} · উঠেছে {tk(p.month_collected)}</p>
+            <Bar v={p.month_collected} m={p.month_collect_target} tone="bg-amber-500" />
+          </div>)}
       </div>);
   }
 
@@ -73,6 +78,7 @@ export const TargetMini: React.FC<{ onOpen?: () => void }> = ({ onOpen }) => {
                 : <span className="text-slate-500">আজ রুট নেই</span>}
             </div>
             {p.route && <Bar v={(Number(p.collected) || 0) + (p.sales_target ? Number(p.sold) || 0 : 0)} m={(Number(p.collect_target) || 0) + (Number(p.sales_target) || 0)} tone="bg-emerald-500" />}
+            {Number(p.month_collect_target) > 0 && <p className="text-[10px] text-slate-500 mt-0.5">এ মাসে তোলার লক্ষ্য {tk(p.month_collect_target)} · উঠেছে <b className="text-amber-700">{tk(p.month_collected)}</b></p>}
           </div>))}
       </div>
     </div>);
