@@ -779,7 +779,7 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
 
       <div className="flex flex-col lg:flex-row gap-6">
         {/* LEFT: Product Selection */}
-        <div className="flex-1 space-y-6 no-print">
+        <div className="flex-1 min-w-0 space-y-6 no-print">
           <div className="flex flex-wrap gap-2 items-center">
             <button onClick={() => setShowPhotoMemo(true)} className="bg-emerald-600 text-white px-5 py-3 rounded-2xl font-black text-sm shadow">📷 ছবি থেকে মেমো</button>
             <span className="text-[11px] font-bold text-slate-500">{photoMemoUsed ? 'সেভ করার পর আবার "ছবি থেকে মেমো" চাপলে পরের মেমো পাবেন' : 'হাতে লেখা মেমোর ছবি দিন, দোকান আর মাল নিজে বসবে। আপনি দেখে সেভ করবেন।'}</span>
@@ -842,12 +842,12 @@ const Sales: React.FC<SalesProps> = ({ company, role, user, onGo }) => {
               const chip = (label: string, areas: string[], hot = false) => {
                 const on = routePick?.label === label;
                 return <button key={label} title={areas.join(', ')} onClick={() => { setRoutePick(on ? null : { label, areas }); setAreaFilter(''); setShowCustDropdown(!on); }}
-                  className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-black border ${on ? 'bg-cyan-600 text-white border-cyan-600' : hot ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-slate-50 text-slate-600'}`}>{label}</button>;
+                  className={`px-2 py-1 rounded-lg text-[11px] font-black border ${on ? 'bg-cyan-600 text-white border-cyan-600' : hot ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-slate-50 text-slate-600'}`}>{label}</button>;
               };
               return (
                 <div className="mb-3">
-                  {/* মালিকের কথা (৩১ ডিসেম্বর): রুট দুবার দেখাত আর অনেক জায়গা নিত → প্রতিটা দিন একবার, এক লাইনে পাশে সরিয়ে দেখা; আজকের ডেলিভারির দিন হলুদ 🚚 */}
-                  <div className="flex gap-1 overflow-x-auto whitespace-nowrap pb-1 custom-scroll">
+                  {/* মালিকের কথা (৩১ ডিসেম্বর): রুট দুবার দেখাত আর অনেক জায়গা নিত → প্রতিটা দিন একবার, ছোট বোতাম; আজকের ডেলিভারির দিন হলুদ 🚚। এক লাইনে না-ভাঙা সারি মালের অংশ চেপে দিত, তাই ভাঙতে দেওয়া হলো */}
+                  <div className="flex flex-wrap gap-1">
                     {order.filter(d => (routeGroups.days[String(d)] || []).length > 0).map(d => chip(`${d === srDowForDelivery ? '🚚 ' : ''}${DN[d]}: ${routeGroups.days[String(d)][0]}`, routeGroups.days[String(d)], d === srDowForDelivery))}
                     {routeGroups.offroute.length > 0 && chip('রুটের বাইরে', routeGroups.offroute)}
                   </div>
