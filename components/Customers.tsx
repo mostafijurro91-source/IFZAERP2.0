@@ -162,11 +162,9 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
         name: formData.name.trim(),
         phone: formData.phone.trim(),
         address: formData.address.trim(),
-        portal_username: formData.portal_username.toLowerCase().trim(),
       };
-      // পাসওয়ার্ড: নতুন দোকানে আগের মতো; পুরোনো দোকানে শুধু ঘরে কিছু লিখলে তবেই বদলায় (খালি থাকলে আগেরটাই থাকে)
-      if (!editingCustomer) payload.portal_password = formData.portal_password.trim() || '123';
-      else if (formData.portal_password.trim()) payload.portal_password = formData.portal_password.trim();
+      // মালিকের কথা (৩১ ডিসেম্বর): পোর্টালের ইউজার আইডি/পাসওয়ার্ড আর দরকার নেই (দোকান পাসওয়ার্ড ছাড়া লিংকে ঢোকে)।
+      // তাই ফর্ম থেকে ঘর বন্ধ; সেভ করার সময় এগুলো ছোঁয়া হয় না, পুরোনো দোকানের আগের তথ্য যেমন ছিল তেমন থাকে।
 
       let customerId = editingCustomer?.id;
       if (editingCustomer) {
@@ -586,8 +584,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
                         const dbCo = mapToDbCompany(company);
                         const { data: tx } = await supabase.from('transactions').select('amount').eq('customer_id', c.id).eq('company', dbCo).ilike('items->0->note', '%পূর্বের বকেয়া%').maybeSingle();
                         // পাসওয়ার্ড টেবিলে স্টাফ আর পড়তে পারে না; অ্যাডমিন আলাদাভাবে আনেন
-                        let pw = '';
-                        try { const { data: sec } = await supabase.rpc('ifza_customer_portal_secrets'); pw = (sec || []).find((x: any) => x.id === c.id)?.portal_password || ''; } catch { /* খালি থাকলে আগেরটাই থাকে */ }
+                        const pw = ''; // পাসওয়ার্ড আর দেখানো/বদলানো হয় না
                         setEditingCustomer(c);
                         setFormData({
                           name: c.name,
@@ -645,6 +642,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
                 <AreaPicker required areas={customers.map(c => String(c.address || ''))} className="w-full p-4 pr-10 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold text-sm" value={formData.address || ''} onChange={v => setFormData({ ...formData, address: v })} />
               </div>
 
+              {false && (
               <div className="p-6 bg-slate-900 rounded-3xl space-y-4">
                 <p className="text-[10px] font-black text-blue-400 uppercase italic tracking-widest text-center border-b border-white/10 pb-3">পোর্টাল এক্সেস (User Credentials)</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -669,6 +667,7 @@ const Customers: React.FC<CustomerProps> = ({ company, role, userName }) => {
                   </div>
                 </div>
               </div>
+              )}
 
               <div className="space-y-1">
                 <label className="text-[9px] font-black text-slate-400 uppercase ml-4 italic">ওপেনিং বকেয়া (ঐচ্ছিক)</label>
