@@ -25,6 +25,21 @@ export const TargetMini: React.FC<{ onOpen?: () => void }> = ({ onOpen }) => {
       <div className="rounded-2xl border-2 border-emerald-300 bg-white p-3 mb-3">
         <div className="flex items-center justify-between gap-2"><b className="text-sm">🎯 আজকের লক্ষ্য</b>
           {onOpen && <button onClick={onOpen} className="text-[11px] font-bold text-cyan-700">দোকান ধরে দেখুন ›</button>}</div>
+        {p.sales_target ? (() => {
+          // মালিকের কথা (৩১ ডিসেম্বর): বিক্রি আর বাকি তোলা মিলিয়ে এক লক্ষ্য; একটায় কম হলে অন্যটায় পূরণ
+          const tot = (Number(p.sales_target) || 0) + (Number(p.collect_target) || 0);
+          const got = (Number(p.sold) || 0) + (Number(p.collected) || 0);
+          return (
+            <div className="rounded-xl bg-emerald-50 p-2 mt-2">
+              <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                <p className="text-[11px] font-bold text-slate-600">মোট লক্ষ্য (বিক্রি + বাকি তোলা)</p>
+                <p className="text-[11px] text-slate-600">হয়েছে <b className="text-emerald-700">{tk(got)}</b>{got < tot ? <> · আর {tk(tot - got)}</> : ' ✓'}</p>
+              </div>
+              <p className="text-xl font-black text-emerald-800 leading-tight">{tk(tot)}</p>
+              <Bar v={got} m={tot} tone="bg-emerald-500" />
+              <p className="text-[10px] text-slate-500 mt-1">একটায় কম হলে অন্যটায় বেশি করে পূরণ করা যায়।</p>
+            </div>);
+        })() : null}
         <div className={`grid ${p.sales_target ? 'grid-cols-2' : 'grid-cols-1'} gap-2 mt-2`}>
           <div className="rounded-xl bg-rose-50 p-2">
             <p className="text-[11px] font-bold text-slate-500">বাকি তুলতে হবে</p>
@@ -54,10 +69,10 @@ export const TargetMini: React.FC<{ onOpen?: () => void }> = ({ onOpen }) => {
             <div className="flex justify-between gap-2 flex-wrap">
               <b>{p.name} <span className="font-normal text-slate-500">({p.role === 'DELIVERY' ? 'ডেলিভারি' : p.company})</span></b>
               {p.route
-                ? <span>তুলবেন <b className="text-rose-700">{tk(p.collect_target)}</b> · উঠেছে <b>{tk(p.collected)}</b>{p.sales_target ? <> · বিক্রি {tk(p.sold)} / {tk(p.sales_target)}</> : null}</span>
+                ? <span>{p.sales_target ? <>মোট <b className="text-emerald-700">{tk((Number(p.sold) || 0) + (Number(p.collected) || 0))}</b> / {tk((Number(p.sales_target) || 0) + (Number(p.collect_target) || 0))} · </> : null}তোলা <b>{tk(p.collected)}</b> / <b className="text-rose-700">{tk(p.collect_target)}</b>{p.sales_target ? <> · বিক্রি {tk(p.sold)} / {tk(p.sales_target)}</> : null}</span>
                 : <span className="text-slate-500">আজ রুট নেই</span>}
             </div>
-            {p.route && <Bar v={p.collected} m={p.collect_target} tone="bg-emerald-500" />}
+            {p.route && <Bar v={(Number(p.collected) || 0) + (p.sales_target ? Number(p.sold) || 0 : 0)} m={(Number(p.collect_target) || 0) + (Number(p.sales_target) || 0)} tone="bg-emerald-500" />}
           </div>))}
       </div>
     </div>);
