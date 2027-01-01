@@ -33,7 +33,7 @@ const ExpensePanel: React.FC<{ user: User; company: Company }> = ({ user, compan
 
   const load = async () => {
     const [{ data: ex, error }, { data: pc }] = await Promise.all([
-      supabase.from('ifza_expenses').select('*, customers(name, address)').or(`status.eq.PENDING,exp_date.gte.${monthStart}`).order('created_at', { ascending: false }).limit(500),
+      supabase.from('ifza_expenses').select('*, customers(name, address)').neq('kind', 'SALARY').or(`status.eq.PENDING,exp_date.gte.${monthStart}`).order('created_at', { ascending: false }).limit(500),
       supabase.from('collection_requests').select('amount, submitted_by, company, created_at').eq('status', 'PENDING')
     ]);
     if (error) console.error(error);

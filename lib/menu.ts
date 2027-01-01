@@ -55,6 +55,7 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: 'collections', label: 'টাকা কালেকশন', short: 'কালেকশন', icon: '💵', group: 'money', roles: ASD, badge: 'pending_collections', keys: 'collection জমা আদায় মকুব' },
   { id: 'customers', label: 'দোকান ও বাকি', short: 'দোকান', icon: '🏪', group: 'money', roles: ASD, keys: 'customer কাস্টমার ডাটা দোকানদার বাকি লিংক' },
   { id: 'booking_khata', label: 'বুকিং খাতা (আলাদা হিসাব)', short: 'বুকিং', icon: '📅', group: 'money', roles: ['ADMIN', 'STAFF'], keys: 'booking ফ্যান শীতকালীন' },
+  { id: 'salary', label: 'বেতন', icon: '💵', group: 'money', roles: A, keys: 'salary বেতন অগ্রিম advance delivery ডেলিভারি' },
   { id: 'due_extra', label: 'বাকি তোলা ও বাড়তি লাভ', icon: '🎯', group: 'money', roles: A, keys: 'due extra বাকির সমান' },
   { id: 'ledger', label: 'কোম্পানি লেজার (দেনা)', icon: '📒', group: 'money', roles: A, keys: 'company ledger কোম্পানিকে টাকা পেমেন্ট' },
 

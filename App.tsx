@@ -38,6 +38,7 @@ import DueExtra from './components/DueExtra';
 import RouteToday, { RouteTodayCard } from './components/RouteToday';
 import CollectProgressCard from './components/CollectProgress';
 import TargetMini from './components/TargetMini';
+import SalaryPanel from './components/SalaryPanel';
 import MonthPlan from './components/MonthPlan';
 import SmartPanel from './components/SmartPanel';
 import SrChat from './components/SrChat';
@@ -378,6 +379,7 @@ const App: React.FC = () => {
             {activeTab === 'money' && user.role === 'ADMIN' && <MoneySummary onRecovery={() => setActiveTab('loss_recovery')} />}
             {activeTab === 'loss_recovery' && user.role === 'ADMIN' && <LossRecovery onGo={setActiveTab} />}
             {activeTab === 'due_extra' && user.role === 'ADMIN' && <DueExtra onGo={setActiveTab} />}
+            {activeTab === 'salary' && user.role === 'ADMIN' && <SalaryPanel />}
             {activeTab === 'route_today' && ['ADMIN', 'STAFF', 'DELIVERY'].includes(String(user.role).toUpperCase()) && <RouteToday user={user} />}
             {activeTab === 'profit_loss' && user.role === 'ADMIN' && <ProfitLossReport onBack={() => setActiveTab('dashboard')} />}
             {activeTab === 'extra_gift' && user.role === 'ADMIN' && <ExtraGiftPage />}

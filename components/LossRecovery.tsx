@@ -62,7 +62,8 @@ const LossRecovery: React.FC<{ onGo?: (tab: string) => void }> = ({ onGo }) => {
     const today: string = d.today || bdToday(); const thisYm = today.slice(0, 7);
     const months: any[] = d.months || [];
     // Cables জুন-জুলাই থেকে কোম্পানির হিসাবের বাইরে যাবে (মালিকের কথা, ২৯ ডিসেম্বর), তাই ফেরত আনার হিসাব শুধু SQ Light আর Transtec দিয়ে
-    const lt = (m: any) => Number(m.light) + Number(m.trans) - Number(m.exp);
+    // বেতন পাতার টাকা (m.salary) মাসের খরচে (exp) আছে, আবার নিচের বাঁধা খরচেও (বেতন ৯,০০০) ধরা → দুবার না কাটতে এখানে ফেরত যোগ
+    const lt = (m: any) => Number(m.light) + Number(m.trans) - Number(m.exp) + (Number(m.salary) || 0);
     const full = months.filter(m => m.ym < thisYm);
     const last6 = full.slice(-6);
     const avg6 = last6.length ? last6.reduce((a, m) => a + lt(m), 0) / last6.length : 0;
