@@ -2,6 +2,7 @@
 import ProfitLossReport from './ProfitLossReport';
 import CableProfitReport from './CableProfitReport';
 import YearEndForm from './YearEndForm';
+import ImsReport from './ImsReport';
 import { isNonCashTx as isWaiverTx } from '../lib/waiver';   // নগদ ছাড়া সব (মকুব, রিপ্লেস মাল, গিফট) আদায়ের যোগফলের বাইরে
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Company, formatCurrency, UserRole, Product, Customer } from '../types';
@@ -18,7 +19,7 @@ interface ReportsProps {
   userName?: string;
 }
 
-type ReportType = 'MAIN' | 'CUSTOMER_DUES' | 'STOCK_REPORT' | 'DELIVERY_LOG_A4' | 'PURCHASE_HISTORY' | 'BOOKING_LOG' | 'COLLECTION_REPORT' | 'CUSTOMER_LEDGER' | 'COMPANY_SALES' | 'PRODUCT_SALES_REPORT' | 'TOP_CUSTOMERS' | 'PROFIT_LOSS' | 'YEAR_END_FORM' | 'CABLE_PL';
+type ReportType = 'MAIN' | 'CUSTOMER_DUES' | 'STOCK_REPORT' | 'DELIVERY_LOG_A4' | 'PURCHASE_HISTORY' | 'BOOKING_LOG' | 'COLLECTION_REPORT' | 'CUSTOMER_LEDGER' | 'COMPANY_SALES' | 'PRODUCT_SALES_REPORT' | 'TOP_CUSTOMERS' | 'PROFIT_LOSS' | 'YEAR_END_FORM' | 'CABLE_PL' | 'IMS';
 
 const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
   // মেনুর খোঁজা থেকে কোনো কাগজ বেছে নিলে সেটা সরাসরি খোলে
@@ -637,6 +638,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
   if (activeReport === 'PROFIT_LOSS') return <ProfitLossReport onBack={() => setActiveReport('MAIN')} />;
   if (activeReport === 'CABLE_PL' && userRole === 'ADMIN') return <CableProfitReport onBack={() => setActiveReport('MAIN')} />;
   if (activeReport === 'YEAR_END_FORM' && userRole === 'ADMIN') return <YearEndForm onBack={() => setActiveReport('MAIN')} />;
+  if (activeReport === 'IMS' && userRole === 'ADMIN') return <ImsReport onBack={() => setActiveReport('MAIN')} />;
 
   if (activeReport === 'MAIN') {
     const reportOptions = [
@@ -649,6 +651,7 @@ const Reports: React.FC<ReportsProps> = ({ company, userRole, userName }) => {
       { id: 'COMPANY_SALES', title: 'COMPANY SALES', icon: '📊', desc: 'সব কোম্পানির সেলস রিপোর্ট', color: 'from-fuchsia-500 to-rose-400' },
       { id: 'PRODUCT_SALES_REPORT', title: 'ITEM SALES', icon: '📈', desc: 'পণ্য বিক্রয় রিপোর্ট', color: 'from-sky-500 to-indigo-400' },
       { id: 'TOP_CUSTOMERS', title: 'TOP 10 RANKING', icon: '🏆', desc: 'বেস্ট কাস্টমার র‍্যাংকিং', color: 'from-yellow-400 to-orange-500' },
+      ...(userRole === 'ADMIN' ? [{ id: 'IMS', title: 'মাসে কত পিস (IMS)', icon: '📦', desc: 'কোন মাল কত পিস বিক্রি, ইকো কত পিস', color: 'from-teal-500 to-emerald-400' }] : []),
       ...(userRole === 'ADMIN' ? [{ id: 'PROFIT_LOSS', title: 'লাভ-লোকসান', icon: '📊', desc: 'মাস ও বছরের লাভ, খরচ, গিফট', color: 'from-emerald-600 to-lime-500' }] : []),
       ...(userRole === 'ADMIN' ? [{ id: 'CABLE_PL', title: 'Cables লাভ-লস', icon: '📉', desc: 'ছাড়, কাগজে আর আসল লাভ-লস, টার্গেট', color: 'from-rose-500 to-orange-400' }] : []),
       ...(userRole === 'ADMIN' ? [{ id: 'YEAR_END_FORM', title: 'হালনাগাদ ফর্ম', icon: '📝', desc: 'দোকানের নাম, ফোন আর বাকি মেলানোর কাগজ', color: 'from-amber-500 to-yellow-400' }] : [])
