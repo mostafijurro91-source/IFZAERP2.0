@@ -20,7 +20,8 @@ export const TargetMini: React.FC<{ onOpen?: () => void }> = ({ onOpen }) => {
   if (d.role !== 'ADMIN') {
     const p = people[0];
     if (!p.route) return (
-      <div className="rounded-2xl border bg-white px-4 py-2 mb-3 text-sm font-bold text-slate-600">🎯 আজ {isFri ? 'শুক্রবার, ছুটি' : 'আপনার রুট নেই'}।</div>);
+      <div className="rounded-2xl border bg-white px-4 py-2 mb-3 text-sm font-bold text-slate-600">🎯 আজ {isFri ? 'শুক্রবার, ছুটি; আজ কোনো লক্ষ্য নেই' : 'আপনার রুট নেই'}।
+        {p.holiday && Number(p.yday_sales_target) > 0 && <span className="block text-xs font-normal mt-0.5">গতকাল কাটা মেমোতে বিক্রি <b className={Number(p.yday_sold) >= Number(p.yday_sales_target) ? 'text-emerald-700' : 'text-rose-700'}>{tk(p.yday_sold)}</b> / লক্ষ্য {tk(p.yday_sales_target)}</span>}</div>);
     return (
       <div className="rounded-2xl border-2 border-emerald-300 bg-white p-3 mb-3">
         <div className="flex items-center justify-between gap-2"><b className="text-sm">🎯 আজকের লক্ষ্য</b>
@@ -66,7 +67,7 @@ export const TargetMini: React.FC<{ onOpen?: () => void }> = ({ onOpen }) => {
   const totT = people.reduce((a, p) => a + (p.route ? Number(p.collect_target) || 0 : 0), 0);
   return (
     <div className="rounded-2xl border-2 border-emerald-300 bg-white p-3 mb-3">
-      <div className="flex items-center justify-between gap-2 flex-wrap"><b className="text-sm">🎯 আজকের লক্ষ্য: কে কত তুলছেন</b>
+      <div className="flex items-center justify-between gap-2 flex-wrap"><b className="text-sm">🎯 আজকের লক্ষ্য: কে কত তুলছেন{isFri ? ' (শুক্রবার: SR-দের ছুটি, শুধু ডেলিভারির বাকি তোলা)' : ''}</b>
         <span className="text-[11px] text-slate-600">আজ মোট উঠেছে <b className="text-emerald-700">{tk(d.collected_all)}</b> / লক্ষ্য {tk(totT)}</span></div>
       <div className="mt-2 divide-y">
         {people.map(p => (
@@ -75,10 +76,12 @@ export const TargetMini: React.FC<{ onOpen?: () => void }> = ({ onOpen }) => {
               <b>{p.name} <span className="font-normal text-slate-500">({p.role === 'DELIVERY' ? 'ডেলিভারি' : p.company})</span></b>
               {p.route
                 ? <span>{p.sales_target ? <>মোট <b className="text-emerald-700">{tk((Number(p.sold) || 0) + (Number(p.collected) || 0))}</b> / {tk((Number(p.sales_target) || 0) + (Number(p.collect_target) || 0))} · </> : null}তোলা <b>{tk(p.collected)}</b> / <b className="text-rose-700">{tk(p.collect_target)}</b>{p.sales_target ? <> · বিক্রি {tk(p.sold)} / {tk(p.sales_target)}</> : null}</span>
-                : <span className="text-slate-500">আজ রুট নেই</span>}
+                : p.holiday
+                  ? <span className="text-slate-500">আজ ছুটি{Number(p.yday_sales_target) > 0 ? <> · গতকালের মেমোতে বিক্রি <b className={Number(p.yday_sold) >= Number(p.yday_sales_target) ? 'text-emerald-700' : 'text-rose-700'}>{tk(p.yday_sold)}</b> / {tk(p.yday_sales_target)}</> : null}</span>
+                  : <span className="text-slate-500">আজ রুট নেই</span>}
             </div>
             {p.route && <Bar v={(Number(p.collected) || 0) + (p.sales_target ? Number(p.sold) || 0 : 0)} m={(Number(p.collect_target) || 0) + (Number(p.sales_target) || 0)} tone="bg-emerald-500" />}
-            {Number(p.month_collect_target) > 0 && <p className="text-[10px] text-slate-500 mt-0.5">এ মাসে তোলার লক্ষ্য {tk(p.month_collect_target)} · উঠেছে <b className="text-amber-700">{tk(p.month_collected)}</b></p>}
+            {Number(p.month_collect_target) > 0 && !p.holiday && <p className="text-[10px] text-slate-500 mt-0.5">এ মাসে তোলার লক্ষ্য {tk(p.month_collect_target)} · উঠেছে <b className="text-amber-700">{tk(p.month_collected)}</b></p>}
           </div>))}
       </div>
     </div>);
