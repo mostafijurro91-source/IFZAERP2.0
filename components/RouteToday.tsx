@@ -26,6 +26,7 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
   const [busy, setBusy] = useState(false);
   const [off, setOff] = useState<any>(null);
   const [showOff, setShowOff] = useState(false);
+  const [orders, setOrders] = useState<any[]>([]);
 
   const load = async () => {
     setErr('');
@@ -34,6 +35,8 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
     setD(data);
     if (isAdmin) { const r = await supabase.rpc('ifza_reminder_get'); if (!r.error) setRem(r.data); }
     supabase.rpc('ifza_route_offroute_shops').then(({ data, error }) => { if (!error) setOff(data); });
+    // মালিকের কথা (২ জানুয়ারি): কোন দোকান কত টাকার অর্ডার কাটবে
+    supabase.rpc('ifza_route_orders', { p_date: date }).then(({ data, error }) => setOrders(!error && Array.isArray(data) ? data : []));
   };
   useEffect(() => { load(); }, [date]);
 
@@ -110,24 +113,48 @@ const RouteToday: React.FC<{ user: any }> = ({ user }) => {
             <h3 className="font-black mb-1">📍 {g.area} <span className="text-xs font-bold text-slate-500">({bn(g.shops.length)}টা দোকান, {tk(g.shops.reduce((t: number, s: any) => t + Number(s.due), 0))})</span></h3>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1">দোকান</th><th>কোম্পানি</th><th>বাকি</th><th>শেষ টাকা দিয়েছে</th><th>আজ কমপক্ষে</th></tr></thead>
+                <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1">দোকান</th><th>কোম্পানি</th><th>বাকি</th><th>শেষ টাকা দিয়েছে</th><th>চাইবেন</th><th>কমপক্ষে</th></tr></thead>
                 <tbody>{g.shops.map((s: any) => (
                   <tr key={s.customer_id + s.company} className="border-b">
                     <td className="py-1 font-bold">{s.name}{s.phone ? <a href={`tel:${s.phone}`} className="no-print ml-2 text-xs text-sky-700">📞</a> : null}</td>
                     <td className="text-xs">{s.company}</td>
                     <td className="font-black">{tk(s.due)}</td>
                     <td className={s.old ? 'text-rose-600 font-bold' : ''}>{bn(Number(s.days))} দিন আগে</td>
-                    <td>{Number(s.ask) > 0 ? <b className="text-rose-700">{tk(s.ask)}</b> : <span className="text-xs text-slate-400">চলতি বাকি</span>}</td>
+                    <td>{Number(s.want ?? s.ask) > 0 ? <b className="text-slate-800">{tk(s.want ?? s.ask)}</b> : <span className="text-xs text-slate-400">চলতি বাকি</span>}</td>
+                    <td>{Number(s.ask) > 0 ? <b className="text-rose-700">{tk(s.ask)}</b> : <span className="text-xs text-slate-400">–</span>}</td>
                   </tr>))}</tbody>
               </table>
             </div>
           </div>))}
+        {c.kind === 'SR' && orders.length > 0 && (() => {
+          const bySr: Record<string, any[]> = {};
+          orders.forEach((o: any) => { (bySr[o.sr] = bySr[o.sr] || []).push(o); });
+          return <div className="mb-4 rounded-2xl border-2 border-sky-300 bg-sky-50 p-3">
+            <h3 className="font-black">🛒 আজ কোন দোকান থেকে কত টাকার অর্ডার নেবেন</h3>
+            <p className="text-[11px] text-slate-500">গত ৩ মাসে যে দোকান যত কিনেছে, আজকের বিক্রির লক্ষ্য সেই অনুপাতে ভাগ করা (কমপক্ষে ৳৫০০)।</p>
+            {Object.entries(bySr).map(([sr, list]) => (
+              <div key={sr} className="mt-2 overflow-x-auto">
+                {isAdmin && <p className="text-xs font-black">{sr} ({list[0].company}) · মোট {tk(list.reduce((t: number, o: any) => t + Number(o.target), 0))}</p>}
+                <table className="w-full text-sm">
+                  <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1">দোকান</th><th>এলাকা</th><th>সাধারণত এক বারে</th><th>আজ অর্ডার লক্ষ্য</th><th>আজ হয়েছে</th></tr></thead>
+                  <tbody>{list.map((o: any) => (
+                    <tr key={o.customer_id} className="border-b">
+                      <td className="py-1 font-bold">{o.name}{o.phone ? <a href={`tel:${o.phone}`} className="no-print ml-2 text-xs text-sky-700">📞</a> : null}</td>
+                      <td className="text-xs">{o.area}</td>
+                      <td className="text-xs">{tk(o.usual)}</td>
+                      <td className="font-black text-sky-800">{tk(o.target)}</td>
+                      <td className={Number(o.today) >= Number(o.target) ? 'text-emerald-700 font-black' : ''}>{Number(o.today) > 0 ? tk(o.today) : '–'}</td>
+                    </tr>))}</tbody>
+                </table>
+              </div>))}
+          </div>;
+        })()}
         {c.booking.length > 0 && <div className="mb-4">
           <h3 className="font-black mb-1">📅 এই রুটে শীতের বুকিংয়ের টাকা বাকি</h3>
           <table className="w-full text-sm"><thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1">দোকান</th><th>এলাকা</th><th>বুকিং</th><th>দিয়েছে</th><th>বাকি</th></tr></thead>
             <tbody>{c.booking.map((b: any, i: number) => (<tr key={i} className="border-b"><td className="py-1 font-bold">{b.shop}</td><td className="text-xs">{b.area}</td><td>{tk(b.total)}</td><td>{tk(b.paid)}</td><td className="font-black text-rose-700">{tk(b.left)}</td></tr>))}</tbody></table>
         </div>}
-        <div className="text-[11px] text-slate-500">"আজ কমপক্ষে": ৩০ দিনের বেশি টাকা দেয়নি এমন দোকানের বাকি {d.deadline ? fdate(d.deadline) : 'মাসের শেষ'} পর্যন্ত যতবার এই রুটে যাওয়া হবে ততভাগে ভাগ করা; ৮ থেকে ৩০ দিনের বাকি থেকে এই যাত্রায় এক-চতুর্থাংশ। কমপক্ষে ৫০০ টাকা। ৭ দিনের কম পুরনো মেমোর টাকা যেমন দেয় তেমন দেবে।</div>
+        <div className="text-[11px] text-slate-500">"চাইবেন": দোকানে পুরো এই অঙ্কটা চাইবেন। "কমপক্ষে": ৩০ দিনের বেশি টাকা দেয়নি এমন দোকানের বাকি {d.deadline ? fdate(d.deadline) : 'মাসের শেষ'} পর্যন্ত যতবার এই রুটে যাওয়া হবে ততভাগে ভাগ করা; ৮ থেকে ৩০ দিনের বাকি থেকে এই যাত্রায় এক-চতুর্থাংশ। কমপক্ষে ৫০০ টাকা। ৭ দিনের কম পুরনো মেমোর টাকা যেমন দেয় তেমন দেবে।</div>
       </>)}
 
       {off && (off.shops || []).length > 0 && (
@@ -218,7 +245,7 @@ export const RouteTodayCard: React.FC<{ user: any; onOpen?: () => void }> = ({ u
           {b.areas.length === 0 ? <p className="text-sm font-bold text-slate-500">{b.k === 'SR' && wd === 5 ? 'আজ SR-দের ছুটি।' : b.k === 'DELIVERY' && wd === 6 ? 'আজ ডেলিভারি ম্যানের ছুটি।' : 'আজ কোনো রুট নেই।'}</p> : (<>
             <p className="text-sm font-bold">{b.areas.join(' → ')}</p>
             <p className="text-sm mt-1">{bn(b.shops.length)}টা দোকানে বাকি <b>{tk(b.due)}</b>{b.ask > 0 ? <> · আজ কমপক্ষে <b className="text-rose-700">{tk(b.ask)}</b></> : null}</p>
-            {b.top.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{b.top.map((s: any) => <span key={s.customer_id + s.company} className="px-2 py-1 rounded-lg bg-white border text-[11px] font-bold">{s.name}{kinds.length > 1 || role === 'DELIVERY' ? ` (${s.company})` : ''}: {tk(s.ask)}</span>)}</div>}
+            {b.top.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{b.top.map((s: any) => <span key={s.customer_id + s.company} className="px-2 py-1 rounded-lg bg-white border text-[11px] font-bold">{s.name}{kinds.length > 1 || role === 'DELIVERY' ? ` (${s.company})` : ''}: {tk(s.want ?? s.ask)}</span>)}</div>}
             {b.book.length > 0 && <p className="text-[11px] font-bold text-amber-800 mt-1">📅 বুকিংয়ের টাকা বাকি {bn(b.book.length)}টা দোকানে {tk(b.book.reduce((t: number, x: any) => t + Number(x.left), 0))}</p>}
           </>)}
         </div>))}
